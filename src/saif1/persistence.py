@@ -23,8 +23,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
-import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -37,7 +35,7 @@ from saif1.analysis.quality import POLICY_DEFINITIONS, summarize_exclusions_by_p
 from saif1.analysis.strategy import extract_pit_stops, position_changes
 from saif1.analysis.stints import extract_stints
 from saif1.analysis.tyres import compound_performance, stint_degradation
-from saif1.config import DEFAULT_RESULTS_DIR, KNOWN_TYRE_COMPOUNDS, SessionRequest
+from saif1.config import DEFAULT_RESULTS_DIR, KNOWN_TYRE_COMPOUNDS, SessionRequest, slugify
 from saif1.exceptions import DriverNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -55,27 +53,6 @@ METHODOLOGY_VERSION = "1.5.1"
 # who thinks to check it; a significant miss must announce itself.
 _SESSION_UNRECOGNIZED_COMPOUND_WARNING_THRESHOLD = 0.05
 _DRIVER_UNRECOGNIZED_COMPOUND_WARNING_THRESHOLD = 0.20
-
-
-def _slugify(text: str) -> str:
-    """Transliterate to ASCII (not strip) before slugifying, so an accented
-    event name degrades gracefully - "São Paulo Grand Prix" becomes
-    "sao-paulo-grand-prix", not "s-o-paulo-grand-prix". NFKD decomposition
-    splits an accented character into its base letter plus a combining
-    mark; encoding to ASCII with errors dropped then discards only the
-    mark, keeping the base letter.
-
-    This function determines part of a persisted result's filename (see
-    result_filename below) - changing it changes what filename an event
-    maps to. A change here requires regenerating and deleting the old
-    file for any affected event, not leaving both on disk - see
-    test_result_filename_is_stable_for_known_events for the regression
-    net against exactly that.
-    """
-    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
-    slug = text.strip().lower()
-    slug = re.sub(r"[^a-z0-9]+", "-", slug)
-    return slug.strip("-")
 
 
 def _to_int_or_none(value) -> int | None:
@@ -252,7 +229,7 @@ def build_session_result(session: Session, request: SessionRequest) -> dict:
 
 def result_filename(result: dict) -> str:
     session_meta = result["session"]
-    slug = _slugify(session_meta["event_name"])
+    slug = slugify(session_meta["event_name"])
     return (
         f"{session_meta['year']}_{session_meta['round_number']:02d}_"
         f"{slug}_{session_meta['session_type']}.json"

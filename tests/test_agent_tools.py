@@ -22,6 +22,7 @@ import pytest
 
 from saif1.agent import tools as agent_tools
 from saif1.agent.tools import TOOLS, ToolResult
+from tests.conftest import assert_importable_with_blocked
 
 # Real, verified 2024 facts this file relies on:
 #   - Bahrain (round 1, R): VER raced normally - 3 stints, 2 pit stops,
@@ -357,3 +358,15 @@ def test_agent_tools_importable_without_fastf1():
     )
     assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
     assert "OK" in result.stdout
+
+
+def test_agent_tools_importable_without_anthropic():
+    """Milestone 2 review requirement: anthropic is an optional extra
+    (pip install -e .[agent]) used only by saif1.agent.investigator - this
+    registry must stay importable with it blocked, exactly as it already
+    is with fastf1 blocked above. An optional dependency that some
+    always-imported module pulls in anyway is a dependency with extra
+    steps, and would regress silently the moment a convenience import
+    landed in the wrong file.
+    """
+    assert_importable_with_blocked("saif1.agent.tools", ["anthropic"])

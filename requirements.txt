@@ -4,3 +4,8 @@ numpy>=1.24.0
 matplotlib>=3.7.0
 rapidfuzz>=3.0.0
 pytest>=7.4.0
+
+# Optional - only needed for the agent layer (saif1.agent.investigator).
+# Installing this file's base requirements never pulls in the Anthropic SDK;
+# run `pip install -e .[agent]` (see pyproject.toml) to add it.
+# anthropic>=1.6.0

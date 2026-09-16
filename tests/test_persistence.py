@@ -222,13 +222,13 @@ def test_result_filename_is_stable_for_known_events():
     "s-o-paulo-grand-prix"). A future change to slugging must fail this
     test rather than silently start writing to new filenames.
     """
-    from saif1.persistence import _slugify
+    from saif1.config import slugify
 
-    assert _slugify("São Paulo Grand Prix") == "sao-paulo-grand-prix"
-    assert _slugify("Bahrain Grand Prix") == "bahrain-grand-prix"
-    assert _slugify("Emilia Romagna Grand Prix") == "emilia-romagna-grand-prix"
-    assert _slugify("United States Grand Prix") == "united-states-grand-prix"
-    assert _slugify("Qatar Grand Prix") == "qatar-grand-prix"
+    assert slugify("São Paulo Grand Prix") == "sao-paulo-grand-prix"
+    assert slugify("Bahrain Grand Prix") == "bahrain-grand-prix"
+    assert slugify("Emilia Romagna Grand Prix") == "emilia-romagna-grand-prix"
+    assert slugify("United States Grand Prix") == "united-states-grand-prix"
+    assert slugify("Qatar Grand Prix") == "qatar-grand-prix"
 
 
 def test_unrecognized_compound_laps_reported_not_silently_dropped(request_obj):

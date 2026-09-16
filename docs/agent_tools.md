@@ -400,6 +400,29 @@ boundary instead of discovering it mid-build. If a future milestone adds
 more cross-session tools, this note should be removed or narrowed rather
 than silently going stale.
 
+## Known limitation of the Milestone 2 traceability check: exact-argument citation
+
+`agent/investigator.py`'s `_find_matching_call` requires a finding's cited
+`tool_calls` entry to match a call actually made by **tool name AND exact
+arguments** - not just "this tool was called at some point with data that
+happens to include this value". A model that calls `get_race_pace` with no
+`driver` filter (getting every driver's pace back in one list) and then reads
+VER's row out of that list cannot cite `{"tool": "get_race_pace",
+"arguments": {"driver": "VER", ...}}`, because that exact call was never
+made - only the unfiltered one was. The finding would be rejected even
+though the number is real and came from a real call, just not the specific
+call shape cited.
+
+This is the correct default for now: loosening it (e.g. matching on tool
+name plus "arguments is a subset of some call's arguments") would let a
+finding claim a narrower, more specific-sounding call than what actually
+ran, which is its own kind of misrepresentation. Left strict deliberately,
+recorded here rather than pre-emptively fixed, because how often the model
+actually hits this - filtering client-side against an unfiltered call
+instead of just calling the tool with the filter it needs - is an empirical
+question the live ground-truth runs will answer. Revisit only if real runs
+show this rejecting findings that were otherwise sound, not in the abstract.
+
 ## Gaps - not built, needs new analysis logic
 
 Per the milestone's instruction: these are useful tools this specification

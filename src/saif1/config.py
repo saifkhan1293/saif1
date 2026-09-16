@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -70,6 +72,28 @@ def normalize_compound(value) -> Optional[str]:
     if value in KNOWN_TYRE_COMPOUNDS:
         return value
     return UNRECOGNIZED_COMPOUND
+
+
+def slugify(text: str) -> str:
+    """Transliterate to ASCII (not strip) before slugifying, so an accented
+    event name degrades gracefully - "São Paulo Grand Prix" becomes
+    "sao-paulo-grand-prix", not "s-o-paulo-grand-prix". NFKD decomposition
+    splits an accented character into its base letter plus a combining
+    mark; encoding to ASCII with errors dropped then discards only the
+    mark, keeping the base letter.
+
+    Lives here rather than in persistence.py (its original home) because
+    it's pure string manipulation with no fastf1 dependency, and
+    agent/investigator.py needs the identical slug logic for findings
+    filenames without pulling in fastf1 to get it - same reasoning as
+    DEFAULT_RESULTS_DIR living here. persistence.result_filename and any
+    agent-findings filename both depend on this producing the same slug
+    for the same event name - see test_result_filename_is_stable_for_known_events.
+    """
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    slug = text.strip().lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", slug)
+    return slug.strip("-")
 
 
 @dataclass(frozen=True)

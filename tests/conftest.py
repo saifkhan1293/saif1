@@ -4,9 +4,47 @@ fast, without hitting the FastF1 API.
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from fastf1.core import Laps
+
+
+def assert_importable_with_blocked(module_to_import: str, blocked_packages: list[str]) -> None:
+    """Assert `import module_to_import` succeeds in a fresh subprocess with
+    each of `blocked_packages` (and any of their submodules) blocked at the
+    meta-path level - i.e. as if that package were not installed at all.
+
+    Shared by the agent-layer module-boundary tests: saif1.agent.tools and
+    saif1.agent.adapter must stay importable with EITHER fastf1 or
+    anthropic blocked (they must never transitively require either), and
+    saif1.agent.investigator must stay importable with fastf1 blocked (it
+    only needs anthropic). Runs in a subprocess, not an in-process
+    sys.modules patch, so a failure can never leak into another test.
+    """
+    src_dir = Path(__file__).resolve().parents[1] / "src"
+    script = (
+        f"import sys\n"
+        f"sys.path.insert(0, {str(src_dir)!r})\n"
+        f"_blocked = {blocked_packages!r}\n"
+        "class _BlockImports:\n"
+        "    def find_spec(self, name, path, target=None):\n"
+        "        if any(name == b or name.startswith(b + '.') for b in _blocked):\n"
+        "            raise ImportError(name + ' blocked for this test')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _BlockImports())\n"
+        f"import {module_to_import}\n"
+        "print('OK')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
+    assert "OK" in result.stdout
 
 
 def _td(seconds: float | None) -> pd.Timedelta:

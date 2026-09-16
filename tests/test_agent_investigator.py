@@ -1,0 +1,552 @@
+"""Tests for saif1.agent.investigator - the Milestone 2 agent loop.
+
+All tests here are fully offline: the Anthropic client is a scripted fake
+(never a real anthropic.Anthropic instance, never a network call) - see
+_FakeClient below. This is deliberate per the Milestone 2 brief: live runs
+against the real API are for the ground-truth exercise
+(scripts/run_ground_truth_suite.py), run manually and reported, not part
+of this suite.
+
+Tool calls made *during* the fake-driven loop still go through the REAL
+Milestone 1 registry against real persisted 2024 data (only the LLM
+boundary is mocked) - so the traceability validator is exercised against
+real tool output shapes, not a synthetic stand-in for them.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from saif1.agent import tools as agent_tools
+from saif1.exceptions import SAIF1Error
+from saif1.agent.investigator import (
+    Finding,
+    InvestigationRun,
+    MissingCredentialError,
+    RejectedFinding,
+    ToolCallLogEntry,
+    _compute_cost,
+    _validate_and_filter_findings,
+    investigate_session,
+    save_findings,
+)
+
+YEAR = 2024
+BAHRAIN_ROUND = 1
+
+# Real Bahrain 2024 R1 race pace, read directly from the registry (see
+# test_agent_tools.py's fixtures for the same real-data-not-synthetic
+# convention) - used below so the traceability validator and the full-loop
+# test are exercised against real tool output, not invented numbers.
+_VER_PACE = agent_tools.get_race_pace(YEAR, BAHRAIN_ROUND, "R", driver="VER").data
+_PER_PACE = agent_tools.get_race_pace(YEAR, BAHRAIN_ROUND, "R", driver="PER").data
+
+
+def _tool_use_block(call_id: str, name: str, input_: dict) -> SimpleNamespace:
+    return SimpleNamespace(type="tool_use", id=call_id, name=name, input=input_)
+
+
+def _text_block(text: str) -> SimpleNamespace:
+    return SimpleNamespace(type="text", text=text)
+
+
+def _response(stop_reason: str, content: list, input_tokens: int = 100, output_tokens: int = 50) -> SimpleNamespace:
+    return SimpleNamespace(
+        stop_reason=stop_reason,
+        content=content,
+        usage=SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens),
+    )
+
+
+class _FakeMessages:
+    def __init__(self, responses: list):
+        self._responses = list(responses)
+        self.calls: list[dict] = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if not self._responses:
+            raise AssertionError("fake client received more messages.create() calls than scripted")
+        return self._responses.pop(0)
+
+
+class _FakeClient:
+    def __init__(self, responses: list):
+        self.messages = _FakeMessages(responses)
+
+
+# --- _validate_and_filter_findings: the structural traceability check ---
+
+
+def test_validate_and_filter_findings_accepts_traceable_finding():
+    call_log = [
+        ToolCallLogEntry(
+            tool_name="get_race_pace",
+            arguments={"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+            result={"status": "ok", "data": _VER_PACE, "reason": None},
+        )
+    ]
+    raw_findings = [
+        {
+            "claim": "VER's median race pace was 95.581s.",
+            "supporting_values": {"VER_median_lap_s": _VER_PACE["median_lap_time_s"]},
+            "tool_calls": [
+                {
+                    "tool": "get_race_pace",
+                    "arguments": {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+                }
+            ],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert rejected == []
+    assert len(accepted) == 1
+    assert isinstance(accepted[0], Finding)
+    resolved = accepted[0].supporting_values["VER_median_lap_s"]
+    assert resolved["value"] == _VER_PACE["median_lap_time_s"]
+    assert resolved["tool"] == "get_race_pace"
+    assert resolved["path"] == "data.median_lap_time_s"
+
+
+def test_validate_and_filter_findings_rejects_untraceable_tool_call():
+    call_log: list[ToolCallLogEntry] = []  # nothing was actually called
+    raw_findings = [
+        {
+            "claim": "VER's median race pace was 95.581s.",
+            "supporting_values": {"VER_median_lap_s": 95.581},
+            "tool_calls": [
+                {
+                    "tool": "get_race_pace",
+                    "arguments": {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+                }
+            ],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert accepted == []
+    assert len(rejected) == 1
+    assert isinstance(rejected[0], RejectedFinding)
+    assert "does not match any tool call" in rejected[0].reason
+
+
+def test_validate_and_filter_findings_rejects_fabricated_number():
+    """The cited call really happened, but the claimed number was never in
+    its result - the exact fluent-fabrication failure mode this milestone
+    is meant to catch."""
+    call_log = [
+        ToolCallLogEntry(
+            tool_name="get_race_pace",
+            arguments={"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+            result={"status": "ok", "data": _VER_PACE, "reason": None},
+        )
+    ]
+    raw_findings = [
+        {
+            "claim": "VER's median race pace was an invented 12.345s.",
+            "supporting_values": {"VER_median_lap_s": 12.345},
+            "tool_calls": [
+                {
+                    "tool": "get_race_pace",
+                    "arguments": {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+                }
+            ],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert accepted == []
+    assert len(rejected) == 1
+    assert "does not appear in the result" in rejected[0].reason
+
+
+def test_validate_and_filter_findings_rejects_finding_with_no_tool_calls():
+    raw_findings = [
+        {"claim": "Something happened.", "supporting_values": {}, "tool_calls": [], "caveats": []}
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, [])
+    assert accepted == []
+    assert rejected[0].reason == "no tool_calls cited - nothing to trace"
+
+
+def test_validate_and_filter_findings_empty_input_is_graceful():
+    accepted, rejected = _validate_and_filter_findings([], [])
+    assert accepted == []
+    assert rejected == []
+
+
+def test_validate_and_filter_findings_tolerates_float_precision_noise():
+    call_log = [
+        ToolCallLogEntry(
+            tool_name="get_race_pace",
+            arguments={"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+            result={"status": "ok", "data": _VER_PACE, "reason": None},
+        )
+    ]
+    raw_findings = [
+        {
+            "claim": "VER's median race pace, cited with float noise.",
+            "supporting_values": {"VER_median_lap_s": _VER_PACE["median_lap_time_s"] + 1e-12},
+            "tool_calls": [
+                {
+                    "tool": "get_race_pace",
+                    "arguments": {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+                }
+            ],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert rejected == []
+    assert len(accepted) == 1
+
+
+def test_validate_and_filter_findings_accepts_true_count():
+    """The case the review found by running the code: get_pit_stops(2024,
+    12, "R", driver="VER") returns two entries whose literal fields are
+    26, 38, 28.466, 29.156 - the number 2 never appears verbatim, so "VER
+    made two pit stops" was previously rejected even though it's true and
+    trivially derivable. The op/of/value form must accept it now, with the
+    validator's own recomputed count, not the model's claim, in the
+    resolved record."""
+    pit_stops_call = {"year": YEAR, "round_number": 12, "session_type": "R", "driver": "VER"}
+    pit_stops_data = agent_tools.get_pit_stops(2024, 12, "R", driver="VER").data
+    assert len(pit_stops_data) == 2  # real British GP 2024 fact this test relies on
+
+    call_log = [
+        ToolCallLogEntry(tool_name="get_pit_stops", arguments=pit_stops_call, result={"status": "ok", "data": pit_stops_data, "reason": None})
+    ]
+    raw_findings = [
+        {
+            "claim": "Verstappen made two pit stops.",
+            "supporting_values": {
+                "VER_pit_stop_count": {"op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 2}
+            },
+            "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call}],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert rejected == []
+    assert len(accepted) == 1
+    resolved = accepted[0].supporting_values["VER_pit_stop_count"]
+    assert resolved["value"] == 2
+    assert resolved["derived_op"] == "count"
+    assert resolved["path"] == "data"
+
+
+def test_validate_and_filter_findings_rejects_wrong_count():
+    """Mirror image of the true-count test: the cited call is real, but
+    the claimed count does not match what's actually in its result - the
+    validator must compute it itself and catch the mismatch, not trust
+    the model's arithmetic."""
+    pit_stops_call = {"year": YEAR, "round_number": 12, "session_type": "R", "driver": "VER"}
+    pit_stops_data = agent_tools.get_pit_stops(2024, 12, "R", driver="VER").data
+
+    call_log = [
+        ToolCallLogEntry(tool_name="get_pit_stops", arguments=pit_stops_call, result={"status": "ok", "data": pit_stops_data, "reason": None})
+    ]
+    raw_findings = [
+        {
+            "claim": "Verstappen made three pit stops.",
+            "supporting_values": {
+                "VER_pit_stop_count": {"op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 3}
+            },
+            "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call}],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert accepted == []
+    assert len(rejected) == 1
+    assert "independently computing" in rejected[0].reason
+
+
+def test_validate_and_filter_findings_rejects_derived_value_whose_of_was_not_cited():
+    """A derived value's 'of' must point at one of THIS finding's own
+    cited tool_calls, not merely something in the call log somewhere -
+    otherwise a finding could claim a count over data it never actually
+    cited as backing this specific claim."""
+    pit_stops_call = {"year": YEAR, "round_number": 12, "session_type": "R", "driver": "VER"}
+    other_call = {"year": YEAR, "round_number": 12, "session_type": "R", "driver": "HAM"}
+    pit_stops_data = agent_tools.get_pit_stops(2024, 12, "R", driver="VER").data
+
+    call_log = [
+        ToolCallLogEntry(tool_name="get_pit_stops", arguments=pit_stops_call, result={"status": "ok", "data": pit_stops_data, "reason": None})
+    ]
+    raw_findings = [
+        {
+            "claim": "Verstappen made two pit stops.",
+            "supporting_values": {
+                # 'of' references a call that was never cited in tool_calls below
+                "VER_pit_stop_count": {"op": "count", "of": {"tool": "get_pit_stops", "arguments": other_call}, "value": 2}
+            },
+            "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call}],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert accepted == []
+    assert "does not match any of this finding's own cited tool_calls" in rejected[0].reason
+
+
+def test_validate_and_filter_findings_records_specific_path_per_value():
+    """Each literal supporting_values entry must resolve to its OWN
+    correct field path, not merely "found somewhere" - proving the record
+    is auditable against the specific field the label claims, per the
+    review's "record where each literal value matched" requirement."""
+    call_log = [
+        ToolCallLogEntry(
+            tool_name="get_stints",
+            arguments={"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+            result={
+                "status": "ok",
+                "data": [
+                    {"driver": "VER", "stint_number": 1, "compound": "SOFT", "start_lap": 1, "end_lap": 20},
+                    {"driver": "VER", "stint_number": 2, "compound": "HARD", "start_lap": 21, "end_lap": 57},
+                ],
+                "reason": None,
+            },
+        )
+    ]
+    raw_findings = [
+        {
+            "claim": "VER's first stint ended on lap 20 and the second stint was stint_number 2.",
+            "supporting_values": {"first_stint_end_lap": 20, "second_stint_number": 2},
+            "tool_calls": [
+                {
+                    "tool": "get_stints",
+                    "arguments": {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"},
+                }
+            ],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert rejected == []
+    assert accepted[0].supporting_values["first_stint_end_lap"]["path"] == "data[0].end_lap"
+    assert accepted[0].supporting_values["second_stint_number"]["path"] == "data[1].stint_number"
+
+
+# --- _compute_cost ---
+
+
+def test_compute_cost_known_model():
+    cost = _compute_cost("claude-opus-5", input_tokens=1_000_000, output_tokens=1_000_000)
+    assert cost == pytest.approx(5.0 + 25.0)
+
+
+def test_compute_cost_unknown_model_raises_rather_than_guessing():
+    with pytest.raises(ValueError, match="No pricing entry"):
+        _compute_cost("some-future-model", input_tokens=100, output_tokens=100)
+
+
+# --- investigate_session: the full manual loop, driven by a fake client ---
+
+
+def test_investigate_session_full_loop_produces_one_traceable_finding():
+    ver_call = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"}
+    per_call = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "PER"}
+    submit_input = {
+        "findings": [
+            {
+                "claim": "VER was faster than PER on median race pace.",
+                "supporting_values": {
+                    "VER_median_lap_s": _VER_PACE["median_lap_time_s"],
+                    "PER_median_lap_s": _PER_PACE["median_lap_time_s"],
+                },
+                "tool_calls": [
+                    {"tool": "get_race_pace", "arguments": ver_call},
+                    {"tool": "get_race_pace", "arguments": per_call},
+                ],
+                "caveats": ["Single-session comparison; not adjusted for track position or strategy."],
+            }
+        ]
+    }
+    client = _FakeClient(
+        [
+            _response(
+                "tool_use",
+                [
+                    _tool_use_block("call_1", "get_race_pace", ver_call),
+                    _tool_use_block("call_2", "get_race_pace", per_call),
+                ],
+                input_tokens=500,
+                output_tokens=80,
+            ),
+            _response("tool_use", [_tool_use_block("call_3", "submit_findings", submit_input)], input_tokens=700, output_tokens=120),
+        ]
+    )
+
+    run = investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+
+    assert isinstance(run, InvestigationRun)
+    assert run.rejected_findings == []
+    assert len(run.findings) == 1
+    assert run.findings[0].claim == submit_input["findings"][0]["claim"]
+    assert len(run.call_log) == 2
+    assert run.input_tokens == 500 + 700
+    assert run.output_tokens == 80 + 120
+    assert run.cost_usd == pytest.approx(_compute_cost("claude-opus-5", 1200, 200))
+    assert run.rounds_used == 2
+    assert run.final_stop_reason == "tool_use"
+    assert run.event_name == "Bahrain Grand Prix"
+    assert run.source_methodology_version  # non-empty, whatever the current value is
+    # Tool results really were sent back through the real registry, not stubbed.
+    assert run.call_log[0].result["data"]["driver"] == "VER"
+
+
+def test_investigate_session_graceful_empty_when_model_never_calls_submit_findings():
+    client = _FakeClient([_response("end_turn", [_text_block("Nothing further to add.")])])
+    run = investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+    assert run.findings == []
+    assert run.rejected_findings == []
+    assert run.final_stop_reason == "end_turn"
+    assert run.rounds_used == 1
+
+
+def test_investigate_session_empty_findings_list_is_a_valid_outcome():
+    """The explicit 'no notable findings' outcome the brief requires - the
+    model calling submit_findings with an empty list, not omitting it."""
+    client = _FakeClient(
+        [_response("tool_use", [_tool_use_block("call_1", "submit_findings", {"findings": []})])]
+    )
+    run = investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+    assert run.findings == []
+    assert run.rejected_findings == []
+    assert run.raw_submit_findings_input == {"findings": []}
+
+
+def test_investigate_session_unpersisted_session_fails_before_any_api_call():
+    client = _FakeClient([])  # any call at all is a test failure
+    with pytest.raises(SAIF1Error, match="No persisted result"):
+        investigate_session(2099, 1, "R", client=client)
+    assert client.messages.calls == []
+
+
+def test_investigate_session_missing_credential_raises_without_calling_network(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(MissingCredentialError, match="ANTHROPIC_API_KEY"):
+        investigate_session(YEAR, BAHRAIN_ROUND, "R", client=None)
+
+
+# --- save_findings ---
+
+
+def test_save_findings_writes_marker_and_provenance(tmp_path):
+    run = InvestigationRun(
+        findings=[
+            Finding(
+                claim="Example claim.",
+                supporting_values={"x": 1.0},
+                tool_calls=[{"tool": "get_race_pace", "arguments": {}}],
+                caveats=[],
+            )
+        ],
+        rejected_findings=[RejectedFinding(claim="dropped one", reason="test reason")],
+        call_log=[],
+        model="claude-opus-5",
+        input_tokens=1000,
+        output_tokens=200,
+        cost_usd=0.01,
+        final_stop_reason="tool_use",
+        rounds_used=2,
+        event_name="Bahrain Grand Prix",
+        source_methodology_version="1.5.1",
+        raw_submit_findings_input={"findings": []},
+    )
+    path = save_findings(
+        run,
+        year=YEAR,
+        round_number=BAHRAIN_ROUND,
+        session_type="R",
+        output_dir=tmp_path,
+    )
+    assert path.exists()
+    document = json.loads(path.read_text(encoding="utf-8"))
+
+    assert document["llm_generated"] is True
+    assert document["provenance"]["model"] == "claude-opus-5"
+    assert document["provenance"]["source_methodology_version"] == "1.5.1"
+    assert document["provenance"]["session_analyzed"]["event_name"] == "Bahrain Grand Prix"
+    assert document["cost"]["usd"] == 0.01
+    assert len(document["findings"]) == 1
+    assert len(document["rejected_findings"]) == 1
+
+
+def test_save_findings_never_writes_the_api_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-never-appear-anywhere")
+    run = InvestigationRun(
+        findings=[], rejected_findings=[], call_log=[], model="claude-opus-5",
+        input_tokens=10, output_tokens=10, cost_usd=0.001,
+        final_stop_reason="end_turn", rounds_used=1,
+        event_name="Bahrain Grand Prix", source_methodology_version="1.5.1",
+    )
+    path = save_findings(
+        run, year=YEAR, round_number=BAHRAIN_ROUND, session_type="R",
+        output_dir=tmp_path,
+    )
+    assert "sk-ant-should-never-appear-anywhere" not in path.read_text(encoding="utf-8")
+
+
+# --- module boundary: optional dependency ---
+
+
+def test_investigator_importable_without_fastf1():
+    """investigate_session works entirely off tool results and
+    aggregation.py (both already fastf1-free) - it should never need
+    fastf1 either."""
+    src_dir = Path(__file__).resolve().parents[1] / "src"
+    script = (
+        f"import sys\n"
+        f"sys.path.insert(0, {str(src_dir)!r})\n"
+        "class _Block:\n"
+        "    def find_spec(self, name, path, target=None):\n"
+        "        if name == 'fastf1' or name.startswith('fastf1.'):\n"
+        "            raise ImportError('fastf1 blocked for this test')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _Block())\n"
+        "import saif1.agent.investigator\n"
+        "print('OK')\n"
+    )
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
+    assert "OK" in result.stdout
+
+
+def test_investigator_importable_without_anthropic_but_fails_clearly_on_use():
+    """Importing without the optional extra installed must not crash the
+    module (some other code may want to inspect Finding/InvestigationRun
+    without ever running a live investigation) - but actually trying to
+    run one must fail with a clear, actionable message, never a bare
+    ImportError traceback."""
+    src_dir = Path(__file__).resolve().parents[1] / "src"
+    script = (
+        f"import sys\n"
+        f"sys.path.insert(0, {str(src_dir)!r})\n"
+        "class _Block:\n"
+        "    def find_spec(self, name, path, target=None):\n"
+        "        if name == 'anthropic' or name.startswith('anthropic.'):\n"
+        "            raise ImportError('anthropic blocked for this test')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _Block())\n"
+        "import saif1.agent.investigator as inv\n"
+        "print('IMPORT_OK')\n"
+        "try:\n"
+        "    inv.investigate_session(2024, 1, 'R')\n"
+        "    print('NO_ERROR_RAISED')\n"
+        "except inv.AgentDependencyError as exc:\n"
+        "    assert 'pip install' in str(exc)\n"
+        "    print('CLEAR_ERROR_OK')\n"
+    )
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
+    assert "IMPORT_OK" in result.stdout
+    assert "CLEAR_ERROR_OK" in result.stdout
