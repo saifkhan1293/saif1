@@ -348,6 +348,21 @@ def test_compute_cost_unknown_model_raises_rather_than_guessing():
         _compute_cost("some-future-model", input_tokens=100, output_tokens=100)
 
 
+def test_compute_cost_pricing_override_is_additive_not_a_loosening():
+    """pricing_override exists for the Gemini test harness to assert a
+    real known price (its free tier is genuinely $0) - it must not turn
+    into a silent bypass for every unlisted model. Omitting it keeps the
+    original behavior exactly."""
+    with pytest.raises(ValueError, match="No pricing entry"):
+        _compute_cost("some-future-model", input_tokens=100, output_tokens=100, pricing_override=None)
+
+    cost = _compute_cost(
+        "some-future-model", input_tokens=1_000_000, output_tokens=1_000_000,
+        pricing_override={"input": 0.0, "output": 0.0},
+    )
+    assert cost == 0.0
+
+
 # --- investigate_session: the full manual loop, driven by a fake client ---
 
 
@@ -479,6 +494,28 @@ def test_save_findings_writes_marker_and_provenance(tmp_path):
     assert document["cost"]["usd"] == 0.01
     assert len(document["findings"]) == 1
     assert len(document["rejected_findings"]) == 1
+    assert "harness" not in document["provenance"]
+    assert "provider_host" not in document["provenance"]
+
+
+def test_save_findings_harness_flag_is_additive_and_off_by_default(tmp_path):
+    """harness=True/provider_host must not appear at all for the real
+    (default) path - the harness fields are additive, not a schema change
+    to every findings file, real or test."""
+    run = InvestigationRun(
+        findings=[], rejected_findings=[], call_log=[], model="gemini-2.5-flash",
+        input_tokens=10, output_tokens=10, cost_usd=0.0,
+        final_stop_reason="tool_use", rounds_used=1,
+        event_name="British Grand Prix", source_methodology_version="1.5.1",
+    )
+    path = save_findings(
+        run, year=2024, round_number=12, session_type="R", output_dir=tmp_path,
+        harness=True, provider_host="generativelanguage.googleapis.com",
+    )
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["provenance"]["harness"] is True
+    assert document["provenance"]["provider_host"] == "generativelanguage.googleapis.com"
+    assert document["llm_generated"] is True  # unchanged marker, still present
 
 
 def test_save_findings_never_writes_the_api_key(tmp_path, monkeypatch):

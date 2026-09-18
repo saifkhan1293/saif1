@@ -28,6 +28,18 @@ dev = ["pytest>=7.4.0"]
 # surface doesn't match this code at all.
 agent = ["anthropic>=1.6.0"]
 
+# TEMPORARY. Only saif1.agent.harness_openai_compat needs this - a
+# throwaway test harness for running Milestone 2 live against a free-tier
+# OpenAI-compatible endpoint (currently Google Gemini) while no Anthropic
+# key is available. saif1.agent.tools and saif1.agent.adapter stay
+# importable with `openai` blocked too, same discipline as `anthropic` and
+# `fastf1` above. Delete this extra, its module, and its sibling script
+# once an Anthropic key exists - see harness_openai_compat.py's module
+# docstring. Floor is 3.15.0, the version actually installed and verified
+# against (ChatCompletion/Choice/Message/Function field names introspected
+# directly from the installed package).
+harness = ["openai>=3.15.0"]
+
 [build-system]
 requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"

@@ -9,6 +9,11 @@ __pycache__/
 data/cache/
 !data/cache/.gitkeep
 
+# Temporary Gemini test-harness output - not the real (Anthropic) agent's
+# findings, and not fit for the public repo. See
+# src/saif1/agent/harness_openai_compat.py.
+data/agent_findings_harness/
+
 analysis_output/
 
 *.egg-info/

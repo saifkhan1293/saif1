@@ -518,8 +518,18 @@ def _validate_and_filter_findings(
     return accepted, rejected
 
 
-def _compute_cost(model: str, input_tokens: int, output_tokens: int) -> float:
-    pricing = PRICING_PER_MTOK.get(model)
+def _compute_cost(
+    model: str, input_tokens: int, output_tokens: int, pricing_override: Optional[dict[str, float]] = None
+) -> float:
+    """`pricing_override` lets a caller assert a real, known price for a
+    model that isn't in PRICING_PER_MTOK (that table is Anthropic
+    production pricing only) - e.g. the TEMPORARY Gemini test harness
+    passing {"input": 0.0, "output": 0.0} because the free tier genuinely
+    costs $0, not because the price is unknown. Omitting it preserves the
+    original behavior exactly: an unlisted model still raises rather than
+    silently reporting a guessed or zero cost.
+    """
+    pricing = pricing_override if pricing_override is not None else PRICING_PER_MTOK.get(model)
     if pricing is None:
         raise ValueError(
             f"No pricing entry for model {model!r} in PRICING_PER_MTOK - add one "
@@ -536,6 +546,7 @@ def investigate_session(
     model: str = DEFAULT_MODEL,
     client: Optional["anthropic.Anthropic"] = None,
     api_key: Optional[str] = None,
+    cost_per_mtok: Optional[dict[str, float]] = None,
 ) -> InvestigationRun:
     """Run one investigation of one persisted session end-to-end: resolve
     which file will be investigated (failing fast, before spending any
@@ -553,6 +564,10 @@ def investigate_session(
         api_key: only consulted when `client` is None. If omitted, read
             from ANTHROPIC_API_KEY - see MissingCredentialError below for
             why nothing else is ever consulted.
+        cost_per_mtok: override PRICING_PER_MTOK for this call - see
+            _compute_cost. Only meant for a non-Anthropic model plugged in
+            via `client` (e.g. the TEMPORARY Gemini test harness); leave
+            unset for a real Anthropic model.
 
     Raises:
         AgentDependencyError: `anthropic` is not installed.
@@ -657,7 +672,7 @@ def investigate_session(
             submitted_input.get("findings", []), call_log
         )
 
-    cost = _compute_cost(model, total_input_tokens, total_output_tokens)
+    cost = _compute_cost(model, total_input_tokens, total_output_tokens, pricing_override=cost_per_mtok)
 
     return InvestigationRun(
         findings=findings,
@@ -682,34 +697,49 @@ def save_findings(
     round_number: int,
     session_type: str,
     output_dir: Path = DEFAULT_FINDINGS_DIR,
+    harness: bool = False,
+    provider_host: Optional[str] = None,
 ) -> Path:
     """Persist one InvestigationRun to its own file, separate from
     data/results/ (the deterministic layer) as required: this content is
     LLM-generated and must never be mistaken for it. `llm_generated: true`
     is the first real key in the document specifically so it is visible
     within one line of opening the file.
+
+    `harness`/`provider_host` are additive, off by default: the real
+    (Anthropic) path never passes them, so its output is byte-identical to
+    before this parameter existed. Set `harness=True` (with `provider_host`
+    naming the API host, never the key) only when saving output from the
+    temporary Gemini test harness - see harness_openai_compat.py - so that
+    output can never be mistaken for a real Claude investigation even if it
+    ends up in the same directory tree by mistake.
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    provenance = {
+        "content_type": "saif1_agent_findings",
+        "model": run.model,
+        "anthropic_sdk_version": anthropic.__version__ if anthropic is not None else None,
+        "agent_version": AGENT_VERSION,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "session_analyzed": {
+            "year": year,
+            "round_number": round_number,
+            "session_type": session_type,
+            "event_name": run.event_name,
+        },
+        "source_methodology_version": run.source_methodology_version,
+        "final_stop_reason": run.final_stop_reason,
+        "rounds_used": run.rounds_used,
+    }
+    if harness:
+        provenance["harness"] = True
+        provenance["provider_host"] = provider_host
+
     document = {
         "llm_generated": True,
-        "provenance": {
-            "content_type": "saif1_agent_findings",
-            "model": run.model,
-            "anthropic_sdk_version": anthropic.__version__ if anthropic is not None else None,
-            "agent_version": AGENT_VERSION,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "session_analyzed": {
-                "year": year,
-                "round_number": round_number,
-                "session_type": session_type,
-                "event_name": run.event_name,
-            },
-            "source_methodology_version": run.source_methodology_version,
-            "final_stop_reason": run.final_stop_reason,
-            "rounds_used": run.rounds_used,
-        },
+        "provenance": provenance,
         "cost": {
             "input_tokens": run.input_tokens,
             "output_tokens": run.output_tokens,
