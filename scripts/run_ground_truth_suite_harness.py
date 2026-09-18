@@ -106,6 +106,9 @@ def _run_record(run: InvestigationRun) -> dict:
         ],
         "rejected_findings": [{"claim": r.claim, "reason": r.reason} for r in run.rejected_findings],
         "raw_submit_findings_input": run.raw_submit_findings_input,
+        "repair_offered": run.repair_offered,
+        "first_pass_accepted_count": len(run.first_pass_findings),
+        "first_pass_rejected": [{"claim": r.claim, "reason": r.reason} for r in run.first_pass_rejected_findings],
     }
 
 
@@ -157,6 +160,17 @@ def _run_section_md(title: str, record: dict) -> str:
         f"- accepted findings: {len(record['accepted_findings'])}  |  "
         f"rejected by traceability check: {len(record['rejected_findings'])}"
     )
+    lines.append(
+        f"- repair turn offered: {record.get('repair_offered', False)}  |  "
+        f"first-pass accepted: {record.get('first_pass_accepted_count', len(record['accepted_findings']))}  |  "
+        f"first-pass rejected: {len(record.get('first_pass_rejected', []))}  |  "
+        f"final accepted: {len(record['accepted_findings'])}"
+    )
+    if record.get("first_pass_rejected"):
+        lines.append("")
+        lines.append("**First-pass rejections (before the repair turn):**")
+        for rejected in record["first_pass_rejected"]:
+            lines.append(f"- `{rejected['claim']}` -- {rejected['reason']}")
     lines.append("")
     lines.append("**Verbatim submit_findings input (as received from the model, before filtering):**")
     lines.append("```json")
@@ -260,6 +274,9 @@ def main(argv: list[str] | None = None) -> int:
                 "accepted_findings": document["findings"],
                 "rejected_findings": document["rejected_findings"],
                 "raw_submit_findings_input": {"findings": document["findings"]},
+                "repair_offered": document["provenance"].get("repair_offered", False),
+                "first_pass_accepted_count": len(document.get("first_pass", {}).get("findings", document["findings"])),
+                "first_pass_rejected": document.get("first_pass", {}).get("rejected_findings", document["rejected_findings"]),
             }
         else:
             try:

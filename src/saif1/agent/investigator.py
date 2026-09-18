@@ -45,6 +45,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,12 +115,17 @@ Your job is to find what is genuinely notable about this session and report \
 it as structured findings by calling submit_findings exactly once, when you \
 are done. Hard rules, with no exceptions:
 
-1. Never state a number that did not come from a tool call. Every entry in \
-a finding's supporting_values must be a value you actually saw in a tool \
-result, and every finding's tool_calls must list the exact tool name and \
-arguments that produced it. Findings that cannot be traced this way will be \
-silently dropped before anyone sees them, so there is no benefit to citing \
-loosely - cite exactly.
+1. Never state a number that did not come from a tool call. This applies to \
+EVERY number you write, including inside the claim sentence and inside \
+caveats, not just the structured supporting_values/derived_values fields - \
+"Verstappen won by 7.2 seconds" is checked against your own supporting/ \
+derived values just as strictly as the structured fields are checked \
+against the tool results. Only the session's own year and round number \
+need no separate backing. Findings with any unaccounted number - \
+structured or in prose - are silently dropped before anyone sees them, so \
+there is no benefit to citing loosely - cite exactly, and do not write a \
+number in the claim or caveats that your supporting_values/derived_values \
+don't also contain.
 
 supporting_values and derived_values are two DIFFERENT fields - do not mix \
 them up or flatten one into the other:
@@ -128,14 +134,20 @@ tool call's result, e.g. {"VER_median_lap_s": 91.234}.
 - derived_values: a LIST of objects, one per derived number, each shaped \
 EXACTLY as {"label": <str>, "op": "count"|"min"|"max", "of": {"tool": \
 <name>, "arguments": {...}}, "value": <your computed value>, "field": \
-<only for min/max over a list of objects, e.g. "pit_lane_time_s">}. Use \
+<only for min/max over a list of objects, e.g. "pit_lane_time_s">, "path": \
+<only if the cited call's result is a dict of named lists rather than a \
+bare list - e.g. ["zero_usable_laps"] to count get_notable_candidates' own \
+zero_usable_laps list, or ["retirements"] for its retirements list>}. Use \
 this for a COUNT, MINIMUM, or MAXIMUM over a list a tool returned - \
 "Verstappen made two pit stops", "five drivers retired", "the longest \
 stint was 32 laps" - do not avoid a claim like this just because the \
 number isn't a literal field; this is independently recomputed and \
 checked, so get it right, but do not omit it and do not put "op"/"of"/ \
 "value" directly into supporting_values - they belong in their own \
-derived_values entry, never as loose keys.
+derived_values entry, never as loose keys. get_notable_candidates and \
+get_session_summary return a DICT of several named lists, not one bare \
+list - use "path" to say which named list you mean; without a path there \
+is nothing to count.
 
 2. Never assert a cause your tools cannot support. "VER was 0.4s faster than \
 PER on the medium compound" is a claim your tools can support. "Red Bull ran \
@@ -168,6 +180,11 @@ to end up reporting none of them (or nothing at all) if they don't hold up \
 under investigation. But do not skip looking at them and go straight to the \
 headline result - the point of this tool is that the obvious result is \
 rarely the only thing worth reporting.
+
+7. If a submitted finding is rejected, you will be told which one and why, \
+and given exactly one chance to fix it - by making more tool calls and/or \
+resubmitting. Use that chance if it's offered; if you resubmit again after \
+that, whatever passes or fails at that point is final.
 
 Investigate using the tools, then call submit_findings once."""
 
@@ -236,6 +253,18 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                                     },
                                     "value": {"type": "number", "description": "Your computed value - checked independently, not taken on trust."},
                                     "field": {"type": "string", "description": "Only for min/max over a list of objects, e.g. 'pit_lane_time_s'."},
+                                    "path": {
+                                        "type": "array",
+                                        "description": (
+                                            "Optional. Dict keys / list indices to navigate into the "
+                                            "cited call's result before applying op - e.g. "
+                                            "[\"zero_usable_laps\"] to count get_notable_candidates' own "
+                                            "zero_usable_laps list, or [\"retirements\"] for its "
+                                            "retirements list. Omit entirely when the result is already "
+                                            "a bare list (get_pit_stops, get_stints)."
+                                        ),
+                                        "items": {"type": ["string", "integer"]},
+                                    },
                                 },
                                 "required": ["label", "op", "of", "value"],
                             },
@@ -349,6 +378,16 @@ class InvestigationRun:
     # measured precisely instead of guessed at from the total). Never used
     # for cost - input_tokens/output_tokens above (the totals) already are.
     tokens_per_round: list[tuple[int, int]] = field(default_factory=list)
+    # The one-repair-turn mechanism (Milestone 2 review): when the first
+    # submit_findings attempt has any rejections, the model gets the
+    # reasons back and exactly one chance to fix them. findings/
+    # rejected_findings above are always the FINAL result; these two
+    # fields preserve what the FIRST attempt looked like, so a findings
+    # file can show both passes rather than only the outcome. Equal to
+    # the final result whenever no repair was needed or offered.
+    repair_offered: bool = False
+    first_pass_findings: list[Finding] = field(default_factory=list)
+    first_pass_rejected_findings: list[RejectedFinding] = field(default_factory=list)
 
 
 def _values_equal(a: Any, b: Any) -> bool:
@@ -399,16 +438,63 @@ def _find_value_path(value: Any, payload: Any, path: str = "") -> Optional[str]:
 _DERIVED_OPS = {"count", "min", "max"}
 
 
-def _compute_derived_value(op: str, field: Optional[str], data: Any) -> tuple[bool, Any, str]:
-    """Independently compute `op` over `data` (one cited call's own
-    result["data"]) - the validator's own arithmetic, never the model's
-    claim; see the "value" comparison in _validate_and_filter_findings for
-    where a wrong claimed count actually gets caught.
+def _resolve_data_path(data: Any, path: Optional[list]) -> tuple[bool, Any, str]:
+    """Walk `path` (a list of dict keys and/or list indices) into `data`
+    (one cited call's own result["data"]) before a derived op is applied -
+    e.g. path=["zero_usable_laps"] to reach get_notable_candidates' own
+    zero_usable_laps sub-list, so a tool that correctly returns a dict of
+    named sub-lists never has to be flattened to suit this validator (see
+    the Milestone 2 review).
 
-    Returns (ok, computed_value, path_description). ok=False means `op`
-    could not be computed from this data at all (not a list, or - for
-    min/max - no numeric values present), which the caller treats as a
-    rejection, not a silent skip.
+    Deliberately dumb: no wildcards, no filters, no query language - each
+    step is either a literal dict key or an integer list index, resolved
+    exactly or not at all. If a real question needs anything smarter than
+    that, it needs a new tool, not a smarter path.
+
+    `path` of None or [] means "use data as-is" - the original, unchanged
+    behavior for every derived value that doesn't need to drill into
+    anything (get_pit_stops, get_stints, ... - already bare lists).
+
+    Returns (ok, resolved_value, path_description). ok=False means some
+    step didn't resolve (wrong key, out-of-range index, or the current
+    value at that point isn't the right shape for the step) - a rejection,
+    not a silent skip.
+    """
+    current = data
+    path_repr = "data"
+    if not path:
+        return True, current, path_repr
+    for step in path:
+        if isinstance(step, str) and isinstance(current, dict) and step in current:
+            current = current[step]
+            path_repr += f".{step}"
+        elif (
+            isinstance(step, int)
+            and not isinstance(step, bool)
+            and isinstance(current, list)
+            and 0 <= step < len(current)
+        ):
+            current = current[step]
+            path_repr += f"[{step}]"
+        else:
+            return False, None, path_repr
+    return True, current, path_repr
+
+
+def _compute_derived_value(op: str, field: Optional[str], data: Any) -> tuple[bool, Any, str]:
+    """Independently compute `op` over `data` (already resolved to the
+    right point via _resolve_data_path, above) - the validator's own
+    arithmetic, never the model's claim; see the "value" comparison in
+    _validate_and_filter_findings for where a wrong claimed count actually
+    gets caught.
+
+    Returns (ok, computed_value, path_description) - path_description
+    always starts with the literal string "data" here (the caller
+    combines it with _resolve_data_path's own prefix - see
+    _resolve_derived_value). ok=False means `op` could not be computed
+    from this data at all (not a list, or - for min/max - no numeric
+    values present), which the caller treats as a rejection, not a silent
+    skip.
     """
     if not isinstance(data, list):
         return False, None, ""
@@ -514,6 +600,7 @@ def _resolve_derived_value(
     op = entry.get("op")
     of = entry.get("of")
     field = entry.get("field")
+    path = entry.get("path")
     claimed_value = entry.get("value")
 
     if not isinstance(label, str) or op not in _DERIVED_OPS or not isinstance(of, dict):
@@ -530,11 +617,19 @@ def _resolve_derived_value(
             "does not match any of this finding's own cited tool_calls"
         )
 
-    ok, computed, path = _compute_derived_value(op, field, source_entry.result.get("data"))
+    path_ok, path_data, path_prefix = _resolve_data_path(source_entry.result.get("data"), path)
+    if not path_ok:
+        return label, None, (
+            f"derived_values entry {label!r}: path {path!r} does not resolve within "
+            f"{of!r}'s result - check the exact key names/indices"
+        )
+
+    ok, computed, sub_path = _compute_derived_value(op, field, path_data)
     if not ok:
         return label, None, (
             f"derived_values entry {label!r}: op={op!r} could not be computed from "
-            f"{of!r}'s result (not a list, or no numeric values present)"
+            f"{of!r}'s result at path {path_prefix!r} (not a list, or no numeric "
+            "values present)"
         )
     if not _values_equal(claimed_value, computed):
         return label, None, (
@@ -543,26 +638,119 @@ def _resolve_derived_value(
             f"{computed!r} - the validator does not take the model's word for a "
             "derived value"
         )
+    # sub_path always starts with the literal "data" (see
+    # _compute_derived_value); combine it onto _resolve_data_path's own
+    # prefix so the recorded path reads as one continuous path into the
+    # cited call's result, e.g. "data.zero_usable_laps" (path=
+    # ["zero_usable_laps"], op=count) or "data[].pit_lane_time_s"
+    # (path=None, op=max, field="pit_lane_time_s" - unchanged from before
+    # this feature existed).
+    full_path = path_prefix + sub_path[len("data"):]
     return label, {
         "value": computed,
         "tool": source_entry.tool_name,
         "arguments": source_entry.arguments,
         "derived_op": op,
-        "path": path,
+        "path": full_path,
     }, None
 
 
+# One through twenty, per review - models write counts as words
+# constantly ("four drivers"), and an unchecked word is the same hole as
+# an unchecked digit. Deliberately not a general word-to-number parser -
+# twenty-one and above simply never match, which is a known, accepted gap
+# for this milestone, not a silent extension of the set.
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19, "twenty": 20,
+}
+_NUMBER_WORD_PATTERN = re.compile(r"\b(" + "|".join(_NUMBER_WORDS) + r")\b", re.IGNORECASE)
+# Negative lookbehind stops a hyphenated range like "laps 36-70" from being
+# misread as "36" and "-70" - "-" only counts as a sign when it isn't
+# glued to a preceding digit (i.e. there's a space, punctuation, or
+# start-of-string right before it).
+_DIGIT_NUMBER_PATTERN = re.compile(r"(?<!\d)-?\d+\.\d+|(?<!\d)-?\d+")
+
+
+def _extract_numbers_with_precision(text: str) -> list[tuple[float, int]]:
+    """Every digit number and cardinal number-word (one..twenty) written in
+    `text`, as (value, decimal_places) - decimal_places is exactly what was
+    written (e.g. "7.20" -> 2; a bare integer or number-word -> 0), which is
+    the precision _number_is_accounted_for checks against. Known,
+    documented limit (see docs/agent_tools.md): rounding to the STATED
+    precision means a vague "about 1s" would match a real value of 0.6047 -
+    accepted as a real limit of matching at stated precision, not solved
+    here.
+    """
+    found: list[tuple[float, int]] = []
+    for match in _DIGIT_NUMBER_PATTERN.finditer(text):
+        raw = match.group()
+        decimals = len(raw.split(".", 1)[1]) if "." in raw else 0
+        found.append((float(raw), decimals))
+    for match in _NUMBER_WORD_PATTERN.finditer(text):
+        found.append((float(_NUMBER_WORDS[match.group(1).lower()]), 0))
+    return found
+
+
+def _number_is_accounted_for(value: float, decimal_places: int, candidates: list[float]) -> bool:
+    target = round(value, decimal_places)
+    return any(round(candidate, decimal_places) == target for candidate in candidates)
+
+
+def _check_claim_text_numbers(
+    claim: str,
+    caveats: list[str],
+    resolved_supporting: dict[str, dict[str, Any]],
+    resolved_derived: dict[str, dict[str, Any]],
+    year: int,
+    round_number: int,
+) -> Optional[str]:
+    """Every number written in the claim sentence or a caveat - the prose a
+    reader actually reads - must be accounted for by one of this finding's
+    OWN already-validated supporting_values/derived_values, or the fixed
+    year/round_number allowlist. Before this check, only the structured
+    fields were verified; a claim could say "won by 7.2 seconds" with
+    nothing in supporting_values ever equal to 7.2, and it would pass -
+    see the Milestone 2 review.
+
+    Returns a failure reason naming the unaccounted number, or None if
+    every number in the claim and every caveat is accounted for.
+    """
+    candidates = [
+        record["value"]
+        for record in (*resolved_supporting.values(), *resolved_derived.values())
+        if isinstance(record["value"], (int, float)) and not isinstance(record["value"], bool)
+    ]
+    candidates.extend([float(year), float(round_number)])
+
+    for source, text in (("claim", claim), *(("caveats", c) for c in caveats)):
+        for value, decimals in _extract_numbers_with_precision(text):
+            if not _number_is_accounted_for(value, decimals, candidates):
+                return (
+                    f"number {value!r} written in {source} ({text!r}) is not accounted for by "
+                    "any validated supporting_values/derived_values entry of this finding, nor "
+                    "the year/round_number allowlist"
+                )
+    return None
+
+
 def _validate_and_filter_findings(
-    raw_findings: list[dict[str, Any]], call_log: list[ToolCallLogEntry]
+    raw_findings: list[dict[str, Any]], call_log: list[ToolCallLogEntry], year: int, round_number: int
 ) -> tuple[list[Finding], list[RejectedFinding]]:
     """The structural (code-level) enforcement this milestone exists to
     build: a finding survives only if every tool call it cites really
-    happened, and every value it cites either literally appears in a cited
+    happened, every value it cites either literally appears in a cited
     call's result (recorded by exact path - see _find_value_path) or is a
     count/min/max the validator independently recomputes and confirms
-    matches the model's claim (see _compute_derived_value). This is the
-    only gate - it runs regardless of how the system prompt is worded, and
-    a prompt change can never bypass it.
+    matches the model's claim (see _compute_derived_value), AND every
+    number written in the claim sentence or a caveat is itself accounted
+    for by one of those same validated values (see
+    _check_claim_text_numbers - added after review found the prose was
+    the one place a number could appear unchecked). This is the only gate
+    - it runs regardless of how the system prompt is worded, and a prompt
+    change can never bypass it.
     """
     accepted: list[Finding] = []
     rejected: list[RejectedFinding] = []
@@ -616,6 +804,11 @@ def _validate_and_filter_findings(
                     break
                 resolved_derived[label] = resolved
 
+        if failure_reason is None:
+            failure_reason = _check_claim_text_numbers(
+                claim, caveats, resolved_supporting, resolved_derived, year, round_number
+            )
+
         if failure_reason is not None:
             rejected.append(RejectedFinding(claim=claim, reason=failure_reason))
             continue
@@ -652,6 +845,17 @@ def _compute_cost(
             "reported as zero or guessed."
         )
     return (input_tokens / 1_000_000) * pricing["input"] + (output_tokens / 1_000_000) * pricing["output"]
+
+
+def _execute_and_log_tool_call(block: Any, call_log: list[ToolCallLogEntry]) -> dict[str, Any]:
+    """Dispatch one regular (non-submit_findings) tool_use block, append
+    it to `call_log` (mutated in place), and build its tool_result. Shared
+    between the normal per-round tool handling and the repair-turn branch
+    below, which both need to do this identically for any tool_use block
+    that isn't submit_findings itself."""
+    content, is_error = call_tool(block.name, block.input)
+    call_log.append(ToolCallLogEntry(tool_name=block.name, arguments=dict(block.input), result=content))
+    return {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(content), "is_error": is_error}
 
 
 def investigate_session(
@@ -730,9 +934,23 @@ def investigate_session(
     total_input_tokens = 0
     total_output_tokens = 0
     tokens_per_round: list[tuple[int, int]] = []
-    submitted_input: Optional[dict[str, Any]] = None
     final_stop_reason: Optional[str] = None
     rounds_used = 0
+
+    # The one-repair-turn mechanism (Milestone 2 review): a rejected first
+    # attempt is not a dead end - the model is told why and given exactly
+    # one chance to fix it (more tool calls and/or a resubmission). Both
+    # the first attempt and the final outcome are preserved; see
+    # InvestigationRun's repair_offered/first_pass_* fields.
+    first_pass_findings: Optional[list[Finding]] = None
+    first_pass_rejected: list[RejectedFinding] = []
+    first_pass_raw_input: dict[str, Any] = {"findings": []}
+    repair_offered = False
+
+    final_findings: list[Finding] = []
+    final_rejected: list[RejectedFinding] = []
+    final_raw_input: dict[str, Any] = {"findings": []}
+    resolved = False
 
     for round_index in range(1, MAX_TOOL_ROUNDS + 1):
         rounds_used = round_index
@@ -751,49 +969,72 @@ def investigate_session(
         if response.stop_reason != "tool_use":
             # end_turn / max_tokens / stop_sequence / refusal / pause_turn /
             # model_context_window_exceeded without ever calling
-            # submit_findings: a graceful empty outcome (see module
-            # docstring point 4), not a crash. final_stop_reason is
-            # recorded on the run for diagnostics.
+            # submit_findings (or without resubmitting after a repair
+            # offer): a graceful empty - or first-pass - outcome (see
+            # module docstring point 4 and the fallback below), not a
+            # crash. final_stop_reason is recorded on the run for
+            # diagnostics.
             break
 
         messages.append({"role": "assistant", "content": response.content})
         tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
-
         submit_block = next((b for b in tool_use_blocks if b.name == "submit_findings"), None)
-        if submit_block is not None:
-            submitted_input = submit_block.input
-            break
+
+        if submit_block is None:
+            tool_results = [_execute_and_log_tool_call(block, call_log) for block in tool_use_blocks]
+            messages.append({"role": "user", "content": tool_results})
+            continue
+
+        this_input = submit_block.input
+        findings, rejected = _validate_and_filter_findings(
+            this_input.get("findings", []), call_log, year, round_number
+        )
+        if first_pass_findings is None:
+            first_pass_findings, first_pass_rejected, first_pass_raw_input = findings, rejected, this_input
+
+        give_repair = bool(rejected) and not repair_offered
+        if give_repair:
+            repair_offered = True
 
         tool_results = []
         for block in tool_use_blocks:
-            content, is_error = call_tool(block.name, block.input)
-            call_log.append(
-                ToolCallLogEntry(tool_name=block.name, arguments=dict(block.input), result=content)
-            )
-            tool_results.append(
-                {
-                    "type": "tool_result",
-                    "tool_use_id": block.id,
-                    "content": json.dumps(content),
-                    "is_error": is_error,
-                }
-            )
+            if block is submit_block:
+                if give_repair:
+                    reasons = "\n".join(f"- {r.claim!r}: {r.reason}" for r in rejected)
+                    repair_message = (
+                        "Some findings were rejected by the traceability/claim-number "
+                        f"check:\n{reasons}\n\nYou may make additional tool calls and/or "
+                        "resubmit findings ONCE more to fix them. This is your only "
+                        "opportunity - whatever you submit next (or don't) is final."
+                    )
+                    tool_results.append(
+                        {"type": "tool_result", "tool_use_id": block.id, "content": repair_message, "is_error": True}
+                    )
+                else:
+                    tool_results.append(
+                        {"type": "tool_result", "tool_use_id": block.id, "content": "Findings recorded.", "is_error": False}
+                    )
+                continue
+            tool_results.append(_execute_and_log_tool_call(block, call_log))
         messages.append({"role": "user", "content": tool_results})
 
-    if submitted_input is None:
-        findings, rejected = [], []
-        raw_input: dict[str, Any] = {"findings": []}
-    else:
-        raw_input = submitted_input
-        findings, rejected = _validate_and_filter_findings(
-            submitted_input.get("findings", []), call_log
-        )
+        if not give_repair:
+            final_findings, final_rejected, final_raw_input = findings, rejected, this_input
+            resolved = True
+            break
+
+    if not resolved and first_pass_findings is not None:
+        # Repair was offered but never resolved cleanly (the model didn't
+        # resubmit, ran out of rounds, or stopped without calling
+        # submit_findings again) - fall back to what the first attempt
+        # actually produced rather than an empty result.
+        final_findings, final_rejected, final_raw_input = first_pass_findings, first_pass_rejected, first_pass_raw_input
 
     cost = _compute_cost(model, total_input_tokens, total_output_tokens, pricing_override=cost_per_mtok)
 
     return InvestigationRun(
-        findings=findings,
-        rejected_findings=rejected,
+        findings=final_findings,
+        rejected_findings=final_rejected,
         call_log=call_log,
         model=model,
         input_tokens=total_input_tokens,
@@ -803,7 +1044,10 @@ def investigate_session(
         rounds_used=rounds_used,
         event_name=event_name,
         source_methodology_version=index.methodology_version,
-        raw_submit_findings_input=raw_input,
+        raw_submit_findings_input=final_raw_input,
+        repair_offered=repair_offered,
+        first_pass_findings=first_pass_findings or [],
+        first_pass_rejected_findings=first_pass_rejected,
         tokens_per_round=tokens_per_round,
     )
 
@@ -850,6 +1094,7 @@ def save_findings(
         "source_methodology_version": run.source_methodology_version,
         "final_stop_reason": run.final_stop_reason,
         "rounds_used": run.rounds_used,
+        "repair_offered": run.repair_offered,
     }
     if harness:
         provenance["harness"] = True
@@ -863,6 +1108,20 @@ def save_findings(
             "output_tokens": run.output_tokens,
             "usd": round(run.cost_usd, 6),
             "tokens_per_round": [{"input_tokens": i, "output_tokens": o} for i, o in run.tokens_per_round],
+        },
+        # "final" is always what findings/rejected_findings already were -
+        # duplicated under an explicit label here so a reader doesn't have
+        # to guess which pass this file's top-level shape represents.
+        # "first_pass" records what the very first submit_findings attempt
+        # produced, before any repair - identical to "final" whenever no
+        # repair was offered (run.repair_offered is False).
+        "first_pass": {
+            "findings": [asdict(f) for f in run.first_pass_findings],
+            "rejected_findings": [asdict(r) for r in run.first_pass_rejected_findings],
+        },
+        "final": {
+            "findings": [asdict(f) for f in run.findings],
+            "rejected_findings": [asdict(r) for r in run.rejected_findings],
         },
         "findings": [asdict(f) for f in run.findings],
         "rejected_findings": [asdict(r) for r in run.rejected_findings],

@@ -485,6 +485,26 @@ instead of just calling the tool with the filter it needs - is an empirical
 question the live ground-truth runs will answer. Revisit only if real runs
 show this rejecting findings that were otherwise sound, not in the abstract.
 
+## Known limitation of the claim-text number check: matches at stated precision
+
+`agent/investigator.py`'s `_check_claim_text_numbers` (added after a review
+found that claim/caveat prose numbers went completely unchecked - only the
+structured `supporting_values`/`derived_values` fields were verified) matches
+a number written in the claim or a caveat against a validated value **rounded
+to the precision actually written**. "0.6s" matches a real value of 0.6047
+(both round to 0.6 at one decimal place); this is deliberate, not a bug - a
+model reporting a rounded, human-readable figure shouldn't be forced to write
+out every decimal a tool happens to carry.
+
+The direct consequence, left as a known and accepted limit rather than solved
+here: a vague, low-precision claim like "about 1s" (0 decimal places) would
+also match that same real value of 0.6047, since `round(0.6047, 0) == round(1,
+0) == 1`. The check cannot distinguish "genuinely close to 1" from "written
+imprecisely enough to accidentally match" - it only proves the number isn't
+fabricated outright, not that it was written at an honest precision. Revisit
+only if this turns out to matter in practice (e.g. a model discovers it can
+dodge the check by rounding aggressively), not pre-emptively.
+
 ## Gaps - not built, needs new analysis logic
 
 Per the milestone's instruction: these are useful tools this specification
