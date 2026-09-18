@@ -297,6 +297,68 @@ differently from the general rule that a real empty list is `ok`).
 
 ---
 
+### `get_notable_candidates(year, round_number, session_type)`
+
+**Added in Milestone 2**, after a live agent run showed the tool surface
+gives no way to point an agent at what's unusual about a session - finding
+it depended entirely on the model happening to look, and on a free-tier
+model it usually didn't (see the Milestone 2 report). This tool adds no new
+analysis: every category is read directly from an already-persisted field,
+using a fixed rule, never an invented threshold.
+
+**Purpose**: a structured list of categorical facts worth investigating
+further - candidates to check, not conclusions. A caller is still expected
+to verify each one against the other tools before making a claim about it,
+and finding nothing here is a legitimate outcome.
+
+**Inputs**: `year: int`, `round_number: int`, `session_type: str`, all
+required - same identification scheme as every other per-session tool.
+
+**Returns** (`status="ok"`, always, once the session is found):
+```
+{
+  "did_not_start": [{"driver", "full_name", "grid_position"}, ...],
+  "zero_usable_laps": [{"driver", "excluded_laps_detail"}, ...],
+  "unrecognized_compound_by_driver": {driver: [lap_number, ...], ...},
+  "severe_track_conditions": [{"condition", "code", "start_lap", "end_lap"}, ...],
+  "retirements": [{"driver", "full_name", "status"}, ...],
+  "largest_position_gain": {"driver", "start_position", "finish_position", "positions_gained", "status"} | null,
+  "largest_position_loss": (same shape) | null
+}
+```
+
+Fixed rule per category, no exceptions:
+- `did_not_start`: `drivers[].status == "Did not start"`.
+- `zero_usable_laps`: `race_pace.representative_race_pace[].usable_laps == 0`,
+  joined with that driver's `lap_exclusions[].excluded_laps_detail` for
+  context. Distinct from `did_not_start` - a driver here genuinely started
+  and is classified (e.g. "Retired"), just recorded no usable pace data.
+- `unrecognized_compound_by_driver`: `unrecognized_compound_laps.by_driver`,
+  unchanged (already excludes drivers with zero such laps).
+- `severe_track_conditions`: `track_conditions` entries whose `condition`
+  is `safety_car`, `virtual_safety_car`, or `red_flag` - **not**
+  `yellow_flag`, which is routine and frequent enough that including it
+  would defeat the purpose of a "notable" list.
+- `retirements`: `drivers[].status` not in `{"Finished", "Lapped"}` - this
+  necessarily overlaps with `did_not_start` (a DNS driver appears in both),
+  since a DNS is also, definitionally, not a finish.
+- `largest_position_gain` / `largest_position_loss`: the single
+  `position_changes[]` entry with the max/min `positions_gained` (entries
+  with a `null` value, if any, are excluded from the comparison, not
+  treated as zero). `null` if no entry has a non-null value at all.
+
+**Refusal behavior**: `no_data/session_not_persisted` if the session isn't
+persisted. Otherwise always `status="ok"` - every category may legitimately
+be an empty list (or `null` for the two position-change fields), and that is
+a real, complete answer, not a refusal.
+
+**Backed by**: `drivers[]`, `race_pace.representative_race_pace[]`,
+`lap_exclusions[]`, `unrecognized_compound_laps`, `track_conditions`,
+`position_changes[]` - all already-persisted fields, read directly, with no
+new calculation.
+
+---
+
 ## The refusal contract
 
 The most important part of this specification. Every tool above follows it

@@ -298,6 +298,57 @@ def test_get_teammate_head_to_head_invalid_session_type_raises():
         agent_tools.get_teammate_head_to_head(YEAR, session_type="ZZ")
 
 
+# --- get_notable_candidates ---
+
+
+def test_get_notable_candidates_monaco_returns_four_lap1_retirees():
+    """Real, verified 2024 Monaco fact (round 8): OCO/PER/HUL/MAG each
+    have exactly one recorded lap, excluded for reasons including
+    inaccurate/red_flag/safety_car/yellow_flag - status="Retired", not
+    "Did not start", so this is the zero_usable_laps category, not
+    did_not_start."""
+    result = agent_tools.get_notable_candidates(YEAR, MONACO_ROUND, "R")
+    assert result.status == "ok"
+    zero_usable = {entry["driver"]: entry for entry in result.data["zero_usable_laps"]}
+    assert {"OCO", "PER", "HUL", "MAG"} <= set(zero_usable.keys())
+    for driver in ("OCO", "PER", "HUL", "MAG"):
+        detail = zero_usable[driver]["excluded_laps_detail"]
+        assert len(detail) == 1
+        assert set(detail[0]["reasons"]) >= {"inaccurate", "red_flag", "safety_car", "yellow_flag"}
+    assert not any(d["driver"] in ("OCO", "PER", "HUL", "MAG") for d in result.data["did_not_start"])
+
+
+def test_get_notable_candidates_british_gp_returns_gasly_did_not_start():
+    result = agent_tools.get_notable_candidates(YEAR, BRITISH_ROUND, "R")
+    assert result.status == "ok"
+    dns_drivers = {d["driver"] for d in result.data["did_not_start"]}
+    assert dns_drivers == {"GAS"}
+    retirement_drivers = {d["driver"] for d in result.data["retirements"]}
+    assert "GAS" in retirement_drivers  # DNS also counts as a retirement, per the fixed rule
+
+
+def test_get_notable_candidates_canada_returns_tsu_unrecognized_compound():
+    """Real, verified 2023 Canadian GP fact (round 8): TSU has 35 laps
+    with an unrecognized compound value."""
+    result = agent_tools.get_notable_candidates(2023, 8, "R")
+    assert result.status == "ok"
+    assert len(result.data["unrecognized_compound_by_driver"].get("TSU", [])) == 35
+
+
+def test_get_notable_candidates_largest_position_gain_and_loss_are_real_entries():
+    result = agent_tools.get_notable_candidates(YEAR, BAHRAIN_ROUND, "R")
+    assert result.status == "ok"
+    gain = result.data["largest_position_gain"]
+    loss = result.data["largest_position_loss"]
+    assert gain["positions_gained"] >= loss["positions_gained"]
+
+
+def test_get_notable_candidates_session_not_persisted():
+    result = agent_tools.get_notable_candidates(2099, 1, "R")
+    assert result.status == "no_data"
+    assert result.reason == "session_not_persisted"
+
+
 # --- TOOLS registry ---
 
 
@@ -306,6 +357,7 @@ def test_tools_registry_covers_every_public_function():
         "list_available_sessions", "get_session_summary", "get_race_pace",
         "get_stints", "get_tyre_degradation", "get_compound_performance",
         "get_pit_stops", "get_lap_exclusions", "get_teammate_head_to_head",
+        "get_notable_candidates",
     }
     assert set(TOOLS.keys()) == expected
 

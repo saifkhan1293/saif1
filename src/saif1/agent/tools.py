@@ -309,6 +309,88 @@ def get_teammate_head_to_head(year: int, session_type: str = "R") -> ToolResult:
     return ToolResult(status="ok", data=teammate_pace_head_to_head(index))
 
 
+# Fixed set of severe track-condition codes surfaced by get_notable_candidates -
+# deliberately excludes yellow_flag (a routine, frequent occurrence; see the
+# advisor's exact category list: "safety car, VSC and red flag periods").
+_SEVERE_TRACK_CONDITIONS = {"safety_car", "virtual_safety_car", "red_flag"}
+# A driver's classified status counts as "finished the race" for the
+# retirements category - anything else (Retired, Did not start, and any
+# future status this data has never shown) is a retirement of some kind.
+_FINISHED_STATUSES = {"Finished", "Lapped"}
+
+
+def get_notable_candidates(year: int, round_number: int, session_type: str) -> ToolResult:
+    """Structured, categorical facts already present in this session's
+    persisted result, worth investigating further - never a new
+    calculation, never prose, never an interestingness score. Every field
+    below is read directly from an existing persisted field; see
+    docs/agent_tools.md for the exact, fixed rule behind each category.
+
+    This exists because nothing else in this tool surface points an agent
+    at what's unusual about a session - finding it depended entirely on
+    the model happening to look. The categories are candidates to
+    investigate, not conclusions: a caller is expected to still verify
+    each one against the other tools (e.g. get_lap_exclusions,
+    get_stints) before making a claim, and finding nothing notable here
+    is a legitimate outcome, not a tool failure.
+    """
+    result = _find_session(year, round_number, session_type)
+    if result is None:
+        return ToolResult(status="no_data", reason="session_not_persisted")
+
+    exclusions_by_driver = {e["driver"]: e for e in result["lap_exclusions"]}
+
+    did_not_start = [
+        {"driver": d["driver"], "full_name": d["full_name"], "grid_position": d["grid_position"]}
+        for d in result["drivers"]
+        if d["status"] == "Did not start"
+    ]
+
+    zero_usable_laps = [
+        {
+            "driver": pace["driver"],
+            "excluded_laps_detail": exclusions_by_driver[pace["driver"]]["excluded_laps_detail"],
+        }
+        for pace in result["race_pace"]["representative_race_pace"]
+        if pace["usable_laps"] == 0
+    ]
+
+    retirements = [
+        {"driver": d["driver"], "full_name": d["full_name"], "status": d["status"]}
+        for d in result["drivers"]
+        if d["status"] not in _FINISHED_STATUSES
+    ]
+
+    severe_track_conditions = [
+        tc for tc in result["track_conditions"] if tc["condition"] in _SEVERE_TRACK_CONDITIONS
+    ]
+
+    comparable_position_changes = [p for p in result["position_changes"] if p["positions_gained"] is not None]
+    largest_position_gain = (
+        max(comparable_position_changes, key=lambda p: p["positions_gained"])
+        if comparable_position_changes
+        else None
+    )
+    largest_position_loss = (
+        min(comparable_position_changes, key=lambda p: p["positions_gained"])
+        if comparable_position_changes
+        else None
+    )
+
+    return ToolResult(
+        status="ok",
+        data={
+            "did_not_start": did_not_start,
+            "zero_usable_laps": zero_usable_laps,
+            "unrecognized_compound_by_driver": result["unrecognized_compound_laps"]["by_driver"],
+            "severe_track_conditions": severe_track_conditions,
+            "retirements": retirements,
+            "largest_position_gain": largest_position_gain,
+            "largest_position_loss": largest_position_loss,
+        },
+    )
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     """Framework-neutral tool description - name, description, a plain
@@ -441,5 +523,21 @@ TOOLS: dict[str, ToolSpec] = {
             },
         },
         func=get_teammate_head_to_head,
+    ),
+    "get_notable_candidates": ToolSpec(
+        name="get_notable_candidates",
+        description=(
+            "Structured, categorical facts already in this session's persisted result that "
+            "are worth investigating (did-not-start drivers, zero-usable-lap drivers, "
+            "unrecognized tyre compounds, safety car/VSC/red flag periods, retirements, "
+            "largest position gain/loss). Candidates to check, not conclusions - no prose, "
+            "no scoring, no new calculation."
+        ),
+        input_schema={
+            "year": {"type": "int", "required": True, "description": "Championship year"},
+            "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
+            "session_type": {"type": "str", "required": True, "description": "e.g. 'R' or 'S'"},
+        },
+        func=get_notable_candidates,
     ),
 }
