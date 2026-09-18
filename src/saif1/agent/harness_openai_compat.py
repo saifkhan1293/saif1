@@ -88,12 +88,21 @@ class HarnessCredentialError(SAIF1Error):
     exception message here ever contains the key's value."""
 
 
-class RateLimitExhaustedError(SAIF1Error):
-    """Raised when the provider is still rate-limiting after every retry.
-    This is a real quota/rate-limit condition, not a bug - the caller (the
-    ground-truth harness script) must treat the in-progress case as
-    INCOMPLETE, never as the model's answer, and never count it toward the
-    non-determinism check."""
+class ProviderRetriesExhaustedError(SAIF1Error):
+    """Raised when the provider is still failing after every retry, for a
+    genuinely transient reason - rate limiting (429) or a server-side
+    outage (5xx, e.g. the real "This model is currently experiencing high
+    demand" 503 seen on a live run). This is a real, temporary provider
+    condition, not a bug - the caller (the ground-truth harness script)
+    must treat the in-progress case as INCOMPLETE, never as the model's
+    answer, and never count it toward the non-determinism check.
+
+    Deliberately NOT raised for a 4xx that retrying can't fix (bad model
+    name, malformed request, auth) - those propagate immediately as
+    whatever `openai` exception they are, so a real misconfiguration is
+    never disguised as "the provider was temporarily busy" or silently
+    retried five times for nothing.
+    """
 
 
 def _require_openai() -> None:
@@ -305,7 +314,7 @@ def _openai_response_to_shim(response: Any) -> SimpleNamespace:
     )
 
 
-def _parse_retry_after_seconds(exc: "openai.RateLimitError") -> Optional[float]:
+def _parse_retry_after_seconds(exc: "openai.APIStatusError") -> Optional[float]:
     response = getattr(exc, "response", None)
     header = response.headers.get("retry-after") if response is not None else None
     if header is None:
@@ -362,12 +371,18 @@ class OpenAICompatClient:
                     model=model, max_tokens=max_tokens, messages=openai_messages, tools=openai_tools,
                 )
                 return _openai_response_to_shim(response)
-            except openai.RateLimitError as exc:
+            except (openai.RateLimitError, openai.InternalServerError) as exc:
+                # Both are genuinely transient (429 rate limit, 5xx server-
+                # side outage - e.g. the real "high demand" 503 seen on a
+                # live run) and worth retrying with backoff. Any other
+                # openai exception (400/401/404/etc) propagates immediately
+                # uncaught - see ProviderRetriesExhaustedError's docstring.
                 if attempt == _MAX_RETRIES:
-                    raise RateLimitExhaustedError(
-                        f"Rate-limited by the provider after {_MAX_RETRIES} retries. "
-                        "This is a real quota/rate limit, not the model's answer - "
-                        "the caller must mark this run incomplete."
+                    raise ProviderRetriesExhaustedError(
+                        f"Provider still failing after {_MAX_RETRIES} retries "
+                        f"({type(exc).__name__}: {exc}). This is a real, temporary "
+                        "provider condition, not the model's answer - the caller must "
+                        "mark this run incomplete."
                     ) from exc
                 delay = _parse_retry_after_seconds(exc)
                 if delay is None:

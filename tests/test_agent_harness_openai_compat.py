@@ -30,7 +30,7 @@ from saif1.agent.harness_openai_compat import (
     HarnessConfig,
     HarnessCredentialError,
     OpenAICompatClient,
-    RateLimitExhaustedError,
+    ProviderRetriesExhaustedError,
     _anthropic_messages_to_openai,
     _anthropic_tools_to_openai,
     _openai_response_to_shim,
@@ -47,6 +47,14 @@ def _fake_rate_limit_error(retry_after: str | None = None) -> openai.RateLimitEr
     headers = {"retry-after": retry_after} if retry_after else {}
     response = SimpleNamespace(headers=headers, status_code=429, request=SimpleNamespace())
     return openai.RateLimitError("rate limited", response=response, body=None)
+
+
+def _fake_server_error() -> openai.InternalServerError:
+    """The real error seen on a live run: 503 'This model is currently
+    experiencing high demand' - distinct from a 429, but equally worth
+    retrying with backoff."""
+    response = SimpleNamespace(headers={}, status_code=503, request=SimpleNamespace())
+    return openai.InternalServerError("high demand", response=response, body=None)
 
 
 def _openai_completion(*, content: str | None = None, tool_calls: list | None = None, finish_reason: str = "stop"):
@@ -262,8 +270,34 @@ def test_openai_compat_client_raises_after_exhausting_retries(monkeypatch):
     always_fails = [_fake_rate_limit_error() for _ in range(harness_mod._MAX_RETRIES + 1)]
     client._client = _FakeOpenAIClient(always_fails)
 
-    with pytest.raises(RateLimitExhaustedError):
+    with pytest.raises(ProviderRetriesExhaustedError):
         client.messages.create(model="gemini-2.5-flash", max_tokens=100, system="sys", tools=[], messages=[])
+
+
+def test_openai_compat_client_retries_on_server_error_then_succeeds(monkeypatch):
+    """Confirmed against a real live failure (503 'high demand') that the
+    original implementation did NOT retry - only RateLimitError was
+    caught. Server errors are just as transient and must be retried too."""
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    client = _build_client()
+    success = _openai_completion(content="done", finish_reason="stop")
+    client._client = _FakeOpenAIClient([_fake_server_error(), success])
+
+    shim = client.messages.create(model="gemini-3.6-flash", max_tokens=100, system="sys", tools=[], messages=[])
+    assert shim.stop_reason == "end_turn"
+    assert len(client._client.chat.completions.calls) == 2
+
+
+def test_openai_compat_client_raises_after_exhausting_server_error_retries(monkeypatch):
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    client = _build_client()
+    from saif1.agent import harness_openai_compat as harness_mod
+
+    always_fails = [_fake_server_error() for _ in range(harness_mod._MAX_RETRIES + 1)]
+    client._client = _FakeOpenAIClient(always_fails)
+
+    with pytest.raises(ProviderRetriesExhaustedError):
+        client.messages.create(model="gemini-3.6-flash", max_tokens=100, system="sys", tools=[], messages=[])
 
 
 def test_openai_compat_client_paces_requests(monkeypatch):

@@ -18,9 +18,9 @@ RESUMABLE and runs cases INDIVIDUALLY:
     (monaco_variance_runs.json under the same directory), appended to as
     each run completes - so a quota cut-off after run 1 or 2 keeps what
     finished and only re-attempts what didn't on the next invocation.
-  - A run cut off by RateLimitExhaustedError is marked INCOMPLETE, never
+  - A run cut off by ProviderRetriesExhaustedError is marked INCOMPLETE, never
     written as if it were a real result, and never counted toward the
-    variance check - see harness_openai_compat.RateLimitExhaustedError.
+    variance check - see harness_openai_compat.ProviderRetriesExhaustedError.
 
 Configuration is environment variables only (never a CLI argument, never
 logged): SAIF1_TEST_LLM_API_KEY, SAIF1_TEST_LLM_BASE_URL, SAIF1_TEST_LLM_MODEL.
@@ -49,7 +49,7 @@ from saif1.agent.harness_openai_compat import (  # noqa: E402
     HarnessCredentialError,
     HarnessDependencyError,
     OpenAICompatClient,
-    RateLimitExhaustedError,
+    ProviderRetriesExhaustedError,
     load_config_from_env,
 )
 from saif1.agent.investigator import (  # noqa: E402
@@ -58,6 +58,7 @@ from saif1.agent.investigator import (  # noqa: E402
     investigate_session,
     save_findings,
 )
+
 HARNESS_FINDINGS_DIR = Path(__file__).resolve().parents[1] / "data" / "agent_findings_harness"
 MONACO_VARIANCE_FILE = HARNESS_FINDINGS_DIR / "monaco_variance_runs.json"
 
@@ -200,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
                 {**MONACO, "label": f"{MONACO['label']} - run {run_index} of {MONACO_VARIANCE_RUNS}"},
                 client, config.model,
             )
-        except RateLimitExhaustedError as exc:
+        except ProviderRetriesExhaustedError as exc:
             print(f"  INCOMPLETE (rate limit exhausted): {exc}")
             incomplete.append(f"Monaco run {run_index}/{MONACO_VARIANCE_RUNS}")
             break
@@ -253,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
                     case["year"], case["round_number"], case["session_type"],
                     model=config.model, client=client, cost_per_mtok=_FREE_TIER_PRICING,
                 )
-            except RateLimitExhaustedError as exc:
+            except ProviderRetriesExhaustedError as exc:
                 print(f"  INCOMPLETE (rate limit exhausted): {exc}")
                 incomplete.append(case["label"])
                 continue
