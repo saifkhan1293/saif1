@@ -40,6 +40,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    load_dotenv = None  # optional convenience - real env vars still work without it
+
 from saif1.agent.harness_openai_compat import (  # noqa: E402
     HarnessCredentialError,
     HarnessDependencyError,
@@ -160,6 +165,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Report file path (default: timestamped, under data/agent_findings_harness/)",
     )
     args = parser.parse_args(argv)
+
+    if load_dotenv is not None:
+        # Loads .env (if present) into the process environment WITHOUT
+        # overriding a variable that's already set for real - a real
+        # environment variable always wins. .env is gitignored; this never
+        # reads, logs, or echoes its contents, only sets them as env vars
+        # exactly as if you'd exported them yourself.
+        load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 
     try:
         config = load_config_from_env()

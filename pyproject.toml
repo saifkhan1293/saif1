@@ -38,7 +38,7 @@ agent = ["anthropic>=1.6.0"]
 # docstring. Floor is 3.15.0, the version actually installed and verified
 # against (ChatCompletion/Choice/Message/Function field names introspected
 # directly from the installed package).
-harness = ["openai>=3.15.0"]
+harness = ["openai>=3.15.0", "python-dotenv>=1.0.0"]
 
 [build-system]
 requires = ["setuptools>=68.0"]
