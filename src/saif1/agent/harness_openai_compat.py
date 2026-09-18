@@ -35,6 +35,18 @@ Verified before writing, not from memory:
     rather than built around one hard-coded number nobody can currently
     verify from official docs.
 
+Gemini 3's "thinking" models (e.g. gemini-3.6-flash) require every
+function-call part to carry a thought_signature, replayed unchanged on
+the next turn, or the request is rejected with 400 INVALID_ARGUMENT. This
+is undocumented on the OpenAI-compatibility page itself - found by making
+one real diagnostic call and reading the raw response, then confirmed
+against public reports of the same issue (e.g. github.com/mlflow/mlflow
+issue #25745). The wire shape is tool_calls[].extra_content.google.
+thought_signature, a Gemini vendor extension outside the OpenAI schema -
+handled in _openai_response_to_shim (capture) and
+_anthropic_messages_to_openai (replay). Thinking cannot be disabled for
+Gemini 3 models, so this isn't optional - it must round-trip correctly.
+
 Schema conversion needed: only the envelope. The Milestone 1 registry's
 input_schema dicts (see agent/adapter.py's build_anthropic_tools) use
 nothing beyond plain JSON Schema type/description/required - no $ref, no
@@ -197,15 +209,28 @@ def _anthropic_messages_to_openai(system: str, messages: list[dict[str, Any]]) -
 
         if role == "assistant":
             text_parts = [block.text for block in content if block.type == "text" and block.text]
-            tool_calls = [
-                {
+            tool_calls = []
+            for block in content:
+                if block.type != "tool_use":
+                    continue
+                call: dict[str, Any] = {
                     "id": block.id,
                     "type": "function",
                     "function": {"name": block.name, "arguments": json.dumps(block.input)},
                 }
-                for block in content
-                if block.type == "tool_use"
-            ]
+                # Gemini 3's "thinking" models require each functionCall to
+                # carry its thought_signature back on the next turn or the
+                # request is rejected with 400 INVALID_ARGUMENT ("Function
+                # call is missing a thought_signature") - confirmed against
+                # a real response, not assumed. The signature lives at
+                # tool_calls[].extra_content.google.thought_signature on
+                # the wire; captured in _openai_response_to_shim below and
+                # replayed here only if this particular call actually had
+                # one (not every call necessarily carries one).
+                thought_signature = getattr(block, "thought_signature", None)
+                if thought_signature:
+                    call["extra_content"] = {"google": {"thought_signature": thought_signature}}
+                tool_calls.append(call)
             openai_message: dict[str, Any] = {"role": "assistant", "content": "\n".join(text_parts) or None}
             if tool_calls:
                 openai_message["tool_calls"] = tool_calls
@@ -249,8 +274,24 @@ def _openai_response_to_shim(response: Any) -> SimpleNamespace:
             # already used for any other malformed model-generated call,
             # not a new special case.
             parsed_input = {"__unparseable_arguments__": tool_call.function.arguments}
+
+        # See the matching comment in _anthropic_messages_to_openai - this
+        # is Gemini's vendor extension, not part of the OpenAI schema, so
+        # it's captured defensively (absent on any non-Gemini-3 model, and
+        # not guaranteed on every individual call even on one that does).
+        thought_signature = None
+        extra_content = getattr(tool_call, "extra_content", None)
+        if extra_content:
+            thought_signature = extra_content.get("google", {}).get("thought_signature")
+
         content_blocks.append(
-            SimpleNamespace(type="tool_use", id=tool_call.id, name=tool_call.function.name, input=parsed_input)
+            SimpleNamespace(
+                type="tool_use",
+                id=tool_call.id,
+                name=tool_call.function.name,
+                input=parsed_input,
+                thought_signature=thought_signature,
+            )
         )
 
     usage = response.usage

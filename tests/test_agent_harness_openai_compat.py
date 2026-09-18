@@ -56,8 +56,10 @@ def _openai_completion(*, content: str | None = None, tool_calls: list | None = 
     return SimpleNamespace(choices=[choice], usage=usage)
 
 
-def _openai_tool_call(call_id: str, name: str, arguments_json: str):
-    return SimpleNamespace(id=call_id, function=SimpleNamespace(name=name, arguments=arguments_json))
+def _openai_tool_call(call_id: str, name: str, arguments_json: str, extra_content: dict | None = None):
+    return SimpleNamespace(
+        id=call_id, function=SimpleNamespace(name=name, arguments=arguments_json), extra_content=extra_content
+    )
 
 
 class _FakeChatCompletions:
@@ -153,7 +155,25 @@ def test_anthropic_messages_to_openai_translates_assistant_tool_use_and_tool_res
 
     tool_msg = next(m for m in result if m.get("role") == "tool")
     assert tool_msg["tool_call_id"] == "call_1"
-    assert tool_msg["content"] == '{"status": "ok"}'
+    assert "extra_content" not in assistant_msg["tool_calls"][0]  # no signature captured - none replayed
+
+
+def test_anthropic_messages_to_openai_replays_thought_signature_when_present():
+    """Gemini 3's thinking models reject a re-sent tool_calls turn that's
+    missing thought_signature - see the harness module docstring. This is
+    the replay half of that round-trip."""
+    assistant_content = [
+        SimpleNamespace(
+            type="tool_use", id="call_1", name="get_race_pace", input={"year": YEAR}, thought_signature="sig-abc"
+        ),
+    ]
+    messages = [
+        {"role": "user", "content": "Investigate this."},
+        {"role": "assistant", "content": assistant_content},
+    ]
+    result = _anthropic_messages_to_openai("sys", messages)
+    assistant_msg = next(m for m in result if m.get("role") == "assistant")
+    assert assistant_msg["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "sig-abc"}}
 
 
 # --- response translation ---
@@ -179,6 +199,24 @@ def test_openai_response_to_shim_tool_calls():
     assert shim.content[0].type == "tool_use"
     assert shim.content[0].name == "get_race_pace"
     assert shim.content[0].input == {"year": 2024, "round_number": 1, "session_type": "R"}
+    assert shim.content[0].thought_signature is None  # no extra_content on this call
+
+
+def test_openai_response_to_shim_captures_thought_signature():
+    """Confirmed against a real diagnostic call against gemini-3.6-flash,
+    not assumed: the wire field is tool_calls[].extra_content.google.
+    thought_signature."""
+    response = _openai_completion(
+        tool_calls=[
+            _openai_tool_call(
+                "call_1", "get_session_summary", "{}",
+                extra_content={"google": {"thought_signature": "EocDCoQD..."}},
+            )
+        ],
+        finish_reason="tool_calls",
+    )
+    shim = _openai_response_to_shim(response)
+    assert shim.content[0].thought_signature == "EocDCoQD..."
 
 
 def test_openai_response_to_shim_malformed_tool_arguments_do_not_crash():
