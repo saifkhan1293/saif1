@@ -94,7 +94,13 @@ def _run_record(run: InvestigationRun) -> dict:
         "real_cost_usd": run.cost_usd,
         "approx_opus_5_equivalent_cost_usd": opus_equivalent_cost,
         "accepted_findings": [
-            {"claim": f.claim, "supporting_values": f.supporting_values, "tool_calls": f.tool_calls, "caveats": f.caveats}
+            {
+                "claim": f.claim,
+                "supporting_values": f.supporting_values,
+                "derived_values": f.derived_values,
+                "tool_calls": f.tool_calls,
+                "caveats": f.caveats,
+            }
             for f in run.findings
         ],
         "rejected_findings": [{"claim": r.claim, "reason": r.reason} for r in run.rejected_findings],

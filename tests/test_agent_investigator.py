@@ -226,9 +226,10 @@ def test_validate_and_filter_findings_accepts_true_count():
     raw_findings = [
         {
             "claim": "Verstappen made two pit stops.",
-            "supporting_values": {
-                "VER_pit_stop_count": {"op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 2}
-            },
+            "supporting_values": {},
+            "derived_values": [
+                {"label": "VER_pit_stop_count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 2}
+            ],
             "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call}],
             "caveats": [],
         }
@@ -236,7 +237,8 @@ def test_validate_and_filter_findings_accepts_true_count():
     accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
     assert rejected == []
     assert len(accepted) == 1
-    resolved = accepted[0].supporting_values["VER_pit_stop_count"]
+    assert accepted[0].supporting_values == {}
+    resolved = accepted[0].derived_values["VER_pit_stop_count"]
     assert resolved["value"] == 2
     assert resolved["derived_op"] == "count"
     assert resolved["path"] == "data"
@@ -256,9 +258,10 @@ def test_validate_and_filter_findings_rejects_wrong_count():
     raw_findings = [
         {
             "claim": "Verstappen made three pit stops.",
-            "supporting_values": {
-                "VER_pit_stop_count": {"op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 3}
-            },
+            "supporting_values": {},
+            "derived_values": [
+                {"label": "VER_pit_stop_count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 3}
+            ],
             "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call}],
             "caveats": [],
         }
@@ -284,10 +287,11 @@ def test_validate_and_filter_findings_rejects_derived_value_whose_of_was_not_cit
     raw_findings = [
         {
             "claim": "Verstappen made two pit stops.",
-            "supporting_values": {
+            "supporting_values": {},
+            "derived_values": [
                 # 'of' references a call that was never cited in tool_calls below
-                "VER_pit_stop_count": {"op": "count", "of": {"tool": "get_pit_stops", "arguments": other_call}, "value": 2}
-            },
+                {"label": "VER_pit_stop_count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": other_call}, "value": 2}
+            ],
             "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call}],
             "caveats": [],
         }
@@ -295,6 +299,41 @@ def test_validate_and_filter_findings_rejects_derived_value_whose_of_was_not_cit
     accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
     assert accepted == []
     assert "does not match any of this finding's own cited tool_calls" in rejected[0].reason
+
+
+def test_validate_and_filter_findings_rejects_derived_value_flattened_into_supporting_values():
+    """The exact live bug the second review caught: a real (weaker,
+    free-tier) model put op/of/value as three separate top-level keys
+    directly in supporting_values instead of nesting them as one
+    derived_values entry - e.g. {"of": {...}, "value": 4, "op": "count"}.
+    Must be rejected with a SPECIFIC reason naming the misplaced-derived-
+    value shape, not the generic "does not appear in the result" message,
+    and never silently reinterpreted as if it were a proper derived_values
+    entry - see review: "guessing what the model meant is exactly what the
+    validator exists not to do."
+    """
+    session_summary_call = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
+    call_log = [
+        ToolCallLogEntry(
+            tool_name="get_session_summary",
+            arguments=session_summary_call,
+            result={"status": "ok", "data": {"drivers": []}, "reason": None},
+        )
+    ]
+    raw_findings = [
+        {
+            "claim": "Four drivers retired on lap 1.",
+            "supporting_values": {"of": {"tool": "get_session_summary", "arguments": session_summary_call}, "value": 4, "op": "count"},
+            "derived_values": [],
+            "tool_calls": [{"tool": "get_session_summary", "arguments": session_summary_call}],
+            "caveats": [],
+        }
+    ]
+    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log)
+    assert accepted == []
+    assert len(rejected) == 1
+    assert "looks like part of a derived value" in rejected[0].reason
+    assert "derived_values" in rejected[0].reason
 
 
 def test_validate_and_filter_findings_records_specific_path_per_value():
@@ -461,6 +500,7 @@ def test_save_findings_writes_marker_and_provenance(tmp_path):
             Finding(
                 claim="Example claim.",
                 supporting_values={"x": 1.0},
+                derived_values={},
                 tool_calls=[{"tool": "get_race_pace", "arguments": {}}],
                 caveats=[],
             )

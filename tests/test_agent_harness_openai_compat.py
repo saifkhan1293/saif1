@@ -379,13 +379,15 @@ def test_investigate_session_runs_unmodified_against_harness_client(monkeypatch)
         "findings": [
             {
                 "claim": "Verstappen made two pit stops at the British GP.",
-                "supporting_values": {
-                    "VER_pit_stop_count": {
+                "supporting_values": {},
+                "derived_values": [
+                    {
+                        "label": "VER_pit_stop_count",
                         "op": "count",
                         "of": {"tool": "get_pit_stops", "arguments": pit_stops_call_args},
                         "value": 2,
                     }
-                },
+                ],
                 "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call_args}],
                 "caveats": [],
             }
@@ -405,7 +407,7 @@ def test_investigate_session_runs_unmodified_against_harness_client(monkeypatch)
 
     assert run.rejected_findings == []
     assert len(run.findings) == 1
-    resolved = run.findings[0].supporting_values["VER_pit_stop_count"]
+    resolved = run.findings[0].derived_values["VER_pit_stop_count"]
     assert resolved["value"] == 2
     assert resolved["derived_op"] == "count"
     assert run.call_log[0].result["data"] == pit_stops_data

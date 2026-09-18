@@ -121,15 +121,21 @@ arguments that produced it. Findings that cannot be traced this way will be \
 silently dropped before anyone sees them, so there is no benefit to citing \
 loosely - cite exactly.
 
-For a COUNT, MINIMUM, or MAXIMUM over a list a tool returned - "Verstappen \
-made two pit stops", "five drivers retired", "the longest stint was 32 \
-laps" - do not avoid the claim just because the number itself isn't a \
-literal field. Express it as {"op": "count"|"min"|"max", "of": {"tool": \
+supporting_values and derived_values are two DIFFERENT fields - do not mix \
+them up or flatten one into the other:
+- supporting_values: label -> a LITERAL value copied exactly from a cited \
+tool call's result, e.g. {"VER_median_lap_s": 91.234}.
+- derived_values: a LIST of objects, one per derived number, each shaped \
+EXACTLY as {"label": <str>, "op": "count"|"min"|"max", "of": {"tool": \
 <name>, "arguments": {...}}, "value": <your computed value>, "field": \
-<only for min/max over a list of objects, e.g. "pit_lane_time_s">} in \
-supporting_values. This is independently recomputed and checked, so get it \
-right - but counting is one of the most natural things to report about a \
-race and is fully supported when expressed this way.
+<only for min/max over a list of objects, e.g. "pit_lane_time_s">}. Use \
+this for a COUNT, MINIMUM, or MAXIMUM over a list a tool returned - \
+"Verstappen made two pit stops", "five drivers retired", "the longest \
+stint was 32 laps" - do not avoid a claim like this just because the \
+number isn't a literal field; this is independently recomputed and \
+checked, so get it right, but do not omit it and do not put "op"/"of"/ \
+"value" directly into supporting_values - they belong in their own \
+derived_values entry, never as loose keys.
 
 2. Never assert a cause your tools cannot support. "VER was 0.4s faster than \
 PER on the medium compound" is a claim your tools can support. "Red Bull ran \
@@ -151,6 +157,17 @@ report - an empty, honest result is a correct result.
 worth checking for - do not assume every driver on the roster completed a \
 normal race. Use get_session_summary and get_lap_exclusions to understand \
 who actually ran before drawing conclusions about pace or strategy.
+
+6. Call get_notable_candidates FIRST, before anything else. It returns \
+structured, deterministic candidates worth investigating for this session - \
+did-not-start drivers, zero-usable-lap drivers, unrecognized tyre compounds, \
+safety car/VSC/red flag periods, retirements, and the largest position \
+gain/loss. These are candidates, not conclusions: verify each one against \
+the other tools before making a claim about it, and it is entirely correct \
+to end up reporting none of them (or nothing at all) if they don't hold up \
+under investigation. But do not skip looking at them and go straight to the \
+headline result - the point of this tool is that the obvious result is \
+rarely the only thing worth reporting.
 
 Investigate using the tools, then call submit_findings once."""
 
@@ -183,23 +200,49 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                         "supporting_values": {
                             "type": "object",
                             "description": (
-                                "The specific numbers behind the claim, as a label -> value "
-                                "map. Most entries should be a literal value copied exactly "
-                                "from a cited tool call's result, e.g. {\"VER_median_lap_s\": "
-                                "91.234}. For a count, minimum, or maximum derived from a "
-                                "list a cited call returned, use {\"op\": "
-                                "\"count\"|\"min\"|\"max\", \"of\": {\"tool\": <name>, "
-                                "\"arguments\": {...}}, \"value\": <your computed value>, "
-                                "\"field\": <optional, for min/max over a list of objects>} "
-                                "instead - this is recomputed independently and the finding "
-                                "is dropped if your value is wrong. Either way, the value (or "
-                                "the 'of' target of a derived value) must come from a call "
-                                "listed in tool_calls below, or this finding is dropped."
+                                "Literal values only - label -> a value copied EXACTLY from "
+                                "a cited tool call's result, e.g. {\"VER_median_lap_s\": "
+                                "91.234}. Never put \"op\"/\"of\"/\"value\" keys in here - a "
+                                "derived (count/min/max) number belongs in the separate "
+                                "derived_values list below, not flattened into this object. "
+                                "Every value here must come from a call listed in tool_calls, "
+                                "or this finding is dropped."
                             ),
+                        },
+                        "derived_values": {
+                            "type": "array",
+                            "description": (
+                                "Zero or more COUNT/MIN/MAX values derived from a list a "
+                                "cited tool call returned (e.g. 'two pit stops', 'five "
+                                "retirements', 'the longest stint'). Each item is "
+                                "independently recomputed from the cited call's actual "
+                                "result and the finding is dropped if your value is wrong - "
+                                "get it right, but use this rather than omitting a claim "
+                                "just because the number isn't a literal field."
+                            ),
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "label": {"type": "string", "description": "A short name for this derived value, e.g. 'VER_pit_stop_count'."},
+                                    "op": {"type": "string", "enum": ["count", "min", "max"]},
+                                    "of": {
+                                        "type": "object",
+                                        "description": "The single tool call (must also appear in tool_calls below) this is computed over.",
+                                        "properties": {
+                                            "tool": {"type": "string"},
+                                            "arguments": {"type": "object"},
+                                        },
+                                        "required": ["tool", "arguments"],
+                                    },
+                                    "value": {"type": "number", "description": "Your computed value - checked independently, not taken on trust."},
+                                    "field": {"type": "string", "description": "Only for min/max over a list of objects, e.g. 'pit_lane_time_s'."},
+                                },
+                                "required": ["label", "op", "of", "value"],
+                            },
                         },
                         "tool_calls": {
                             "type": "array",
-                            "description": "Every tool call (exact name + exact arguments) that produced the supporting_values above.",
+                            "description": "Every tool call (exact name + exact arguments) that produced the supporting_values and derived_values above.",
                             "items": {
                                 "type": "object",
                                 "properties": {
@@ -215,7 +258,7 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                             "items": {"type": "string"},
                         },
                     },
-                    "required": ["claim", "supporting_values", "tool_calls", "caveats"],
+                    "required": ["claim", "supporting_values", "derived_values", "tool_calls", "caveats"],
                 },
             }
         },
@@ -224,11 +267,14 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
 }
 # Not marked strict=True: supporting_values is an intentionally open label->
 # value map (the whole point is citing whatever numbers the investigation
-# turned up), which does not fit a fixed-property strict JSON schema. The
-# real structural guarantee this milestone requires - untraceable claims
-# never surviving - comes from _validate_and_filter_findings below, not
-# from strict mode; see the Milestone 2 report for this trade-off stated
-# explicitly.
+# turned up), which does not fit a fixed-property strict JSON schema, even
+# though derived_values' item shape IS fully fixed (required/enum/types
+# above - a "strict schema" in the sense that matters, just not Anthropic's
+# strict:true flag on the whole tool, which would require every property
+# including the open one to be closed). The real structural guarantee this
+# milestone requires - untraceable claims never surviving - comes from
+# _validate_and_filter_findings below either way, not from strict mode; see
+# the Milestone 2 report for this trade-off stated explicitly.
 
 
 @dataclass(frozen=True)
@@ -244,18 +290,25 @@ class ToolCallLogEntry:
 
 @dataclass(frozen=True)
 class Finding:
-    """supporting_values maps label -> a resolved-value record, not a bare
-    number - e.g. {"VER_median_lap_s": {"value": 95.581, "tool":
-    "get_race_pace", "arguments": {...}, "path": "data.median_lap_time_s"}}.
-    This is deliberately richer than what the model submitted: it upgrades
-    traceability from "this number appears somewhere in a cited result" to
-    "this number is this specific field of this specific call's result" -
-    checkable by a human, or later the Phase 3 critic, against the label
-    the model attached to it. A derived value (count/min/max - see
-    _compute_derived_value) additionally carries "derived_op"."""
+    """supporting_values and derived_values each map label -> a resolved-
+    value record, not a bare number - e.g. {"VER_median_lap_s": {"value":
+    95.581, "tool": "get_race_pace", "arguments": {...}, "path":
+    "data.median_lap_time_s"}}. This is deliberately richer than what the
+    model submitted: it upgrades traceability from "this number appears
+    somewhere in a cited result" to "this number is this specific field of
+    this specific call's result" - checkable by a human, or later the
+    Phase 3 critic, against the label the model attached to it.
+
+    The two fields are kept separate (mirroring the two input fields the
+    model submits) rather than merged into one dict: supporting_values
+    entries are always literal-matched (no "derived_op" key); derived_values
+    entries always carry "derived_op". Keeping them apart means nothing
+    downstream has to re-infer which kind an entry is.
+    """
 
     claim: str
     supporting_values: dict[str, dict[str, Any]]
+    derived_values: dict[str, dict[str, Any]]
     tool_calls: list[dict[str, Any]]
     caveats: list[str]
 
@@ -390,56 +443,43 @@ def _find_matching_call(
     return None
 
 
-def _resolve_supporting_value(
+# Keys that only ever belong to a derived_values entry. If any of these
+# shows up as a supporting_values LABEL, or a supporting_values value is a
+# dict containing them, the model has flattened/misplaced a derived value
+# into the literal field - see _looks_like_misplaced_derived_value. This is
+# deliberately a fixed set of literal key names, not an inference about
+# what the model "probably meant": detecting the shape is not the same as
+# guessing the shape's meaning, which the validator must never do (see
+# review: "guessing what the model meant is exactly what the validator
+# exists not to do").
+_DERIVED_VALUE_KEYS = {"op", "of", "value", "field"}
+
+
+def _looks_like_misplaced_derived_value(label: str, raw_value: Any) -> bool:
+    if label in _DERIVED_VALUE_KEYS:
+        return True
+    return isinstance(raw_value, dict) and "op" in raw_value and "of" in raw_value
+
+
+def _resolve_literal_value(
     label: str, raw_value: Any, matched_entries: list[ToolCallLogEntry]
 ) -> tuple[Optional[dict[str, Any]], Optional[str]]:
-    """Resolve one supporting_values entry against the calls this finding
-    already cited (matched_entries - already verified to be real calls).
+    """Resolve one supporting_values entry - always a literal match, never
+    an inferred derived value (see _looks_like_misplaced_derived_value for
+    why a malformed derived value is rejected here rather than reinterpreted).
 
     Returns (resolved_record, failure_reason) - exactly one is None. A
     resolved_record always carries a "path" so the accepted Finding is
     auditable to a specific field, not merely "traceable somewhere".
     """
-    if isinstance(raw_value, dict) and raw_value.get("op") in _DERIVED_OPS:
-        op = raw_value["op"]
-        of = raw_value.get("of")
-        field = raw_value.get("field")
-        claimed_value = raw_value.get("value")
-
-        source_entry = _find_matching_call(of, matched_entries) if isinstance(of, dict) else None
-        if source_entry is None:
-            return None, (
-                f"supporting_values entry {label!r} has op={op!r} but its 'of' "
-                f"{of!r} does not match any of this finding's own cited tool_calls"
-            )
-
-        ok, computed, path = _compute_derived_value(op, field, source_entry.result.get("data"))
-        if not ok:
-            return None, (
-                f"supporting_values entry {label!r}: op={op!r} could not be computed "
-                f"from {of!r}'s result (not a list, or no numeric values present)"
-            )
-        if not _values_equal(claimed_value, computed):
-            return None, (
-                f"supporting_values entry {label!r}: claimed {claimed_value!r} but "
-                f"independently computing {op}(...) over the cited call's result gives "
-                f"{computed!r} - the validator does not take the model's word for a "
-                "derived value"
-            )
-        return (
-            {
-                "value": computed,
-                "tool": source_entry.tool_name,
-                "arguments": source_entry.arguments,
-                "derived_op": op,
-                "path": path,
-            },
-            None,
+    if _looks_like_misplaced_derived_value(label, raw_value):
+        return None, (
+            f"supporting_values entry {label!r} looks like part of a derived value "
+            "(op/of/value) supplied as a literal - a derived (count/min/max) value "
+            "must be its own {label, op, of, value} object in the separate "
+            "derived_values list, never a key or value inside supporting_values"
         )
 
-    # Literal: search every one of this finding's cited calls for it,
-    # recording exactly where it was found - see _find_value_path for why
-    # the path (not just presence) matters.
     for entry in matched_entries:
         path = _find_value_path(raw_value, entry.result)
         if path is not None:
@@ -451,6 +491,59 @@ def _resolve_supporting_value(
         f"supporting_values entry {label!r}={raw_value!r} does not appear in the "
         "result of any cited tool call"
     )
+
+
+def _resolve_derived_value(
+    entry: dict[str, Any], matched_entries: list[ToolCallLogEntry]
+) -> tuple[Optional[str], Optional[dict[str, Any]], Optional[str]]:
+    """Resolve one derived_values list item - always {label, op, of, value,
+    field?}, never inferred from a differently-shaped submission (the
+    schema/prompt ask for this exact shape; a malformed item is rejected,
+    not reinterpreted - same principle as _resolve_literal_value).
+
+    Returns (label, resolved_record, failure_reason) - resolved_record is
+    None iff failure_reason is set.
+    """
+    label = entry.get("label")
+    op = entry.get("op")
+    of = entry.get("of")
+    field = entry.get("field")
+    claimed_value = entry.get("value")
+
+    if not isinstance(label, str) or op not in _DERIVED_OPS or not isinstance(of, dict):
+        return label, None, (
+            f"derived_values entry {entry!r} is not a well-formed "
+            "{label, op, of, value} object - label must be a string, op must be "
+            "one of count/min/max, and of must be a {tool, arguments} object"
+        )
+
+    source_entry = _find_matching_call(of, matched_entries)
+    if source_entry is None:
+        return label, None, (
+            f"derived_values entry {label!r} has op={op!r} but its 'of' {of!r} "
+            "does not match any of this finding's own cited tool_calls"
+        )
+
+    ok, computed, path = _compute_derived_value(op, field, source_entry.result.get("data"))
+    if not ok:
+        return label, None, (
+            f"derived_values entry {label!r}: op={op!r} could not be computed from "
+            f"{of!r}'s result (not a list, or no numeric values present)"
+        )
+    if not _values_equal(claimed_value, computed):
+        return label, None, (
+            f"derived_values entry {label!r}: claimed {claimed_value!r} but "
+            f"independently computing {op}(...) over the cited call's result gives "
+            f"{computed!r} - the validator does not take the model's word for a "
+            "derived value"
+        )
+    return label, {
+        "value": computed,
+        "tool": source_entry.tool_name,
+        "arguments": source_entry.arguments,
+        "derived_op": op,
+        "path": path,
+    }, None
 
 
 def _validate_and_filter_findings(
@@ -472,6 +565,7 @@ def _validate_and_filter_findings(
         claim = raw.get("claim", "")
         cited_calls = raw.get("tool_calls", [])
         supporting_values = raw.get("supporting_values", {})
+        derived_values = raw.get("derived_values", [])
         caveats = raw.get("caveats", [])
 
         if not cited_calls:
@@ -500,19 +594,34 @@ def _validate_and_filter_findings(
             continue
 
         resolved_supporting: dict[str, dict[str, Any]] = {}
+        resolved_derived: dict[str, dict[str, Any]] = {}
         failure_reason: Optional[str] = None
+
         for label, raw_value in supporting_values.items():
-            resolved, failure_reason = _resolve_supporting_value(label, raw_value, matched_entries)
+            resolved, failure_reason = _resolve_literal_value(label, raw_value, matched_entries)
             if failure_reason is not None:
                 break
             resolved_supporting[label] = resolved
+
+        if failure_reason is None:
+            for derived_entry in derived_values:
+                label, resolved, failure_reason = _resolve_derived_value(derived_entry, matched_entries)
+                if failure_reason is not None:
+                    break
+                resolved_derived[label] = resolved
 
         if failure_reason is not None:
             rejected.append(RejectedFinding(claim=claim, reason=failure_reason))
             continue
 
         accepted.append(
-            Finding(claim=claim, supporting_values=resolved_supporting, tool_calls=cited_calls, caveats=caveats)
+            Finding(
+                claim=claim,
+                supporting_values=resolved_supporting,
+                derived_values=resolved_derived,
+                tool_calls=cited_calls,
+                caveats=caveats,
+            )
         )
 
     return accepted, rejected
