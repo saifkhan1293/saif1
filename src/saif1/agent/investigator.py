@@ -343,6 +343,12 @@ class InvestigationRun:
     event_name: str
     source_methodology_version: str
     raw_submit_findings_input: dict[str, Any] = field(default_factory=dict)
+    # One (input_tokens, output_tokens) pair per round - diagnostic only,
+    # to measure how fast the conversation history grows (a live Monaco
+    # run hit 145k input tokens over 9 rounds; this is what lets that be
+    # measured precisely instead of guessed at from the total). Never used
+    # for cost - input_tokens/output_tokens above (the totals) already are.
+    tokens_per_round: list[tuple[int, int]] = field(default_factory=list)
 
 
 def _values_equal(a: Any, b: Any) -> bool:
@@ -723,6 +729,7 @@ def investigate_session(
     call_log: list[ToolCallLogEntry] = []
     total_input_tokens = 0
     total_output_tokens = 0
+    tokens_per_round: list[tuple[int, int]] = []
     submitted_input: Optional[dict[str, Any]] = None
     final_stop_reason: Optional[str] = None
     rounds_used = 0
@@ -738,6 +745,7 @@ def investigate_session(
         )
         total_input_tokens += response.usage.input_tokens
         total_output_tokens += response.usage.output_tokens
+        tokens_per_round.append((response.usage.input_tokens, response.usage.output_tokens))
         final_stop_reason = response.stop_reason
 
         if response.stop_reason != "tool_use":
@@ -796,6 +804,7 @@ def investigate_session(
         event_name=event_name,
         source_methodology_version=index.methodology_version,
         raw_submit_findings_input=raw_input,
+        tokens_per_round=tokens_per_round,
     )
 
 
@@ -853,6 +862,7 @@ def save_findings(
             "input_tokens": run.input_tokens,
             "output_tokens": run.output_tokens,
             "usd": round(run.cost_usd, 6),
+            "tokens_per_round": [{"input_tokens": i, "output_tokens": o} for i, o in run.tokens_per_round],
         },
         "findings": [asdict(f) for f in run.findings],
         "rejected_findings": [asdict(r) for r in run.rejected_findings],

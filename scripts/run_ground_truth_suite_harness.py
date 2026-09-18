@@ -91,6 +91,7 @@ def _run_record(run: InvestigationRun) -> dict:
         "rounds_used": run.rounds_used,
         "input_tokens": run.input_tokens,
         "output_tokens": run.output_tokens,
+        "tokens_per_round": [{"round": i, "input_tokens": inp, "output_tokens": out} for i, (inp, out) in enumerate(run.tokens_per_round, start=1)],
         "real_cost_usd": run.cost_usd,
         "approx_opus_5_equivalent_cost_usd": opus_equivalent_cost,
         "accepted_findings": [
@@ -142,6 +143,11 @@ def _run_section_md(title: str, record: dict) -> str:
         f"rounds used: {record['rounds_used']}"
     )
     lines.append(f"- tokens: {record['input_tokens']} in / {record['output_tokens']} out")
+    if record.get("tokens_per_round"):
+        per_round = ", ".join(
+            f"r{r['round']}: {r['input_tokens']} in / {r['output_tokens']} out" for r in record["tokens_per_round"]
+        )
+        lines.append(f"- tokens per round: {per_round}")
     lines.append(
         f"- cost: ${record['real_cost_usd']:.4f} real (free tier)  |  "
         f"${record['approx_opus_5_equivalent_cost_usd']:.4f} approx. if it were Claude Opus 5 "
@@ -245,6 +251,7 @@ def main(argv: list[str] | None = None) -> int:
                 "rounds_used": document["provenance"]["rounds_used"],
                 "input_tokens": document["cost"]["input_tokens"],
                 "output_tokens": document["cost"]["output_tokens"],
+                "tokens_per_round": document["cost"].get("tokens_per_round", []),
                 "real_cost_usd": document["cost"]["usd"],
                 "approx_opus_5_equivalent_cost_usd": (
                     document["cost"]["input_tokens"] / 1_000_000 * _OPUS_5_PRICING["input"]

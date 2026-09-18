@@ -453,6 +453,7 @@ def test_investigate_session_full_loop_produces_one_traceable_finding():
     assert run.final_stop_reason == "tool_use"
     assert run.event_name == "Bahrain Grand Prix"
     assert run.source_methodology_version  # non-empty, whatever the current value is
+    assert run.tokens_per_round == [(500, 80), (700, 120)]
     # Tool results really were sent back through the real registry, not stubbed.
     assert run.call_log[0].result["data"]["driver"] == "VER"
 
