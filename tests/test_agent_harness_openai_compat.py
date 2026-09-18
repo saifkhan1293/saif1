@@ -57,6 +57,14 @@ def _fake_server_error() -> openai.InternalServerError:
     return openai.InternalServerError("high demand", response=response, body=None)
 
 
+def _fake_connection_error() -> openai.APIConnectionError:
+    """The other real error seen on a live run: 'Server disconnected
+    without sending a response' - a raw connection failure with no HTTP
+    status at all, so (unlike the two above) this exception never carries
+    a `.response`."""
+    return openai.APIConnectionError(request=SimpleNamespace())
+
+
 def _openai_completion(*, content: str | None = None, tool_calls: list | None = None, finish_reason: str = "stop"):
     message = SimpleNamespace(content=content, tool_calls=tool_calls or [])
     choice = SimpleNamespace(finish_reason=finish_reason, message=message)
@@ -298,6 +306,20 @@ def test_openai_compat_client_raises_after_exhausting_server_error_retries(monke
 
     with pytest.raises(ProviderRetriesExhaustedError):
         client.messages.create(model="gemini-3.6-flash", max_tokens=100, system="sys", tools=[], messages=[])
+
+
+def test_openai_compat_client_retries_on_connection_error_then_succeeds(monkeypatch):
+    """Confirmed against a real live failure ('Server disconnected without
+    sending a response') - a raw connection error with no HTTP response at
+    all, distinct from both the 429 and 5xx cases but equally transient."""
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    client = _build_client()
+    success = _openai_completion(content="done", finish_reason="stop")
+    client._client = _FakeOpenAIClient([_fake_connection_error(), success])
+
+    shim = client.messages.create(model="gemini-3.6-flash", max_tokens=100, system="sys", tools=[], messages=[])
+    assert shim.stop_reason == "end_turn"
+    assert len(client._client.chat.completions.calls) == 2
 
 
 def test_openai_compat_client_paces_requests(monkeypatch):

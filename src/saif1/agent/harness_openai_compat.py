@@ -314,7 +314,12 @@ def _openai_response_to_shim(response: Any) -> SimpleNamespace:
     )
 
 
-def _parse_retry_after_seconds(exc: "openai.APIStatusError") -> Optional[float]:
+def _parse_retry_after_seconds(exc: BaseException) -> Optional[float]:
+    """Only openai.APIStatusError subclasses (RateLimitError,
+    InternalServerError) carry a `.response` to read Retry-After from;
+    APIConnectionError/APITimeoutError never received one at all, so
+    getattr's default safely falls through to the exponential backoff in
+    the caller for those."""
     response = getattr(exc, "response", None)
     header = response.headers.get("retry-after") if response is not None else None
     if header is None:
@@ -371,12 +376,17 @@ class OpenAICompatClient:
                     model=model, max_tokens=max_tokens, messages=openai_messages, tools=openai_tools,
                 )
                 return _openai_response_to_shim(response)
-            except (openai.RateLimitError, openai.InternalServerError) as exc:
-                # Both are genuinely transient (429 rate limit, 5xx server-
-                # side outage - e.g. the real "high demand" 503 seen on a
-                # live run) and worth retrying with backoff. Any other
-                # openai exception (400/401/404/etc) propagates immediately
-                # uncaught - see ProviderRetriesExhaustedError's docstring.
+            except (openai.RateLimitError, openai.InternalServerError, openai.APIConnectionError) as exc:
+                # All three are genuinely transient - 429 rate limit, 5xx
+                # server-side outage (the real "high demand" 503 seen on a
+                # live run), and a raw connection failure/timeout before any
+                # HTTP status was even received (APIConnectionError - also
+                # the real "Server disconnected without sending a response"
+                # seen on a live run; APITimeoutError is a subclass of it,
+                # so it's covered too). Any other openai exception
+                # (400/401/404/etc - a real request/config problem, not a
+                # transient one) propagates immediately uncaught - see
+                # ProviderRetriesExhaustedError's docstring.
                 if attempt == _MAX_RETRIES:
                     raise ProviderRetriesExhaustedError(
                         f"Provider still failing after {_MAX_RETRIES} retries "
