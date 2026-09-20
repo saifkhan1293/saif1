@@ -94,7 +94,7 @@ def test_validate_and_filter_findings_accepts_traceable_finding():
     ]
     raw_findings = [
         {
-            "claim": "VER's median race pace was 95.581s.",
+            "claim_template": "VER's median race pace was {VER_median_lap_s:.3f}s.",
             "supporting_values": {"VER_median_lap_s": _VER_PACE["median_lap_time_s"]},
             "tool_calls": [
                 {
@@ -119,7 +119,7 @@ def test_validate_and_filter_findings_rejects_untraceable_tool_call():
     call_log: list[ToolCallLogEntry] = []  # nothing was actually called
     raw_findings = [
         {
-            "claim": "VER's median race pace was 95.581s.",
+            "claim_template": "VER's median race pace was {VER_median_lap_s:.3f}s.",
             "supporting_values": {"VER_median_lap_s": 95.581},
             "tool_calls": [
                 {
@@ -150,7 +150,7 @@ def test_validate_and_filter_findings_rejects_fabricated_number():
     ]
     raw_findings = [
         {
-            "claim": "VER's median race pace was an invented 12.345s.",
+            "claim_template": "VER's median race pace was an invented {VER_median_lap_s:.3f}s.",
             "supporting_values": {"VER_median_lap_s": 12.345},
             "tool_calls": [
                 {
@@ -169,7 +169,7 @@ def test_validate_and_filter_findings_rejects_fabricated_number():
 
 def test_validate_and_filter_findings_rejects_finding_with_no_tool_calls():
     raw_findings = [
-        {"claim": "Something happened.", "supporting_values": {}, "tool_calls": [], "caveats": []}
+        {"claim_template": "Something happened.", "supporting_values": {}, "tool_calls": [], "caveats": []}
     ]
     accepted, rejected = _validate_and_filter_findings(raw_findings, [], YEAR, BAHRAIN_ROUND)
     assert accepted == []
@@ -192,7 +192,7 @@ def test_validate_and_filter_findings_tolerates_float_precision_noise():
     ]
     raw_findings = [
         {
-            "claim": "VER's median race pace, cited with float noise.",
+            "claim_template": "VER's median race pace, cited with float noise.",
             "supporting_values": {"VER_median_lap_s": _VER_PACE["median_lap_time_s"] + 1e-12},
             "tool_calls": [
                 {
@@ -225,7 +225,7 @@ def test_validate_and_filter_findings_accepts_true_count():
     ]
     raw_findings = [
         {
-            "claim": "Verstappen made two pit stops.",
+            "claim_template": "Verstappen made {VER_pit_stop_count} pit stops.",
             "supporting_values": {},
             "derived_values": [
                 {"label": "VER_pit_stop_count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 2}
@@ -257,7 +257,7 @@ def test_validate_and_filter_findings_rejects_wrong_count():
     ]
     raw_findings = [
         {
-            "claim": "Verstappen made three pit stops.",
+            "claim_template": "Verstappen made {VER_pit_stop_count} pit stops.",
             "supporting_values": {},
             "derived_values": [
                 {"label": "VER_pit_stop_count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 3}
@@ -286,7 +286,7 @@ def test_validate_and_filter_findings_rejects_derived_value_whose_of_was_not_cit
     ]
     raw_findings = [
         {
-            "claim": "Verstappen made two pit stops.",
+            "claim_template": "Verstappen made {VER_pit_stop_count} pit stops.",
             "supporting_values": {},
             "derived_values": [
                 # 'of' references a call that was never cited in tool_calls below
@@ -322,7 +322,7 @@ def test_validate_and_filter_findings_rejects_derived_value_flattened_into_suppo
     ]
     raw_findings = [
         {
-            "claim": "Four drivers retired on lap 1.",
+            "claim_template": "Four drivers retired on lap 1.",
             "supporting_values": {"of": {"tool": "get_session_summary", "arguments": session_summary_call}, "value": 4, "op": "count"},
             "derived_values": [],
             "tool_calls": [{"tool": "get_session_summary", "arguments": session_summary_call}],
@@ -357,7 +357,7 @@ def test_validate_and_filter_findings_records_specific_path_per_value():
     ]
     raw_findings = [
         {
-            "claim": "VER's first stint ended on lap 20 and the second stint was stint_number 2.",
+            "claim_template": "VER's first stint ended on lap {first_stint_end_lap} and the second stint was stint_number {second_stint_number}.",
             "supporting_values": {"first_stint_end_lap": 20, "second_stint_number": 2},
             "tool_calls": [
                 {
@@ -374,184 +374,162 @@ def test_validate_and_filter_findings_records_specific_path_per_value():
     assert accepted[0].supporting_values["second_stint_number"]["path"] == "data[1].stint_number"
 
 
-# --- claim-text number checking (Required 1) ---
+# --- claim templates: every number in the output is a bound slot ---
 
 
-def test_check_claim_text_numbers_rejects_unaccounted_number_in_claim():
-    """The exact example from the review: structured fields are real and
-    path-verified, but the claim sentence states a number (7.2) that
-    appears nowhere - previously accepted, since only supporting_values/
-    derived_values were checked, never the prose."""
-    call_args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
-    call_log = [
+def _template_finding(claim_template, supporting=None, derived=None, caveats=None, call_args=None, tool="get_session_summary"):
+    args = call_args or {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
+    return {
+        "claim_template": claim_template,
+        "supporting_values": supporting or {},
+        "derived_values": derived or [],
+        "tool_calls": [{"tool": tool, "arguments": args}],
+        "caveats": caveats or [],
+    }
+
+
+def _summary_log(data=None, tool="get_session_summary", args=None):
+    return [
         ToolCallLogEntry(
-            tool_name="get_session_summary", arguments=call_args,
-            result={"status": "ok", "data": {"drivers": [{"driver": "VER", "finish_position": 1}]}, "reason": None},
+            tool_name=tool,
+            arguments=args or {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"},
+            result={"status": "ok", "data": data or {"drivers": [{"driver": "VER", "finish_position": 1}]}, "reason": None},
         )
     ]
-    raw_findings = [
-        {
-            "claim": "Verstappen won by 7.2 seconds.",
-            "supporting_values": {"ver_finish_position": 1},
-            "derived_values": [],
-            "tool_calls": [{"tool": "get_session_summary", "arguments": call_args}],
-            "caveats": [],
-        }
-    ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND)
+
+
+def test_template_rejects_number_typed_directly_into_claim():
+    """The review's original example - "won by 7.2 seconds" with 7.2 backed
+    by nothing - now fails structurally: a typed number can never be bound."""
+    finding = _template_finding("Verstappen won by 7.2 seconds.", supporting={"ver_finish_position": 1})
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
     assert accepted == []
-    assert len(rejected) == 1
-    assert "7.2" in rejected[0].reason
+    assert "7.2" in rejected[0].reason and "not bound to a slot" in rejected[0].reason
 
 
-def test_check_claim_text_numbers_accepts_number_word_backed_by_derived_count():
-    call_args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
-    call_log = [
-        ToolCallLogEntry(
-            tool_name="get_notable_candidates", arguments=call_args,
-            result={"status": "ok", "data": {"retirements": [{}, {}, {}, {}]}, "reason": None},
-        )
-    ]
-    raw_findings = [
-        {
-            "claim": "Four drivers retired from the race.",
-            "supporting_values": {},
-            "derived_values": [
-                {"label": "retiree_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": call_args}, "path": ["retirements"], "value": 4}
-            ],
-            "tool_calls": [{"tool": "get_notable_candidates", "arguments": call_args}],
-            "caveats": [],
-        }
-    ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND)
-    assert rejected == []
-    assert len(accepted) == 1
-
-
-def test_check_claim_text_numbers_rejects_claim_word_mismatched_from_correct_derived_value():
-    """The mirror case: the derived value itself is correctly computed and
-    accepted (3, matching the real data), but the claim sentence says
-    "four" - a wording/data mismatch the derived-value recompute alone
-    can't catch, because it never looks at the prose."""
-    call_args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
-    call_log = [
-        ToolCallLogEntry(
-            tool_name="get_notable_candidates", arguments=call_args,
-            result={"status": "ok", "data": {"retirements": [{}, {}, {}]}, "reason": None},
-        )
-    ]
-    raw_findings = [
-        {
-            "claim": "Four drivers retired from the race.",
-            "supporting_values": {},
-            "derived_values": [
-                {"label": "retiree_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": call_args}, "path": ["retirements"], "value": 3}
-            ],
-            "tool_calls": [{"tool": "get_notable_candidates", "arguments": call_args}],
-            "caveats": [],
-        }
-    ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND)
+def test_template_rejects_number_word_typed_directly():
+    finding = _template_finding("Four drivers retired.", supporting={"ver_finish_position": 1})
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
     assert accepted == []
-    assert len(rejected) == 1
     assert "4.0" in rejected[0].reason
 
 
-def test_check_claim_text_numbers_matches_at_stated_precision():
-    call_args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"}
-    call_log = [
-        ToolCallLogEntry(
-            tool_name="get_race_pace", arguments=call_args,
-            result={"status": "ok", "data": {"gap_to_teammate_s": 0.6047}, "reason": None},
-        )
-    ]
+def test_template_lap_1_no_longer_passes_via_an_unrelated_value_of_one():
+    """The proof case from the review: "lap 1" used to pass because
+    LEC_grid_position happened to be 1. Typed digits are never matched
+    against values at all now - only slots bind."""
+    finding = _template_finding(
+        "LEC started first and retired on lap 1.", supporting={"LEC_grid_position": 1}
+    )
+    log = _summary_log(data={"drivers": [{"driver": "LEC", "grid_position": 1}]})
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "1.0" in rejected[0].reason
 
-    def _make(claim: str) -> list[dict]:
-        return [
-            {
-                "claim": claim,
-                "supporting_values": {"gap": 0.6047},
-                "derived_values": [],
-                "tool_calls": [{"tool": "get_race_pace", "arguments": call_args}],
-                "caveats": [],
-            }
-        ]
 
-    accepted, rejected = _validate_and_filter_findings(_make("VER was 0.6s faster."), call_log, YEAR, BAHRAIN_ROUND)
+def test_template_renders_derived_count_slot():
+    args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
+    log = _summary_log(data={"retirements": [{}, {}, {}, {}]}, tool="get_notable_candidates", args=args)
+    finding = _template_finding(
+        "{retiree_count} drivers retired from the race.",
+        derived=[{"label": "retiree_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": args}, "path": ["retirements"], "value": 4}],
+        tool="get_notable_candidates",
+    )
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND)
     assert rejected == []
-    assert len(accepted) == 1
-
-    accepted, rejected = _validate_and_filter_findings(_make("VER was 0.7s faster."), call_log, YEAR, BAHRAIN_ROUND)
-    assert accepted == []
-    assert "0.7" in rejected[0].reason
+    assert accepted[0].claim == "4 drivers retired from the race."
+    assert accepted[0].claim_template == "{retiree_count} drivers retired from the race."
 
 
-def test_check_claim_text_numbers_year_and_round_number_are_exempt():
-    call_args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
-    call_log = [
-        ToolCallLogEntry(
-            tool_name="get_session_summary", arguments=call_args,
-            result={"status": "ok", "data": {"drivers": [{"driver": "VER", "finish_position": 1}]}, "reason": None},
-        )
-    ]
-    raw_findings = [
-        {
-            "claim": f"In {YEAR}, round {BAHRAIN_ROUND}, Verstappen finished 1st.",
-            "supporting_values": {"finish": 1},
-            "derived_values": [],
-            "tool_calls": [{"tool": "get_session_summary", "arguments": call_args}],
-            "caveats": [],
-        }
-    ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND)
+def test_template_format_spec_rounds_at_the_stated_precision():
+    args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"}
+    log = _summary_log(data={"gap_to_teammate_s": 0.6047}, tool="get_race_pace", args=args)
+    finding = _template_finding("VER was {gap:.1f}s faster.", supporting={"gap": 0.6047}, call_args=args, tool="get_race_pace")
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND)
     assert rejected == []
-    assert len(accepted) == 1
-
-
-def test_check_claim_text_numbers_lap_numbers_are_not_exempt():
-    """Explicit review instruction: unlike year/round_number, a lap number
-    must be backed by a real value like anything else."""
-    call_args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
-    call_log = [
-        ToolCallLogEntry(
-            tool_name="get_session_summary", arguments=call_args,
-            result={"status": "ok", "data": {"drivers": [{"driver": "VER", "finish_position": 1}]}, "reason": None},
-        )
-    ]
-    raw_findings = [
-        {
-            "claim": "VER retired on lap 5.",
-            "supporting_values": {"finish": 1},
-            "derived_values": [],
-            "tool_calls": [{"tool": "get_session_summary", "arguments": call_args}],
-            "caveats": [],
-        }
-    ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND)
+    assert accepted[0].claim == "VER was 0.6s faster."
+    # Typing the rounded figure instead of binding it is rejected outright.
+    typed = _template_finding("VER was 0.6s faster.", supporting={"gap": 0.6047}, call_args=args, tool="get_race_pace")
+    accepted, rejected = _validate_and_filter_findings([typed], log, YEAR, BAHRAIN_ROUND)
     assert accepted == []
-    assert "5" in rejected[0].reason
 
 
-def test_check_claim_text_numbers_checks_caveats_too():
-    call_args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
-    call_log = [
-        ToolCallLogEntry(
-            tool_name="get_session_summary", arguments=call_args,
-            result={"status": "ok", "data": {"drivers": [{"driver": "VER", "finish_position": 1}]}, "reason": None},
-        )
-    ]
-    raw_findings = [
-        {
-            "claim": "Verstappen finished first.",
-            "supporting_values": {"finish": 1},
-            "derived_values": [],
-            "tool_calls": [{"tool": "get_session_summary", "arguments": call_args}],
-            "caveats": ["He was 12.9 seconds clear of second place."],
-        }
-    ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND)
+def test_template_unbound_slot_is_rejected_naming_the_slot():
+    finding = _template_finding("{no_such_label} drivers retired.", supporting={"ver_finish_position": 1})
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
     assert accepted == []
-    assert "12.9" in rejected[0].reason
+    assert "unbound slot" in rejected[0].reason and "no_such_label" in rejected[0].reason
+
+
+def test_template_bare_round_number_is_not_exempt_only_the_phrase_round_n():
+    """Typing the round number as a bare digit would let "lap 1" through in
+    every round-1 session, so only "round N" (and the year) are allowed."""
+    finding = _template_finding("He retired on lap 1.", supporting={"finish": 1})
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "1.0" in rejected[0].reason
+
+
+def test_template_year_and_round_number_may_be_typed():
+    finding = _template_finding(
+        f"In {YEAR}, round {BAHRAIN_ROUND}, Verstappen finished {{finish}}.", supporting={"finish": 1}
+    )
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
+    assert rejected == []
+    assert accepted[0].claim == "In 2024, round 1, Verstappen finished 1."
+
+
+def test_template_caveats_get_the_same_treatment():
+    typed = _template_finding(
+        "Verstappen finished {finish}.", supporting={"finish": 1},
+        caveats=["He was 12.9 seconds clear of second place."],
+    )
+    accepted, rejected = _validate_and_filter_findings([typed], _summary_log(), YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "12.9" in rejected[0].reason and "caveats[0]" in rejected[0].reason
+
+    bound = _template_finding(
+        "Verstappen finished {finish}.", supporting={"finish": 1},
+        caveats=["His finishing position was {finish}."],
+    )
+    accepted, rejected = _validate_and_filter_findings([bound], _summary_log(), YEAR, BAHRAIN_ROUND)
+    assert rejected == []
+    assert accepted[0].caveats == ["His finishing position was 1."]
+    assert accepted[0].caveat_templates == ["His finishing position was {finish}."]
+
+
+def test_template_malformed_brace_and_bad_format_spec_are_rejected():
+    finding = _template_finding("Finished {finish:>5}.", supporting={"finish": 1})
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "not a valid slot" in rejected[0].reason
+
+    numeric_on_text = _template_finding("{name:.1f}", supporting={"name": "VER"})
+    log = _summary_log(data={"drivers": [{"driver": "VER"}]})
+    accepted, rejected = _validate_and_filter_findings([numeric_on_text], log, YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "non-numeric" in rejected[0].reason
+
+
+def test_template_missing_claim_template_is_rejected_not_accepted_as_plain_claim():
+    finding = {"claim": "Verstappen won.", "supporting_values": {}, "derived_values": [],
+               "tool_calls": [{"tool": "get_session_summary", "arguments": {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}}], "caveats": []}
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "claim_template is missing" in rejected[0].reason
+
+
+def test_template_label_defined_in_both_fields_is_rejected():
+    args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
+    log = _summary_log(data={"retirements": [{}], "n": 1}, tool="get_notable_candidates", args=args)
+    finding = _template_finding(
+        "{x} retired.", supporting={"x": 1},
+        derived=[{"label": "x", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": args}, "path": ["retirements"], "value": 1}],
+        tool="get_notable_candidates",
+    )
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "both supporting_values and derived_values" in rejected[0].reason
 
 
 # --- derived_values 'path' into a dict-shaped result (Required 2) ---
@@ -567,7 +545,7 @@ def test_resolve_derived_value_path_reaches_named_sublist():
     ]
     raw_findings = [
         {
-            "claim": "Two drivers had zero usable laps.",
+            "claim_template": "{zero_lap_count} drivers had zero usable laps.",
             "supporting_values": {},
             "derived_values": [
                 {"label": "zero_lap_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": call_args}, "path": ["zero_usable_laps"], "value": 2}
@@ -593,7 +571,7 @@ def test_resolve_derived_value_rejects_unresolvable_path():
     ]
     raw_findings = [
         {
-            "claim": "Two drivers had zero usable laps.",
+            "claim_template": "{zero_lap_count} drivers had zero usable laps.",
             "supporting_values": {},
             "derived_values": [
                 {"label": "zero_lap_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": call_args}, "path": ["does_not_exist"], "value": 2}
@@ -617,7 +595,7 @@ def test_resolve_derived_value_rejects_path_to_non_list():
     ]
     raw_findings = [
         {
-            "claim": "One position gain recorded.",
+            "claim_template": "{gain_count} position gain recorded.",
             "supporting_values": {},
             "derived_values": [
                 {"label": "gain_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": call_args}, "path": ["largest_position_gain"], "value": 1}
@@ -668,7 +646,7 @@ def test_investigate_session_full_loop_produces_one_traceable_finding():
     submit_input = {
         "findings": [
             {
-                "claim": "VER was faster than PER on median race pace.",
+                "claim_template": "VER was faster than PER on median race pace.",
                 "supporting_values": {
                     "VER_median_lap_s": _VER_PACE["median_lap_time_s"],
                     "PER_median_lap_s": _PER_PACE["median_lap_time_s"],
@@ -701,7 +679,7 @@ def test_investigate_session_full_loop_produces_one_traceable_finding():
     assert isinstance(run, InvestigationRun)
     assert run.rejected_findings == []
     assert len(run.findings) == 1
-    assert run.findings[0].claim == submit_input["findings"][0]["claim"]
+    assert run.findings[0].claim == submit_input["findings"][0]["claim_template"]  # no slots: renders unchanged
     assert len(run.call_log) == 2
     assert run.input_tokens == 500 + 700
     assert run.output_tokens == 80 + 120
@@ -730,7 +708,7 @@ def test_investigate_session_repair_turn_allows_fixing_a_hallucinated_citation()
     submit_input = {
         "findings": [
             {
-                "claim": "Verstappen made two pit stops.",
+                "claim_template": "Verstappen made {count} pit stops.",
                 "supporting_values": {},
                 "derived_values": [
                     {"label": "count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 2}
@@ -761,6 +739,31 @@ def test_investigate_session_repair_turn_allows_fixing_a_hallucinated_citation()
     assert run.rejected_findings == []
     assert len(run.findings) == 1
     assert run.findings[0].derived_values["count"]["value"] == 2
+    assert run.findings[0].claim == "Verstappen made 2 pit stops."
+    # Required 3: the verbatim first attempt is kept, not just its rejection reasons.
+    assert run.first_pass_raw_submit_findings_input == submit_input
+    # Noted item: byte size of every regular tool result, by round and tool.
+    assert len(run.tool_result_bytes) == 1
+    round_index, tool_name, size = run.tool_result_bytes[0]
+    assert (round_index, tool_name) == (2, "get_pit_stops") and size > 0
+
+
+def test_save_findings_records_first_pass_raw_input_and_tool_result_bytes(tmp_path):
+    first = {"findings": [{"claim_template": "first attempt"}]}
+    final = {"findings": [{"claim_template": "final attempt"}]}
+    run = InvestigationRun(
+        findings=[], rejected_findings=[], call_log=[], model="claude-opus-5",
+        input_tokens=10, output_tokens=10, cost_usd=0.001, final_stop_reason="tool_use", rounds_used=3,
+        event_name="Bahrain Grand Prix", source_methodology_version="1.5.1",
+        raw_submit_findings_input=final, repair_offered=True,
+        first_pass_raw_submit_findings_input=first,
+        tool_result_bytes=[(1, "get_notable_candidates", 1234)],
+    )
+    path = save_findings(run, year=YEAR, round_number=BAHRAIN_ROUND, session_type="R", output_dir=tmp_path)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["first_pass"]["raw_submit_findings_input"] == first
+    assert document["final"]["raw_submit_findings_input"] == final
+    assert document["cost"]["tool_result_bytes"] == [{"round": 1, "tool": "get_notable_candidates", "bytes": 1234}]
 
 
 def test_investigate_session_repair_turn_is_capped_at_one():
@@ -770,7 +773,7 @@ def test_investigate_session_repair_turn_is_capped_at_one():
     still_broken_submit = {
         "findings": [
             {
-                "claim": "Verstappen made two pit stops.",
+                "claim_template": "Verstappen made {VER_pit_stop_count} pit stops.",
                 "supporting_values": {},
                 "derived_values": [],
                 "tool_calls": [{"tool": "get_pit_stops", "arguments": pit_stops_call}],  # never actually called

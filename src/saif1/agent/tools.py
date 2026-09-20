@@ -407,7 +407,7 @@ class ToolSpec:
 TOOLS: dict[str, ToolSpec] = {
     "list_available_sessions": ToolSpec(
         name="list_available_sessions",
-        description="List every persisted session for a season, optionally filtered by session type.",
+        description="List every persisted session for a season, optionally filtered by session type. Returns a flat list of objects, each with year, round_number, event_name, session_type.",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year, e.g. 2024"},
             "session_type": {
@@ -419,7 +419,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_session_summary": ToolSpec(
         name="get_session_summary",
-        description="Roster, classification, and track conditions for one session.",
+        description="Roster, classification, and track conditions for one session. Returns ONE object with named lists: drivers (each: driver, driver_number, full_name, team, grid_position, finish_position, status), track_conditions (each: condition, code, start_lap, end_lap), position_changes (each: driver, start_position, finish_position, positions_gained, status), plus session (an object). Not a bare list - to count one of the named lists use a derived value with a path.",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -429,7 +429,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_race_pace": ToolSpec(
         name="get_race_pace",
-        description="Race pace for one or every driver in a session, under an explicitly-named policy.",
+        description="Race pace for one or every driver in a session, under an explicitly-named policy. Returns ONE object (driver, policy, mean_lap_time_s, median_lap_time_s, best_lap_time_s, usable_laps, total_laps) when driver is given, otherwise a flat list of those objects.",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -447,7 +447,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_stints": ToolSpec(
         name="get_stints",
-        description="Tyre stint history for one or every driver in a session.",
+        description="Tyre stint history for one or every driver in a session. Always returns a flat LIST of stint objects (never a dict keyed by driver), each with driver, stint_number, compound, start_lap, end_lap, stint_length, lap_times_s (a per-lap list - makes the unfiltered result large; prefer passing driver).",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -461,7 +461,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_tyre_degradation": ToolSpec(
         name="get_tyre_degradation",
-        description="Per-stint tyre degradation slope for one or every driver (net trend, not pure wear).",
+        description="Per-stint tyre degradation slope for one or every driver (net trend, not pure wear). Always returns a flat LIST of objects, each with driver, stint_number, compound, slope_s_per_lap, usable_laps.",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -475,7 +475,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_compound_performance": ToolSpec(
         name="get_compound_performance",
-        description="Session-wide median pace per tyre compound (real compounds only).",
+        description="Session-wide median pace per tyre compound (real compounds only). Returns a flat list of objects, each with compound, median_lap_time_s, usable_laps.",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -485,7 +485,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_pit_stops": ToolSpec(
         name="get_pit_stops",
-        description="Pit stops for one or every driver in a session.",
+        description="Pit stops for one or every driver in a session. Always returns a flat LIST of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s (an empty list is a real answer: no stops).",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -499,7 +499,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_lap_exclusions": ToolSpec(
         name="get_lap_exclusions",
-        description="Full lap-quality exclusion accounting for one driver in one session.",
+        description="Full lap-quality exclusion accounting for one driver in one session. Returns ONE object: driver, laps_recorded, excluded_laps_detail (a list; each: lap_number, reasons, primary_reason), policies (an object keyed by policy name).",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -511,7 +511,7 @@ TOOLS: dict[str, ToolSpec] = {
     "get_teammate_head_to_head": ToolSpec(
         name="get_teammate_head_to_head",
         description=(
-            "Season-long teammate representative_race_pace head-to-head. "
+            "Season-long teammate representative_race_pace head-to-head. Returns a flat list of pairing objects, each with team, driver_a, driver_b, races_compared, driver_a_faster, driver_b_faster, races_no_data, median_gap_s, min_gap_s, max_gap_s, races_decided_by_under_0.05s. "
             "Callers must attach the track-position/strategy confound caveat "
             "(see README) to any presented result."
         ),
@@ -530,7 +530,7 @@ TOOLS: dict[str, ToolSpec] = {
             "Structured, categorical facts already in this session's persisted result that "
             "are worth investigating (did-not-start drivers, zero-usable-lap drivers, "
             "unrecognized tyre compounds, safety car/VSC/red flag periods, retirements, "
-            "largest position gain/loss). Candidates to check, not conclusions - no prose, "
+            "largest position gain/loss). Returns ONE object with named keys: did_not_start, zero_usable_laps, retirements, severe_track_conditions (each a list), unrecognized_compound_by_driver (an object: driver code -> list of lap numbers), largest_position_gain and largest_position_loss (each a single position_changes object or null). Not a bare list - to count a named list use a derived value with a path. Candidates to check, not conclusions - no prose, "
             "no scoring, no new calculation."
         ),
         input_schema={

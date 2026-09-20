@@ -485,25 +485,33 @@ instead of just calling the tool with the filter it needs - is an empirical
 question the live ground-truth runs will answer. Revisit only if real runs
 show this rejecting findings that were otherwise sound, not in the abstract.
 
-## Known limitation of the claim-text number check: matches at stated precision
+## Claim templates: every number in a finding is a bound slot
 
-`agent/investigator.py`'s `_check_claim_text_numbers` (added after a review
-found that claim/caveat prose numbers went completely unchecked - only the
-structured `supporting_values`/`derived_values` fields were verified) matches
-a number written in the claim or a caveat against a validated value **rounded
-to the precision actually written**. "0.6s" matches a real value of 0.6047
-(both round to 0.6 at one decimal place); this is deliberate, not a bug - a
-model reporting a rounded, human-readable figure shouldn't be forced to write
-out every decimal a tool happens to carry.
+A finding's `claim` is a `claim_template` - a sentence with named slots,
+`"{retirement_count} drivers retired on lap {first_lap}"` - and each entry of
+`caveats` is a template too. Slots are the labels of that same finding's
+validated `supporting_values` / `derived_values`; the sentence is rendered
+deterministically from them, and an accepted finding carries both the
+rendered text (`claim`, `caveats`) and the templates. So every number in the
+output is already tied to a label, a tool call and a path - it can be shown
+as a citation.
 
-The direct consequence, left as a known and accepted limit rather than solved
-here: a vague, low-precision claim like "about 1s" (0 decimal places) would
-also match that same real value of 0.6047, since `round(0.6047, 0) == round(1,
-0) == 1`. The check cannot distinguish "genuinely close to 1" from "written
-imprecisely enough to accidentally match" - it only proves the number isn't
-fabricated outright, not that it was written at an honest precision. Revisit
-only if this turns out to matter in practice (e.g. a model discovers it can
-dodge the check by rounding aggressively), not pre-emptively.
+Rules (`_bind_template` in `agent/investigator.py`): slots are `{label}` or
+`{label:.Nf}` only; a slot naming no label is rejected as unbound; a label
+defined in both fields is rejected; a digit or number-word (one..twenty)
+typed into template text is rejected as unbound. The year may be typed
+anywhere; the round number only as the phrase "round N" (a bare typed round
+number would let "lap 1" through in every round-1 session). Lap numbers are
+not exempt.
+
+This replaced an earlier value-matching check ("does this number exist
+somewhere in this finding, at the precision written?"), which is why the
+old rounding limit ("about 1s" matching 0.6047) no longer applies: rounding
+is now an explicit `:.Nf` on a named slot. Known limits that remain: number
+words above twenty are not detected; a typed number that is not a digit or a
+word one..twenty (e.g. "a dozen", "half") is not detected; slots bind a
+label to a value, but nothing checks that the surrounding words describe
+that value truthfully ("{gap:.1f}s slower" with a gap that means faster).
 
 ## Gaps - not built, needs new analysis logic
 

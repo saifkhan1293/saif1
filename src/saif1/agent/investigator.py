@@ -115,17 +115,7 @@ Your job is to find what is genuinely notable about this session and report \
 it as structured findings by calling submit_findings exactly once, when you \
 are done. Hard rules, with no exceptions:
 
-1. Never state a number that did not come from a tool call. This applies to \
-EVERY number you write, including inside the claim sentence and inside \
-caveats, not just the structured supporting_values/derived_values fields - \
-"Verstappen won by 7.2 seconds" is checked against your own supporting/ \
-derived values just as strictly as the structured fields are checked \
-against the tool results. Only the session's own year and round number \
-need no separate backing. Findings with any unaccounted number - \
-structured or in prose - are silently dropped before anyone sees them, so \
-there is no benefit to citing loosely - cite exactly, and do not write a \
-number in the claim or caveats that your supporting_values/derived_values \
-don't also contain.
+1. Never state a number that did not come from a tool call, and never type a number into prose at all. Your claim is a claim_template: a sentence with NAMED SLOTS in curly braces, e.g. "{retirement_count} drivers retired on lap {first_lap}" or "VER was {gap:.1f}s faster". Every slot must be the label of one of THIS finding's supporting_values or derived_values entries; the sentence is then rendered from those validated values, so a number can only appear in the output by being a slot. An optional format spec is allowed only as {label:.Nf} (N = decimal places, numbers only) - use it to round, e.g. {gap:.1f} for 0.6047 gives 0.6. Any digit or number-word (one, two, ... twenty) you type directly into the template text - "4 drivers", "four drivers", "lap 1" - is rejected as an unbound number: make it a slot. Only the session's own year and round number may be typed directly. Caveats work exactly the same way: each caveats entry is a template using the same finding's labels. A slot naming a label that does not exist is rejected too. Findings with any unbound number or slot are dropped before anyone sees them, so there is no benefit to shortcuts.
 
 supporting_values and derived_values are two DIFFERENT fields - do not mix \
 them up or flatten one into the other:
@@ -206,12 +196,19 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "claim": {
+                        "claim_template": {
                             "type": "string",
                             "description": (
-                                "The finding, in plain language. State only what the "
-                                "numbers support - never assert a cause the data can't "
-                                "demonstrate."
+                                "The finding as a sentence with NAMED SLOTS in curly braces, "
+                                "e.g. \"{retirement_count} drivers retired on lap {first_lap}\" "
+                                "or \"VER was {gap:.1f}s faster\". Every slot must be the "
+                                "label of one of this finding's supporting_values or "
+                                "derived_values entries; the sentence is rendered from those "
+                                "validated values. Optional format spec only as {label:.Nf}. "
+                                "Never type a digit or number-word directly into the text "
+                                "(only the session's own year/round number may appear as "
+                                "typed text) - make it a slot. State only what the numbers "
+                                "support - never assert a cause the data can't demonstrate."
                             ),
                         },
                         "supporting_values": {
@@ -283,11 +280,17 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                         },
                         "caveats": {
                             "type": "array",
-                            "description": "Known limitations bearing on this specific claim. May be empty only if genuinely none apply.",
+                            "description": (
+                                "Known limitations bearing on this specific claim, each a "
+                                "template with the same slot rules as claim_template (slots "
+                                "are labels of this finding's supporting_values/"
+                                "derived_values; no typed numbers). May be empty only if "
+                                "genuinely none apply."
+                            ),
                             "items": {"type": "string"},
                         },
                     },
-                    "required": ["claim", "supporting_values", "derived_values", "tool_calls", "caveats"],
+                    "required": ["claim_template", "supporting_values", "derived_values", "tool_calls", "caveats"],
                 },
             }
         },
@@ -340,6 +343,12 @@ class Finding:
     derived_values: dict[str, dict[str, Any]]
     tool_calls: list[dict[str, Any]]
     caveats: list[str]
+    # `claim`/`caveats` above are the RENDERED sentences (what a reader
+    # sees); these are the templates they were rendered from. Keeping both
+    # is what lets every number in the output be shown as a citation: each
+    # slot names a label, each label resolves to a value + tool call + path.
+    claim_template: str = ""
+    caveat_templates: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -388,6 +397,14 @@ class InvestigationRun:
     repair_offered: bool = False
     first_pass_findings: list[Finding] = field(default_factory=list)
     first_pass_rejected_findings: list[RejectedFinding] = field(default_factory=list)
+    # The verbatim first submit_findings input - rejection reasons without
+    # the JSON that caused them make diagnosis guesswork. Equal to
+    # raw_submit_findings_input whenever no repair was needed.
+    first_pass_raw_submit_findings_input: dict[str, Any] = field(default_factory=dict)
+    # (round, tool_name, bytes of the JSON tool result sent back to the
+    # model) for every regular tool call - settles which tool causes each
+    # step in tokens_per_round instead of inferring it. Diagnostic only.
+    tool_result_bytes: list[tuple[int, str, int]] = field(default_factory=list)
 
 
 def _values_equal(a: Any, b: Any) -> bool:
@@ -676,13 +693,8 @@ _DIGIT_NUMBER_PATTERN = re.compile(r"(?<!\d)-?\d+\.\d+|(?<!\d)-?\d+")
 
 def _extract_numbers_with_precision(text: str) -> list[tuple[float, int]]:
     """Every digit number and cardinal number-word (one..twenty) written in
-    `text`, as (value, decimal_places) - decimal_places is exactly what was
-    written (e.g. "7.20" -> 2; a bare integer or number-word -> 0), which is
-    the precision _number_is_accounted_for checks against. Known,
-    documented limit (see docs/agent_tools.md): rounding to the STATED
-    precision means a vague "about 1s" would match a real value of 0.6047 -
-    accepted as a real limit of matching at stated precision, not solved
-    here.
+    `text`, as (value, decimal_places). Used only as the BACKSTOP over
+    template text (slots removed) - see _bind_template.
     """
     found: list[tuple[float, int]] = []
     for match in _DIGIT_NUMBER_PATTERN.finditer(text):
@@ -694,46 +706,94 @@ def _extract_numbers_with_precision(text: str) -> list[tuple[float, int]]:
     return found
 
 
-def _number_is_accounted_for(value: float, decimal_places: int, candidates: list[float]) -> bool:
-    target = round(value, decimal_places)
-    return any(round(candidate, decimal_places) == target for candidate in candidates)
+# {label} or {label:.Nf} - the ONLY slot syntax. Deliberately not Python's
+# full str.format mini-language: no attribute access, indexing, conversions
+# or arbitrary specs, so rendering stays a fixed, auditable operation.
+_SLOT_PATTERN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::\.(\d)f)?\}")
 
 
-def _check_claim_text_numbers(
-    claim: str,
-    caveats: list[str],
-    resolved_supporting: dict[str, dict[str, Any]],
-    resolved_derived: dict[str, dict[str, Any]],
-    year: int,
-    round_number: int,
-) -> Optional[str]:
-    """Every number written in the claim sentence or a caveat - the prose a
-    reader actually reads - must be accounted for by one of this finding's
-    OWN already-validated supporting_values/derived_values, or the fixed
-    year/round_number allowlist. Before this check, only the structured
-    fields were verified; a claim could say "won by 7.2 seconds" with
-    nothing in supporting_values ever equal to 7.2, and it would pass -
-    see the Milestone 2 review.
+def _render_slot_value(label: str, value: Any, decimals: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """Returns (rendered_text, failure_reason)."""
+    if isinstance(value, bool) or value is None or isinstance(value, (list, dict)):
+        return None, f"slot {{{label}}} is bound to a value that cannot be rendered into a sentence ({value!r})"
+    if decimals is not None:
+        if not isinstance(value, (int, float)):
+            return None, f"slot {{{label}:.{decimals}f}} applies a numeric format to a non-numeric value ({value!r})"
+        return f"{value:.{int(decimals)}f}", None
+    if isinstance(value, int):
+        return str(value), None
+    if isinstance(value, float):
+        return f"{value:.6g}", None
+    return str(value), None
 
-    Returns a failure reason naming the unaccounted number, or None if
-    every number in the claim and every caveat is accounted for.
+
+def _bind_template(
+    source: str, template: Any, values: dict[str, Any], year: int, round_number: int
+) -> tuple[Optional[str], Optional[str]]:
+    """Render one claim_template/caveat template against this finding's own
+    validated labels. Returns (rendered_sentence, failure_reason).
+
+    This replaces the earlier value-matching check ("does this number exist
+    somewhere in this finding?"), which let "lap 1" pass because an
+    unrelated LEC_grid_position happened to be 1. A number can now only
+    reach the output by being a slot, and a slot can only name one specific
+    validated label - no matching heuristic, no ambiguity about which value
+    backs which number.
+
+    Three rejections, each naming what failed:
+      - the template is not a string, or has a brace that is not a valid slot;
+      - a slot names a label this finding does not define (unbound slot);
+      - a digit or number-word (one..twenty) is typed directly into the
+        template text - the backstop for any number the model writes
+        instead of binding. Only the session's own year/round number may be
+        typed. Lap numbers are NOT exempt.
     """
-    candidates = [
-        record["value"]
-        for record in (*resolved_supporting.values(), *resolved_derived.values())
-        if isinstance(record["value"], (int, float)) and not isinstance(record["value"], bool)
-    ]
-    candidates.extend([float(year), float(round_number)])
+    if not isinstance(template, str) or not template.strip():
+        return None, f"{source} must be a non-empty template string, got {template!r}"
 
-    for source, text in (("claim", claim), *(("caveats", c) for c in caveats)):
-        for value, decimals in _extract_numbers_with_precision(text):
-            if not _number_is_accounted_for(value, decimals, candidates):
-                return (
-                    f"number {value!r} written in {source} ({text!r}) is not accounted for by "
-                    "any validated supporting_values/derived_values entry of this finding, nor "
-                    "the year/round_number allowlist"
-                )
-    return None
+    without_slots = _SLOT_PATTERN.sub("", template)
+    if "{" in without_slots or "}" in without_slots:
+        return None, (
+            f"{source} {template!r} contains a brace that is not a valid slot - slots are "
+            "{label} or {label:.Nf} only"
+        )
+
+    # The year may appear anywhere (four digits cannot collide with a lap or
+    # a count). The round number is allowed ONLY as the phrase "round N":
+    # allowed as a bare number, a typed "1" would pass in every round-1
+    # session - the same coincidence that let "lap 1" through when numbers
+    # were matched by value.
+    scannable = re.sub(rf"\b{year}\b", "", without_slots)
+    scannable = re.sub(rf"\bround\s+{round_number}\b", "", scannable, flags=re.IGNORECASE)
+    for value, decimals in _extract_numbers_with_precision(scannable):
+        return None, (
+            f"number {value!r} typed directly into {source} {template!r} is not bound to a "
+            "slot - put it in supporting_values/derived_values and write it as {label}"
+        )
+
+    unbound: list[str] = []
+
+    def _substitute(match: "re.Match[str]") -> str:
+        label, decimals = match.group(1), match.group(2)
+        if label not in values:
+            unbound.append(label)
+            return ""
+        rendered, reason = _render_slot_value(label, values[label], decimals)
+        if reason is not None:
+            unbound.append(reason)
+            return ""
+        return rendered  # type: ignore[return-value]
+
+    rendered_text = _SLOT_PATTERN.sub(_substitute, template)
+    if unbound:
+        first = unbound[0]
+        if first.startswith("slot "):
+            return None, f"{source} {template!r}: {first}"
+        return None, (
+            f"{source} {template!r} has an unbound slot {{{first}}} - it is not the label of "
+            "any supporting_values/derived_values entry of this finding"
+        )
+    return rendered_text, None
 
 
 def _validate_and_filter_findings(
@@ -744,23 +804,38 @@ def _validate_and_filter_findings(
     happened, every value it cites either literally appears in a cited
     call's result (recorded by exact path - see _find_value_path) or is a
     count/min/max the validator independently recomputes and confirms
-    matches the model's claim (see _compute_derived_value), AND every
-    number written in the claim sentence or a caveat is itself accounted
-    for by one of those same validated values (see
-    _check_claim_text_numbers - added after review found the prose was
-    the one place a number could appear unchecked). This is the only gate
-    - it runs regardless of how the system prompt is worded, and a prompt
-    change can never bypass it.
+    matches the model's claim (see _compute_derived_value), AND the claim
+    and every caveat are templates whose slots bind to those validated
+    labels, with no number typed directly into the text (see
+    _bind_template - the prose was once the one place a number could
+    appear unchecked, then checked only by value-matching, which could
+    not tell WHICH fact a number was). The rendered sentences, not the
+    submitted templates, are what an accepted Finding carries as
+    claim/caveats. This is the only gate - it runs regardless of how the
+    system prompt is worded, and a prompt change can never bypass it.
     """
     accepted: list[Finding] = []
     rejected: list[RejectedFinding] = []
 
     for raw in raw_findings:
-        claim = raw.get("claim", "")
+        claim_template = raw.get("claim_template")
+        claim = claim_template if isinstance(claim_template, str) else str(raw.get("claim", ""))
         cited_calls = raw.get("tool_calls", [])
         supporting_values = raw.get("supporting_values", {})
         derived_values = raw.get("derived_values", [])
-        caveats = raw.get("caveats", [])
+        caveat_templates = raw.get("caveats", [])
+
+        if not isinstance(claim_template, str):
+            rejected.append(
+                RejectedFinding(
+                    claim=claim,
+                    reason=(
+                        "claim_template is missing - the schema requires claim_template (a "
+                        "sentence with {slot} placeholders); a plain claim field is not accepted"
+                    ),
+                )
+            )
+            continue
 
         if not cited_calls:
             rejected.append(RejectedFinding(claim=claim, reason="no tool_calls cited - nothing to trace"))
@@ -804,10 +879,31 @@ def _validate_and_filter_findings(
                     break
                 resolved_derived[label] = resolved
 
+        rendered_claim: str = ""
+        rendered_caveats: list[str] = []
         if failure_reason is None:
-            failure_reason = _check_claim_text_numbers(
-                claim, caveats, resolved_supporting, resolved_derived, year, round_number
-            )
+            clashing = set(resolved_supporting) & set(resolved_derived)
+            if clashing:
+                failure_reason = (
+                    f"label(s) {sorted(clashing)} are defined in both supporting_values and "
+                    "derived_values - a slot must name exactly one value"
+                )
+        if failure_reason is None:
+            slot_values = {label: rec["value"] for label, rec in resolved_supporting.items()}
+            slot_values.update({label: rec["value"] for label, rec in resolved_derived.items()})
+            rendered, failure_reason = _bind_template("claim_template", claim_template, slot_values, year, round_number)
+            if failure_reason is None:
+                rendered_claim = rendered
+                if not isinstance(caveat_templates, list):
+                    failure_reason = f"caveats must be a list of templates, got {caveat_templates!r}"
+                else:
+                    for index, caveat_template in enumerate(caveat_templates):
+                        rendered, failure_reason = _bind_template(
+                            f"caveats[{index}]", caveat_template, slot_values, year, round_number
+                        )
+                        if failure_reason is not None:
+                            break
+                        rendered_caveats.append(rendered)
 
         if failure_reason is not None:
             rejected.append(RejectedFinding(claim=claim, reason=failure_reason))
@@ -815,11 +911,13 @@ def _validate_and_filter_findings(
 
         accepted.append(
             Finding(
-                claim=claim,
+                claim=rendered_claim,
                 supporting_values=resolved_supporting,
                 derived_values=resolved_derived,
                 tool_calls=cited_calls,
-                caveats=caveats,
+                caveats=rendered_caveats,
+                claim_template=claim_template,
+                caveat_templates=list(caveat_templates),
             )
         )
 
@@ -847,7 +945,12 @@ def _compute_cost(
     return (input_tokens / 1_000_000) * pricing["input"] + (output_tokens / 1_000_000) * pricing["output"]
 
 
-def _execute_and_log_tool_call(block: Any, call_log: list[ToolCallLogEntry]) -> dict[str, Any]:
+def _execute_and_log_tool_call(
+    block: Any,
+    call_log: list[ToolCallLogEntry],
+    round_index: int = 0,
+    sizes: Optional[list[tuple[int, str, int]]] = None,
+) -> dict[str, Any]:
     """Dispatch one regular (non-submit_findings) tool_use block, append
     it to `call_log` (mutated in place), and build its tool_result. Shared
     between the normal per-round tool handling and the repair-turn branch
@@ -855,7 +958,10 @@ def _execute_and_log_tool_call(block: Any, call_log: list[ToolCallLogEntry]) -> 
     that isn't submit_findings itself."""
     content, is_error = call_tool(block.name, block.input)
     call_log.append(ToolCallLogEntry(tool_name=block.name, arguments=dict(block.input), result=content))
-    return {"type": "tool_result", "tool_use_id": block.id, "content": json.dumps(content), "is_error": is_error}
+    serialized = json.dumps(content)
+    if sizes is not None:
+        sizes.append((round_index, block.name, len(serialized.encode("utf-8"))))
+    return {"type": "tool_result", "tool_use_id": block.id, "content": serialized, "is_error": is_error}
 
 
 def investigate_session(
@@ -934,6 +1040,7 @@ def investigate_session(
     total_input_tokens = 0
     total_output_tokens = 0
     tokens_per_round: list[tuple[int, int]] = []
+    tool_result_bytes: list[tuple[int, str, int]] = []
     final_stop_reason: Optional[str] = None
     rounds_used = 0
 
@@ -981,7 +1088,10 @@ def investigate_session(
         submit_block = next((b for b in tool_use_blocks if b.name == "submit_findings"), None)
 
         if submit_block is None:
-            tool_results = [_execute_and_log_tool_call(block, call_log) for block in tool_use_blocks]
+            tool_results = [
+                _execute_and_log_tool_call(block, call_log, round_index, tool_result_bytes)
+                for block in tool_use_blocks
+            ]
             messages.append({"role": "user", "content": tool_results})
             continue
 
@@ -1015,7 +1125,7 @@ def investigate_session(
                         {"type": "tool_result", "tool_use_id": block.id, "content": "Findings recorded.", "is_error": False}
                     )
                 continue
-            tool_results.append(_execute_and_log_tool_call(block, call_log))
+            tool_results.append(_execute_and_log_tool_call(block, call_log, round_index, tool_result_bytes))
         messages.append({"role": "user", "content": tool_results})
 
         if not give_repair:
@@ -1048,6 +1158,8 @@ def investigate_session(
         repair_offered=repair_offered,
         first_pass_findings=first_pass_findings or [],
         first_pass_rejected_findings=first_pass_rejected,
+        first_pass_raw_submit_findings_input=first_pass_raw_input,
+        tool_result_bytes=tool_result_bytes,
         tokens_per_round=tokens_per_round,
     )
 
@@ -1108,6 +1220,7 @@ def save_findings(
             "output_tokens": run.output_tokens,
             "usd": round(run.cost_usd, 6),
             "tokens_per_round": [{"input_tokens": i, "output_tokens": o} for i, o in run.tokens_per_round],
+            "tool_result_bytes": [{"round": r, "tool": t, "bytes": n} for r, t, n in run.tool_result_bytes],
         },
         # "final" is always what findings/rejected_findings already were -
         # duplicated under an explicit label here so a reader doesn't have
@@ -1116,10 +1229,12 @@ def save_findings(
         # produced, before any repair - identical to "final" whenever no
         # repair was offered (run.repair_offered is False).
         "first_pass": {
+            "raw_submit_findings_input": run.first_pass_raw_submit_findings_input,
             "findings": [asdict(f) for f in run.first_pass_findings],
             "rejected_findings": [asdict(r) for r in run.first_pass_rejected_findings],
         },
         "final": {
+            "raw_submit_findings_input": run.raw_submit_findings_input,
             "findings": [asdict(f) for f in run.findings],
             "rejected_findings": [asdict(r) for r in run.rejected_findings],
         },

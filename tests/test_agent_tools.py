@@ -374,6 +374,24 @@ def test_tools_registry_entries_are_self_consistent():
             assert "description" in param_spec
 
 
+def test_every_tool_description_states_its_return_shape():
+    """The model guessed get_stints' shape wrong (path ['TSU', 2, ...] on a
+    flat list) - nothing told it. Every description must now say what the
+    tool returns, and the keys named for the two most-confused tools must
+    match the real data, so a description cannot silently drift."""
+    for name, spec in TOOLS.items():
+        assert "returns" in spec.description.lower(), f"{name} description does not state its return shape"
+
+    stint = agent_tools.get_stints(YEAR, BAHRAIN_ROUND, "R").data[0]
+    assert isinstance(agent_tools.get_stints(YEAR, BAHRAIN_ROUND, "R").data, list)
+    for key in ("driver", "stint_number", "compound", "start_lap", "end_lap", "stint_length"):
+        assert key in stint and key in TOOLS["get_stints"].description
+
+    candidates = agent_tools.get_notable_candidates(YEAR, BAHRAIN_ROUND, "R").data
+    for key in candidates:
+        assert key in TOOLS["get_notable_candidates"].description
+
+
 def test_tools_registry_callable_end_to_end():
     # The registry's func must be the exact same callable a direct import
     # would give - no adapter/wrapping snuck in.

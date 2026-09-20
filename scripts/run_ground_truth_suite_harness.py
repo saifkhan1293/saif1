@@ -97,6 +97,8 @@ def _run_record(run: InvestigationRun) -> dict:
         "accepted_findings": [
             {
                 "claim": f.claim,
+                "claim_template": f.claim_template,
+                "caveat_templates": f.caveat_templates,
                 "supporting_values": f.supporting_values,
                 "derived_values": f.derived_values,
                 "tool_calls": f.tool_calls,
@@ -109,6 +111,8 @@ def _run_record(run: InvestigationRun) -> dict:
         "repair_offered": run.repair_offered,
         "first_pass_accepted_count": len(run.first_pass_findings),
         "first_pass_rejected": [{"claim": r.claim, "reason": r.reason} for r in run.first_pass_rejected_findings],
+        "first_pass_raw_submit_findings_input": run.first_pass_raw_submit_findings_input,
+        "tool_result_bytes": [{"round": r, "tool": t, "bytes": n} for r, t, n in run.tool_result_bytes],
     }
 
 
@@ -151,6 +155,9 @@ def _run_section_md(title: str, record: dict) -> str:
             f"r{r['round']}: {r['input_tokens']} in / {r['output_tokens']} out" for r in record["tokens_per_round"]
         )
         lines.append(f"- tokens per round: {per_round}")
+    if record.get("tool_result_bytes"):
+        sizes = ", ".join(f"r{r['round']} {r['tool']}: {r['bytes']} B" for r in record["tool_result_bytes"])
+        lines.append(f"- tool result sizes: {sizes}")
     lines.append(
         f"- cost: ${record['real_cost_usd']:.4f} real (free tier)  |  "
         f"${record['approx_opus_5_equivalent_cost_usd']:.4f} approx. if it were Claude Opus 5 "
@@ -172,7 +179,13 @@ def _run_section_md(title: str, record: dict) -> str:
         for rejected in record["first_pass_rejected"]:
             lines.append(f"- `{rejected['claim']}` -- {rejected['reason']}")
     lines.append("")
-    lines.append("**Verbatim submit_findings input (as received from the model, before filtering):**")
+    if record.get("repair_offered") and record.get("first_pass_raw_submit_findings_input"):
+        lines.append("**Verbatim FIRST-PASS submit_findings input (before the repair turn):**")
+        lines.append("```json")
+        lines.append(json.dumps(record["first_pass_raw_submit_findings_input"], indent=2, ensure_ascii=False))
+        lines.append("```")
+        lines.append("")
+    lines.append("**Verbatim FINAL submit_findings input (as received from the model, before filtering):**")
     lines.append("```json")
     lines.append(json.dumps(record["raw_submit_findings_input"], indent=2, ensure_ascii=False))
     lines.append("```")
@@ -277,6 +290,8 @@ def main(argv: list[str] | None = None) -> int:
                 "repair_offered": document["provenance"].get("repair_offered", False),
                 "first_pass_accepted_count": len(document.get("first_pass", {}).get("findings", document["findings"])),
                 "first_pass_rejected": document.get("first_pass", {}).get("rejected_findings", document["rejected_findings"]),
+                "first_pass_raw_submit_findings_input": document.get("first_pass", {}).get("raw_submit_findings_input", {}),
+                "tool_result_bytes": document["cost"].get("tool_result_bytes", []),
             }
         else:
             try:
