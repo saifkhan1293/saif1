@@ -1,10 +1,10 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.5.1",
-    "generated_at": "2026-09-15T15:23:08.793364+00:00",
+    "saif1_methodology_version": "1.6.0",
+    "generated_at": "2026-09-21T15:00:02.478953+00:00",
     "session_identifier": "2024-06-S"
   },
   "session": {
@@ -2225,6 +2225,1210 @@
       "finish_position": 19,
       "positions_gained": -12,
       "status": "Retired"
+    }
+  ],
+  "position_progression": [
+    {
+      "driver": "VER",
+      "first_lap": 1,
+      "positions": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "driver": "LEC",
+      "first_lap": 1,
+      "positions": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "driver": "PER",
+      "first_lap": 1,
+      "positions": [
+        4,
+        4,
+        4,
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "driver": "RIC",
+      "first_lap": 1,
+      "positions": [
+        3,
+        3,
+        3,
+        3,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ]
+    },
+    {
+      "driver": "SAI",
+      "first_lap": 1,
+      "positions": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ]
+    },
+    {
+      "driver": "PIA",
+      "first_lap": 1,
+      "positions": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    {
+      "driver": "HUL",
+      "first_lap": 1,
+      "positions": [
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
+      ]
+    },
+    {
+      "driver": "TSU",
+      "first_lap": 1,
+      "positions": [
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        9,
+        8,
+        8,
+        8,
+        8,
+        9
+      ]
+    },
+    {
+      "driver": "GAS",
+      "first_lap": 1,
+      "positions": [
+        12,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11
+      ]
+    },
+    {
+      "driver": "SAR",
+      "first_lap": 1,
+      "positions": [
+        13,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12
+      ]
+    },
+    {
+      "driver": "ZHO",
+      "first_lap": 1,
+      "positions": [
+        14,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13
+      ]
+    },
+    {
+      "driver": "RUS",
+      "first_lap": 1,
+      "positions": [
+        15,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    {
+      "driver": "ALB",
+      "first_lap": 1,
+      "positions": [
+        17,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ]
+    },
+    {
+      "driver": "BOT",
+      "first_lap": 1,
+      "positions": [
+        16,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "driver": "OCO",
+      "first_lap": 1,
+      "positions": [
+        11,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        18,
+        18,
+        17,
+        17
+      ]
+    },
+    {
+      "driver": "HAM",
+      "first_lap": 1,
+      "positions": [
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        10,
+        9,
+        9,
+        9,
+        9,
+        8
+      ]
+    },
+    {
+      "driver": "ALO",
+      "first_lap": 1,
+      "positions": [
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        17,
+        17,
+        18,
+        18
+      ]
+    },
+    {
+      "driver": "MAG",
+      "first_lap": 1,
+      "positions": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        10,
+        10,
+        10,
+        10,
+        10
+      ]
+    },
+    {
+      "driver": "STR",
+      "first_lap": 1,
+      "positions": [
+        19
+      ]
+    },
+    {
+      "driver": "NOR",
+      "first_lap": 1,
+      "positions": [
+        null
+      ]
+    }
+  ],
+  "race_control_messages": [
+    {
+      "time": "2024-05-04T15:30:01",
+      "lap": 1,
+      "category": "Flag",
+      "message": "GREEN LIGHT - PIT EXIT OPEN",
+      "flag": "GREEN",
+      "scope": "Track",
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:31:36",
+      "lap": 1,
+      "category": "Other",
+      "message": "INCIDENT INVOLVING CARS 31 (OCO) AND 16 (LEC) NOTED - UNSAFE RELEASE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "OCO",
+        "LEC"
+      ]
+    },
+    {
+      "time": "2024-05-04T15:33:02",
+      "lap": 1,
+      "category": "Other",
+      "message": "FIA STEWARDS: INCIDENT INVOLVING CARS 31 (OCO) AND 16 (LEC) UNDER INVESTIGATION - UNSAFE RELEASE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "OCO",
+        "LEC"
+      ]
+    },
+    {
+      "time": "2024-05-04T15:35:01",
+      "lap": 1,
+      "category": "Other",
+      "message": "PIT EXIT CLOSED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:44:28",
+      "lap": 1,
+      "category": "Other",
+      "message": "FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 31 (OCO) - UNSAFE RELEASE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "OCO"
+      ]
+    },
+    {
+      "time": "2024-05-04T15:44:38",
+      "lap": 1,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 14",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:44:40",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 14",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:44:42",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 14",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:44:43",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 14",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:45:34",
+      "lap": 1,
+      "category": "Other",
+      "message": "RISK OF RAIN FOR F1 SPRINT IS 0%",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:54:49",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 15",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:54:51",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 15",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:54:52",
+      "lap": 1,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 15",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:54:54",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 15",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:55:12",
+      "lap": 1,
+      "category": "Other",
+      "message": "TRACK SURFACE SLIPPERY IN TRACK SECTOR 15",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:55:14",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 15",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T15:57:05",
+      "lap": 1,
+      "category": "Drs",
+      "message": "DRS DISABLED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": "DISABLED",
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:03:40",
+      "lap": 1,
+      "category": "Flag",
+      "message": "GREEN LIGHT - PIT EXIT OPEN",
+      "flag": "GREEN",
+      "scope": "Track",
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:04:01",
+      "lap": 1,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 2",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 2,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:04:50",
+      "lap": 1,
+      "category": "SafetyCar",
+      "message": "SAFETY CAR DEPLOYED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": "DEPLOYED",
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:04:54",
+      "lap": 1,
+      "category": "SafetyCar",
+      "message": "SAFETY CAR THROUGH THE PIT LANE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": "THROUGH THE PIT LANE",
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:05:17",
+      "lap": 1,
+      "category": "Other",
+      "message": "RECOVERY VEHICLE ON TRACK AT TURN 1",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:05:32",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 2",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 2,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:05:38",
+      "lap": 1,
+      "category": "Other",
+      "message": "INCIDENT INVOLVING CAR 4 (NOR) NOTED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "NOR"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:06:05",
+      "lap": 2,
+      "category": "Other",
+      "message": "FIA STEWARDS: INCIDENT INVOLVING CAR 4 (NOR) UNDER INVESTIGATION",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "NOR"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:08:18",
+      "lap": 3,
+      "category": "Other",
+      "message": "FIA STEWARDS: INCIDENT INVOLVING CAR 4 (NOR) NO FURTHER ACTION",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "NOR"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:08:51",
+      "lap": 3,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 2",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 2,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:09:15",
+      "lap": 3,
+      "category": "SafetyCar",
+      "message": "SAFETY CAR IN THIS LAP",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": "IN THIS LAP",
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:10:23",
+      "lap": 3,
+      "category": "Flag",
+      "message": "TRACK CLEAR",
+      "flag": "CLEAR",
+      "scope": "Track",
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:12:37",
+      "lap": 5,
+      "category": "Drs",
+      "message": "DRS ENABLED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": "ENABLED",
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:15:23",
+      "lap": 6,
+      "category": "Other",
+      "message": "INCIDENT INVOLVING CAR 4 (NOR) NOTED - ENTERING THE TRACK ON FOOT",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "NOR"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:16:00",
+      "lap": 7,
+      "category": "Other",
+      "message": "CAR 27 (HUL) TIME 1:31.939 DELETED - TRACK LIMITS AT TURN 15 LAP 6 12:15:00",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "HUL"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:18:07",
+      "lap": 8,
+      "category": "Other",
+      "message": "FIA STEWARDS: INCIDENT INVOLVING CAR 4 (NOR) WILL BE INVESTIGATED AFTER THE SPRINT - ENTERING THE TRACK ON FOOT",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "NOR"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:19:08",
+      "lap": 10,
+      "category": "Other",
+      "message": "CAR 20 (MAG) TIME 1:32.463 DELETED - TRACK LIMITS AT TURN 15 LAP 8 12:18:06",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:19:23",
+      "lap": 10,
+      "category": "Other",
+      "message": "TURN 15 INCIDENT INVOLVING CAR 20 (MAG) NOTED - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:22:02",
+      "lap": 11,
+      "category": "Other",
+      "message": "FIA STEWARDS: TURN 15 INCIDENT INVOLVING CAR 20 (MAG) UNDER INVESTIGATION - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:22:58",
+      "lap": 11,
+      "category": "Other",
+      "message": "FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 20 (MAG) - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:23:28",
+      "lap": 12,
+      "category": "Other",
+      "message": "INCIDENT INVOLVING CAR 44 (HAM) NOTED - SPEEDING IN THE PIT LANE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "HAM"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:23:36",
+      "lap": 12,
+      "category": "Other",
+      "message": "CAR 20 (MAG) TIME 1:33.314 DELETED - TRACK LIMITS AT TURN 11 LAP 11 12:22:34",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:24:10",
+      "lap": 12,
+      "category": "Other",
+      "message": "TURN 11 INCIDENT INVOLVING CAR 20 (MAG) NOTED - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:24:18",
+      "lap": 12,
+      "category": "Other",
+      "message": "FIA STEWARDS: TURN 11 INCIDENT INVOLVING CAR 20 (MAG) UNDER INVESTIGATION - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:26:05",
+      "lap": 13,
+      "category": "Other",
+      "message": "CAR 20 (MAG) TIME 1:33.028 DELETED - TRACK LIMITS AT TURN 11 LAP 12 12:24:08",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:26:18",
+      "lap": 14,
+      "category": "Flag",
+      "message": "BLACK AND WHITE FLAG FOR CAR 20 (MAG) - TRACK LIMITS",
+      "flag": "BLACK AND WHITE",
+      "scope": "Driver",
+      "sector": null,
+      "status": null,
+      "racing_number": "20",
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:29:32",
+      "lap": 16,
+      "category": "Other",
+      "message": "TURN 11 INCIDENT INVOLVING CARS 20 (MAG) AND 44 (HAM) NOTED - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG",
+        "HAM"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:29:52",
+      "lap": 16,
+      "category": "Other",
+      "message": "FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 20 (MAG) - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:29:56",
+      "lap": 16,
+      "category": "Other",
+      "message": "FIA STEWARDS: TURN 11 INCIDENT INVOLVING CARS 20 (MAG) AND 44 (HAM) UNDER INVESTIGATION - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG",
+        "HAM"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:30:31",
+      "lap": 16,
+      "category": "Other",
+      "message": "CAR 20 (MAG) TIME 1:34.610 DELETED - TRACK LIMITS AT TURN 11 LAP 14 12:27:15",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:30:32",
+      "lap": 16,
+      "category": "Other",
+      "message": "CAR 44 (HAM) TIME 1:35.041 DELETED - TRACK LIMITS AT TURN 11 LAP 14 12:27:14",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "HAM"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:30:43",
+      "lap": 17,
+      "category": "Other",
+      "message": "INCIDENT INVOLVING CAR 20 (MAG) NOTED - TRACK LIMITS",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:30:51",
+      "lap": 17,
+      "category": "Other",
+      "message": "FIA STEWARDS: INCIDENT INVOLVING CAR 20 (MAG) UNDER INVESTIGATION - TRACK LIMITS",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:34:20",
+      "lap": 19,
+      "category": "Other",
+      "message": "FIA STEWARDS: INCIDENT INVOLVING CAR 44 (HAM) UNDER INVESTIGATION - SPEEDING IN THE PIT LANE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "HAM"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:35:11",
+      "lap": 19,
+      "category": "Flag",
+      "message": "CHEQUERED FLAG",
+      "flag": "CHEQUERED",
+      "scope": "Track",
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2024-05-04T16:36:31",
+      "lap": 19,
+      "category": "Other",
+      "message": "FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 20 (MAG) - TRACK LIMITS",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:37:26",
+      "lap": 19,
+      "category": "Other",
+      "message": "FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 20 (MAG) - LEAVING THE TRACK AND GAINING AN ADVANTAGE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "MAG"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:38:06",
+      "lap": 19,
+      "category": "Other",
+      "message": "FIA STEWARDS: DRIVE THROUGH PENALTY FOR CAR 44 (HAM) - SPEEDING IN THE PIT LANE",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "HAM"
+      ]
+    },
+    {
+      "time": "2024-05-04T16:59:38",
+      "lap": 19,
+      "category": "Other",
+      "message": "ALL CARS ARE RELEASED FROM POST-SPRINT PARC FERME",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
     }
   ],
   "lap_exclusions": [

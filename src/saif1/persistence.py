@@ -32,7 +32,8 @@ from fastf1.core import Session
 
 from saif1.analysis.pace import calculate_green_flag_pace, calculate_race_pace
 from saif1.analysis.quality import POLICY_DEFINITIONS, summarize_exclusions_by_policy, summarize_track_conditions
-from saif1.analysis.strategy import extract_pit_stops, position_changes
+from saif1.analysis.race_control import extract_race_control_messages
+from saif1.analysis.strategy import build_position_progression, extract_pit_stops, position_changes
 from saif1.analysis.stints import extract_stints
 from saif1.analysis.tyres import compound_performance, stint_degradation
 from saif1.config import DEFAULT_RESULTS_DIR, KNOWN_TYRE_COMPOUNDS, SessionRequest, slugify
@@ -44,8 +45,13 @@ logger = logging.getLogger(__name__)
 # logic/policy version. Bumped together here because both changed -
 # lap_exclusions gained excluded_laps_detail (multi-label attribution),
 # and compound validation/pit_stops/degradation logic changed.
-SCHEMA_VERSION = "1.1"
-METHODOLOGY_VERSION = "1.5.1"
+#
+# 1.2 / 1.6.0 (Milestone 3): two new top-level sections, position_progression
+# and race_control_messages. No existing number's computation changed - the
+# methodology version is bumped anyway so the aggregation layer's
+# mixed-version refusal makes a partial regeneration impossible to load.
+SCHEMA_VERSION = "1.2"
+METHODOLOGY_VERSION = "1.6.0"
 
 # If unrecognized-compound laps make up at least this fraction of either
 # the whole session or a single driver's own laps, log a warning
@@ -208,18 +214,21 @@ def build_session_result(session: Session, request: SessionRequest) -> dict:
     driver_codes = [d for d in session.results["Abbreviation"].tolist() if d]
 
     stints = extract_stints(laps)
+    drivers = _build_drivers(session)
 
     return {
         "schema_version": SCHEMA_VERSION,
         "provenance": _build_provenance(request, round_number),
         "session": session_meta,
-        "drivers": _build_drivers(session),
+        "drivers": drivers,
         "race_pace": _build_race_pace(laps, driver_codes),
         "stints": stints,
         "tyre_degradation": _build_tyre_degradation(laps, stints),
         "compound_performance": compound_performance(laps),
         "pit_stops": extract_pit_stops(laps),
         "position_changes": position_changes(session),
+        "position_progression": build_position_progression(laps, driver_codes),
+        "race_control_messages": extract_race_control_messages(session.race_control_messages, drivers),
         "lap_exclusions": _build_lap_exclusions(laps, driver_codes),
         "track_conditions": summarize_track_conditions(laps),
         "unrecognized_compound_laps": _build_unrecognized_compound_summary(laps),

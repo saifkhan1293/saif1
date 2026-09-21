@@ -133,3 +133,36 @@ def position_progression(laps: Laps, driver: str) -> list[dict]:
         }
         for _, row in driver_laps.iterrows()
     ]
+
+
+def build_position_progression(laps: Laps, driver_codes: list[str]) -> list[dict]:
+    """Every driver's lap-by-lap position in the compact persisted form.
+
+    One `position_progression` call per driver, stored as an array indexed
+    from `first_lap` instead of one {lap, position} object per lap: the
+    object form measured +1.64 MB across the 33 persisted sessions, this one
+    +0.36 MB. A lap the driver has no row for inside their own range is
+    None (never observed in the 33 persisted sessions - every driver's laps
+    were contiguous - but it must not shift every later index if it happens).
+
+    Returns:
+        List of {"driver": str, "first_lap": int, "positions": [int | None]}
+        in `driver_codes` order; `positions[i]` is the position on lap
+        `first_lap + i`. Drivers with no laps at all are omitted.
+    """
+    progression: list[dict] = []
+    for driver in driver_codes:
+        try:
+            per_lap = position_progression(laps, driver)
+        except DriverNotFoundError:
+            continue  # never completed a lap (e.g. did not start)
+        by_lap = {entry["lap"]: entry["position"] for entry in per_lap}
+        first_lap, last_lap = min(by_lap), max(by_lap)
+        progression.append(
+            {
+                "driver": driver,
+                "first_lap": first_lap,
+                "positions": [by_lap.get(lap) for lap in range(first_lap, last_lap + 1)],
+            }
+        )
+    return progression

@@ -1,0 +1,187 @@
+"""Milestone 3 tools: race control messages, position progression, and pit
+stops against track conditions - exercised against the REAL regenerated
+(schema 1.2) files in data/results/, fully offline.
+
+Real, verified facts relied on:
+  - Monaco (round 8, R): OCO got "10 SECOND TIME PENALTY ... (OCO) - CAUSING A
+    COLLISION" on lap 8; 65 blue-flag messages exist; SAR pitted on lap 1 (red
+    flag) and lap 57 (green).
+  - British GP (round 12, R): VER was P5 on lap 20; GAS did not start (no laps).
+  - Miami Sprint (round 6, S): the Safety Car was out on laps 1-3 and 37 of 38
+    stops were made under it.
+  - Abu Dhabi (round 24, R): five "SECOND TIME PENALTY" messages.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from saif1.agent import tools as agent_tools
+from saif1.agent.tools import TOOLS
+from saif1.config import DEFAULT_RESULTS_DIR
+from tests.conftest import assert_importable_with_blocked
+
+YEAR = 2024
+BAHRAIN_ROUND, MONACO_ROUND, BRITISH_ROUND, CANADIAN_ROUND = 1, 8, 12, 9
+
+
+# --- get_race_control_messages ---
+
+
+def test_race_control_driver_filter_finds_a_penalty_that_carries_no_racing_number():
+    result = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", driver="OCO")
+    assert result.status == "ok"
+    penalties = [m for m in result.data["messages"] if "TIME PENALTY" in m["message"]]
+    assert len(penalties) == 1
+    assert penalties[0]["lap"] == 8 and penalties[0]["racing_number"] is None
+    assert penalties[0]["message"].startswith("FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 31 (OCO)")
+    assert penalties[0]["drivers"] == ["OCO"]
+
+
+def test_race_control_session_wide_omits_blue_flags_but_counts_them():
+    lean = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R").data
+    full = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", include_blue_flags=True).data
+    assert lean["blue_flag_messages_omitted"] == 65
+    assert full["blue_flag_messages_omitted"] == 0
+    assert len(full["messages"]) == len(lean["messages"]) + 65
+    assert all(m["flag"] != "BLUE" for m in lean["messages"])
+
+
+def test_race_control_filters_category_and_lap_range():
+    only_other = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", category="Other").data["messages"]
+    assert only_other and all(m["category"] == "Other" for m in only_other)
+    window = agent_tools.get_race_control_messages(
+        YEAR, MONACO_ROUND, "R", start_lap=8, end_lap=10, category="Other"
+    ).data["messages"]
+    assert window and all(8 <= m["lap"] <= 10 for m in window)
+
+
+def test_race_control_a_driver_gets_their_blue_flags_and_a_silent_driver_is_ok_empty():
+    zho = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", driver="ZHO").data  # 15 blue flags
+    assert zho["blue_flag_messages_omitted"] == 0
+    assert sum(1 for m in zho["messages"] if m["flag"] == "BLUE") == 15
+    silent = agent_tools.get_race_control_messages(YEAR, BRITISH_ROUND, "R", driver="GAS")
+    assert silent.status == "ok" and silent.data["messages"] == []
+
+
+def test_race_control_refusals_and_bad_category():
+    assert agent_tools.get_race_control_messages(2099, 1, "R").reason == "session_not_persisted"
+    assert agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", driver="ZZZ").reason == "driver_not_in_session"
+    with pytest.raises(ValueError):
+        agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", category="Blue")
+
+
+def test_race_control_penalty_text_is_official_and_verbatim():
+    data = agent_tools.get_race_control_messages(YEAR, 24, "R", category="Other").data["messages"]
+    assert sum(1 for m in data if "SECOND TIME PENALTY" in m["message"]) == 5
+
+
+def test_race_control_a_lap_bound_excludes_messages_with_no_lap():
+    """Miami R has exactly one message with no lap number (pink head padding)."""
+    everything = agent_tools.get_race_control_messages(YEAR, 6, "R", include_blue_flags=True).data["messages"]
+    assert sum(1 for m in everything if m["lap"] is None) == 1
+    bounded = agent_tools.get_race_control_messages(YEAR, 6, "R", start_lap=0, include_blue_flags=True).data["messages"]
+    assert len(bounded) == len(everything) - 1
+
+
+# --- get_position_progression ---
+
+
+def test_position_progression_session_wide_is_compact_and_driver_form_carries_lap_numbers():
+    wide = agent_tools.get_position_progression(YEAR, BRITISH_ROUND, "R")
+    assert wide.status == "ok"
+    ver = next(p for p in wide.data if p["driver"] == "VER")
+    assert ver["first_lap"] == 1 and ver["positions"][19] == 5
+    assert "GAS" not in {p["driver"] for p in wide.data}  # did not start: no laps
+    assert len(json.dumps(wide.data)) < 8_000
+
+    single = agent_tools.get_position_progression(YEAR, BRITISH_ROUND, "R", driver="VER")
+    assert single.data["driver"] == "VER"
+    assert single.data["laps"][19] == {"lap": 20, "position": 5}
+    assert [entry["position"] for entry in single.data["laps"]] == ver["positions"]
+
+
+def test_position_progression_refusals_split_like_race_pace():
+    assert agent_tools.get_position_progression(YEAR, BRITISH_ROUND, "R", driver="GAS").reason == "driver_did_not_run"
+    assert agent_tools.get_position_progression(YEAR, BRITISH_ROUND, "R", driver="ZZZ").reason == "driver_not_in_session"
+    assert agent_tools.get_position_progression(2099, 1, "R").reason == "session_not_persisted"
+
+
+def test_position_progression_winner_finishes_first_in_the_lap_by_lap_data():
+    """Cross-check with the classification: the array really is per lap."""
+    for year, round_number in [(2024, 1), (2024, 12), (2023, 8)]:
+        summary = agent_tools.get_session_summary(year, round_number, "R").data
+        winner = next(d["driver"] for d in summary["drivers"] if d["finish_position"] == 1)
+        entry = next(p for p in agent_tools.get_position_progression(year, round_number, "R").data if p["driver"] == winner)
+        assert entry["positions"][-1] == 1
+
+
+# --- get_pit_stop_conditions ---
+
+
+def test_pit_stop_conditions_red_flag_stop_versus_green_stop():
+    stops = agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R", driver="SAR")
+    assert [s["neutralisation_on_in_lap"] for s in stops.data] == ["red_flag", "none"]
+    assert stops.data[0]["conditions_on_in_lap"] == ["red_flag", "safety_car", "yellow_flag"]
+    assert stops.data[1]["conditions_on_in_lap"] == [] and stops.data[1]["conditions_on_out_lap"] == []
+    assert stops.data[1]["in_lap"] == 57 and stops.data[1]["compound_after"] == "MEDIUM"
+
+
+def test_pit_stop_conditions_miami_sprint_stops_under_the_safety_car():
+    stops = agent_tools.get_pit_stop_conditions(YEAR, 6, "S").data
+    assert len(stops) == 38
+    assert sum(1 for s in stops if s["neutralisation_on_in_lap"] == "safety_car") == 37
+
+
+def test_pit_stop_conditions_no_neutralisation_in_a_clean_race():
+    stops = agent_tools.get_pit_stop_conditions(YEAR, BAHRAIN_ROUND, "R").data
+    assert stops and {s["neutralisation_on_in_lap"] for s in stops} == {"none"}
+
+
+def test_pit_stop_conditions_refusals_match_get_pit_stops():
+    assert agent_tools.get_pit_stop_conditions(YEAR, BRITISH_ROUND, "R", driver="GAS").reason == "driver_did_not_run"
+    assert agent_tools.get_pit_stop_conditions(YEAR, BRITISH_ROUND, "R", driver="ZZZ").reason == "driver_not_in_session"
+    assert agent_tools.get_pit_stop_conditions(YEAR, CANADIAN_ROUND, "R", driver="SAR").data == []
+    assert agent_tools.get_pit_stop_conditions(2099, 1, "R").reason == "session_not_persisted"
+
+
+def test_pit_stop_conditions_carries_every_get_pit_stops_field_unchanged():
+    plain = agent_tools.get_pit_stops(YEAR, MONACO_ROUND, "R").data
+    joined = agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R").data
+    assert [{k: v for k, v in s.items() if k in plain[0]} for s in joined] == plain
+
+
+# --- descriptions, versions, module boundary ---
+
+
+def test_new_tool_descriptions_name_their_return_keys_and_match_the_real_data():
+    message = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R").data
+    for key in ("messages", "blue_flag_messages_omitted"):
+        assert key in message and key in TOOLS["get_race_control_messages"].description
+    for key in message["messages"][0]:
+        assert key in TOOLS["get_race_control_messages"].description
+    for key in agent_tools.get_position_progression(YEAR, MONACO_ROUND, "R").data[0]:
+        assert key in TOOLS["get_position_progression"].description
+    for key in agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R").data[0]:
+        assert key in TOOLS["get_pit_stop_conditions"].description
+
+
+def test_every_persisted_file_carries_the_new_schema_and_one_methodology_version():
+    from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
+
+    files = sorted(DEFAULT_RESULTS_DIR.glob("*.json"))
+    assert len(files) == 33
+    for path in files:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data["schema_version"] == SCHEMA_VERSION, path.name
+        assert data["provenance"]["saif1_methodology_version"] == METHODOLOGY_VERSION, path.name
+        assert data["position_progression"] and data["race_control_messages"], path.name
+
+
+def test_new_modules_stay_importable_without_fastf1_anthropic_or_openai():
+    for module in ("saif1.analysis.pit_context", "saif1.analysis.race_control", "saif1.agent.tools"):
+        assert_importable_with_blocked(module, ["fastf1"])
+    for blocked in (["anthropic"], ["openai"]):
+        assert_importable_with_blocked("saif1.agent.tools", blocked)

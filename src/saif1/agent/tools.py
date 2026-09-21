@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Literal, Optional
 
 from saif1.aggregation import SeasonIndex, load_season_index, teammate_pace_head_to_head
+from saif1.analysis.pit_context import pit_stops_with_conditions
 from saif1.config import VALID_SESSION_TYPES
 
 # Fixed, small set of "no data" reason codes - see docs/agent_tools.md
@@ -220,7 +221,13 @@ def _get_driver_filtered_field(
     if result is None:
         return ToolResult(status="no_data", reason="session_not_persisted")
 
-    items = result[field_name]
+    return _filter_items_by_driver(result, result[field_name], driver)
+
+
+def _filter_items_by_driver(result: dict, items: list[dict], driver: Optional[str]) -> ToolResult:
+    """The driver filter and its refusal split, shared by every tool whose
+    answer is a list of per-driver records (see _get_driver_filtered_field
+    for why an empty match is only sometimes no_data)."""
     if driver is None:
         return ToolResult(status="ok", data=items)
 
@@ -320,6 +327,118 @@ def get_teammate_head_to_head(year: int, session_type: str = "R") -> ToolResult:
     if len(index) == 0:
         return ToolResult(status="no_data", reason="season_not_persisted")
     return ToolResult(status="ok", data=teammate_pace_head_to_head(index))
+
+
+_RACE_CONTROL_CATEGORIES = {"Flag", "SafetyCar", "Drs", "CarEvent", "Other"}
+
+
+def get_race_control_messages(
+    year: int,
+    round_number: int,
+    session_type: str,
+    driver: Optional[str] = None,
+    category: Optional[str] = None,
+    start_lap: Optional[int] = None,
+    end_lap: Optional[int] = None,
+    include_blue_flags: bool = False,
+) -> ToolResult:
+    """The FIA's own race control messages for one session, in order:
+    penalties, investigations, deleted laps, incidents, flags, Safety Car and
+    DRS status. Official text, verbatim - never a summary.
+
+    Blue flags (29% of all persisted messages, one per driver shown a blue
+    flag, and rarely the answer to anything) are left out of the session-wide
+    list unless `include_blue_flags` is true, and a count of what was left
+    out is always returned so it is never a silent omission. Asking for a
+    `driver` includes that driver's blue flags: it is a small list and the
+    question is about them.
+
+    A driver filter matches the structured racing number AND the driver
+    codes written in the message text ("CAR 55 (SAI)"), because penalties and
+    deleted laps carry only the latter. `category` is one of Flag, SafetyCar,
+    Drs, CarEvent, Other (anything else is a caller error). start_lap/end_lap
+    are inclusive; a message with no lap number is excluded whenever a lap
+    bound is given. A driver not on the roster is no_data; a rostered driver
+    with no matching message is an ok, empty list - "the FIA said nothing
+    about him" is an answer.
+    """
+    if category is not None and category not in _RACE_CONTROL_CATEGORIES:
+        raise ValueError(
+            f"Unknown category {category!r}. Expected one of {sorted(_RACE_CONTROL_CATEGORIES)}"
+        )
+    result = _find_session(year, round_number, session_type)
+    if result is None:
+        return ToolResult(status="no_data", reason="session_not_persisted")
+    if driver is not None and _classify_driver(result, driver) == "not_in_session":
+        return ToolResult(status="no_data", reason="driver_not_in_session")
+
+    messages = result["race_control_messages"]
+    if driver is not None:
+        messages = [m for m in messages if driver in m["drivers"]]
+    if category is not None:
+        messages = [m for m in messages if m["category"] == category]
+    if start_lap is not None:
+        messages = [m for m in messages if m["lap"] is not None and m["lap"] >= start_lap]
+    if end_lap is not None:
+        messages = [m for m in messages if m["lap"] is not None and m["lap"] <= end_lap]
+
+    omitted = 0
+    if driver is None and not include_blue_flags:
+        kept = [m for m in messages if m["flag"] != "BLUE"]
+        omitted = len(messages) - len(kept)
+        messages = kept
+    return ToolResult(
+        status="ok", data={"messages": messages, "blue_flag_messages_omitted": omitted}
+    )
+
+
+def get_position_progression(
+    year: int, round_number: int, session_type: str, driver: Optional[str] = None
+) -> ToolResult:
+    """Lap-by-lap running position. Session-wide: one compact record per
+    driver ({driver, first_lap, positions}; positions[i] is the position on
+    lap first_lap + i) - about 3 KB for a whole race. With `driver`: that
+    driver's laps as explicit {lap, position} pairs, so a cited value carries
+    its own lap number instead of an index the reader has to offset. Position
+    is FastF1's per-lap value; None where FastF1 has none.
+    """
+    result = _find_session(year, round_number, session_type)
+    if result is None:
+        return ToolResult(status="no_data", reason="session_not_persisted")
+
+    progression = result["position_progression"]
+    if driver is None:
+        return ToolResult(status="ok", data=progression)
+
+    entry = next((p for p in progression if p["driver"] == driver), None)
+    if entry is not None:
+        laps = [
+            {"lap": entry["first_lap"] + i, "position": position}
+            for i, position in enumerate(entry["positions"])
+        ]
+        return ToolResult(status="ok", data={"driver": driver, "laps": laps})
+
+    # Same split as get_race_pace: a rostered driver with no laps at all is
+    # absent from the progression.
+    if _classify_driver(result, driver) == "not_in_session":
+        return ToolResult(status="no_data", reason="driver_not_in_session")
+    return ToolResult(status="no_data", reason="driver_did_not_run")
+
+
+def get_pit_stop_conditions(
+    year: int, round_number: int, session_type: str, driver: Optional[str] = None
+) -> ToolResult:
+    """Each pit stop with the track conditions on its in-lap and out-lap -
+    "pitted under the Safety Car" versus "pitted under green". Computed from
+    persisted fields (analysis/pit_context.py) at call time; same driver
+    filter and refusals as get_pit_stops. The condition is lap-level: it says
+    the condition was present at some point on the driver's own lap, not that
+    it was in force at the instant of pit entry.
+    """
+    result = _find_session(year, round_number, session_type)
+    if result is None:
+        return ToolResult(status="no_data", reason="session_not_persisted")
+    return _filter_items_by_driver(result, pit_stops_with_conditions(result), driver)
 
 
 # Fixed set of severe track-condition codes surfaced by get_notable_candidates -
@@ -536,6 +655,58 @@ TOOLS: dict[str, ToolSpec] = {
             },
         },
         func=get_teammate_head_to_head,
+    ),
+    "get_race_control_messages": ToolSpec(
+        name="get_race_control_messages",
+        description=(
+            "The FIA's official race control messages for one session, verbatim: penalties, investigations, deleted laps, incidents, flags, Safety Car and DRS status. "
+            "Returns ONE object: messages (a list, in time order; each: time, lap, category, message, flag, scope, sector, status, racing_number, drivers - drivers is the list of driver codes the message is about) and blue_flag_messages_omitted (an integer). "
+            "Blue-flag messages are left out of a session-wide call unless include_blue_flags is true (the count omitted is always returned); a call with a driver includes that driver's blue flags. "
+            "The driver filter also matches codes written in the message text, so a penalty for 'CAR 55 (SAI)' is found. category is one of Flag, SafetyCar, Drs, CarEvent, Other. start_lap and end_lap are inclusive. "
+            "Not a bare list - to count messages use a derived value with path ['messages']. The messages are official text and say what happened, not why. "
+            "An unfiltered session-wide call is large (about 14 KB on average, 27 KB at most, blue flags already excluded): prefer category, driver or a lap range."
+        ),
+        input_schema={
+            "year": {"type": "int", "required": True, "description": "Championship year"},
+            "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
+            "session_type": {"type": "str", "required": True, "description": "e.g. 'R' or 'S'"},
+            "driver": {"type": "str", "required": False, "description": "3-letter driver code; omit for every driver"},
+            "category": {"type": "str", "required": False, "description": "Flag, SafetyCar, Drs, CarEvent or Other; omit for every category"},
+            "start_lap": {"type": "int", "required": False, "description": "First lap to include (inclusive)"},
+            "end_lap": {"type": "int", "required": False, "description": "Last lap to include (inclusive)"},
+            "include_blue_flags": {"type": "bool", "required": False, "description": "Include blue-flag messages in a session-wide call (default false)"},
+        },
+        func=get_race_control_messages,
+    ),
+    "get_position_progression": ToolSpec(
+        name="get_position_progression",
+        description=(
+            "Lap-by-lap running position. Returns, without driver, a flat LIST with one object per driver, each with driver, first_lap and positions (a list of integers or null; positions[i] is that driver's position on lap first_lap + i). "
+            "With driver it returns ONE object with driver and laps (a list of {lap, position} objects, so every value carries its own lap number). A driver with no laps is no_data."
+        ),
+        input_schema={
+            "year": {"type": "int", "required": True, "description": "Championship year"},
+            "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
+            "session_type": {"type": "str", "required": True, "description": "e.g. 'R' or 'S'"},
+            "driver": {"type": "str", "required": False, "description": "3-letter driver code; omit for every driver"},
+        },
+        func=get_position_progression,
+    ),
+    "get_pit_stop_conditions": ToolSpec(
+        name="get_pit_stop_conditions",
+        description=(
+            "Pit stops with the track conditions on the stop's in-lap and out-lap, for one or every driver. Always returns a flat LIST of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s, "
+            "conditions_on_in_lap and conditions_on_out_lap (each a list drawn from red_flag, safety_car, virtual_safety_car, yellow_flag; an empty list means none of them; null means unknown), "
+            "and neutralisation_on_in_lap (one of red_flag, safety_car, virtual_safety_car, none, unknown). "
+            "Lap-level: the condition was present on the driver's own lap, not necessarily at the instant of pit entry. An empty list is a real answer: no stops."
+        ),
+        input_schema={
+            "year": {"type": "int", "required": True, "description": "Championship year"},
+            "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
+            "session_type": {"type": "str", "required": True, "description": "e.g. 'R' or 'S'"},
+            "driver": {"type": "str", "required": False, "description": "3-letter driver code; omit for every driver"},
+        },
+        func=get_pit_stop_conditions,
     ),
     "get_notable_candidates": ToolSpec(
         name="get_notable_candidates",

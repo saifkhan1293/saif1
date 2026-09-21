@@ -16,14 +16,32 @@ from tests.conftest import make_laps
 
 class _FakeSession:
     """Minimal stand-in exposing exactly what build_session_result reads:
-    .laps, .results, .event, .date.
+    .laps, .results, .event, .date, .race_control_messages.
     """
 
-    def __init__(self, laps, results: pd.DataFrame, event: pd.Series, date: pd.Timestamp):
+    def __init__(self, laps, results: pd.DataFrame, event: pd.Series, date: pd.Timestamp,
+                 race_control_messages: pd.DataFrame | None = None):
         self.laps = laps
         self.results = results
         self.event = event
         self.date = date
+        self.race_control_messages = (
+            race_control_messages if race_control_messages is not None else _make_messages()
+        )
+
+
+def _make_messages() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {"Time": pd.Timestamp("2024-03-02T14:55:00"), "Category": "Flag", "Message": "GREEN LIGHT - PIT EXIT OPEN",
+             "Status": None, "Flag": "GREEN", "Scope": "Track", "Sector": float("nan"), "RacingNumber": None, "Lap": 1},
+            {"Time": pd.Timestamp("2024-03-02T15:20:00"), "Category": "Other",
+             "Message": "FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 2 (BBB) - CAUSING A COLLISION",
+             "Status": None, "Flag": None, "Scope": None, "Sector": float("nan"), "RacingNumber": None, "Lap": 12},
+            {"Time": pd.Timestamp("2024-03-02T15:21:00"), "Category": "Flag", "Message": "BLUE FLAG FOR CAR 3 (CCC)",
+             "Status": None, "Flag": "BLUE", "Scope": "Driver", "Sector": float("nan"), "RacingNumber": "3", "Lap": 8},
+        ]
+    )
 
 
 def _make_fake_session():
@@ -120,10 +138,29 @@ def test_build_session_result_top_level_keys(fake_session, request_obj):
     expected_keys = {
         "schema_version", "provenance", "session", "drivers", "race_pace",
         "stints", "tyre_degradation", "compound_performance", "pit_stops",
-        "position_changes", "lap_exclusions", "track_conditions",
-        "quality_policy_definitions",
+        "position_changes", "position_progression", "race_control_messages",
+        "lap_exclusions", "track_conditions", "quality_policy_definitions",
     }
     assert expected_keys.issubset(result.keys())
+
+
+def test_build_session_result_position_progression_is_compact_and_indexed_by_lap(fake_session, request_obj):
+    progression = {p["driver"]: p for p in build_session_result(fake_session, request_obj)["position_progression"]}
+    assert set(progression) == {"AAA", "BBB", "CCC"}
+    assert progression["AAA"] == {"driver": "AAA", "first_lap": 1, "positions": [1] * 20}
+    assert progression["CCC"]["positions"] == [3] * 10  # retired after lap 10: a shorter array, not padded
+
+
+def test_build_session_result_race_control_messages_are_resolved_against_the_roster(fake_session, request_obj):
+    messages = build_session_result(fake_session, request_obj)["race_control_messages"]
+    assert [m["drivers"] for m in messages] == [[], ["BBB"], ["CCC"]]
+    assert messages[1]["message"].startswith("FIA STEWARDS: 5 SECOND TIME PENALTY")
+    assert messages[0]["sector"] is None and messages[0]["racing_number"] is None
+
+
+def test_schema_and_methodology_versions_were_bumped_for_the_new_sections():
+    from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
+    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.2", "1.6.0")
 
 
 def test_build_session_result_drivers_schema(fake_session, request_obj):
