@@ -33,6 +33,7 @@ from saif1.agent.investigator import (
     ToolCallLogEntry,
     _compute_cost,
     _validate_and_filter_findings,
+    _values_equal,
     investigate_session,
     save_findings,
 )
@@ -46,6 +47,44 @@ BAHRAIN_ROUND = 1
 # test are exercised against real tool output, not invented numbers.
 _VER_PACE = agent_tools.get_race_pace(YEAR, BAHRAIN_ROUND, "R", driver="VER").data
 _PER_PACE = agent_tools.get_race_pace(YEAR, BAHRAIN_ROUND, "R", driver="PER").data
+
+
+def _first_path(value, data, path=()):
+    """TEST-ONLY convenience: the first path at which `value` occurs in
+    `data`. Production code never searches (Ruling 1); tests that are about
+    other rules use this to give their legacy scalar fixtures an explicit
+    path, and tests about paths/siblings write explicit paths by hand."""
+    if isinstance(data, dict):
+        for key, sub in data.items():
+            found = _first_path(value, sub, path + (key,))
+            if found is not None:
+                return list(found)
+    elif isinstance(data, list):
+        for index, item in enumerate(data):
+            found = _first_path(value, item, path + (index,))
+            if found is not None:
+                return list(found)
+    elif not isinstance(value, (dict, list, bool)) and _values_equal(value, data):
+        return list(path)
+    return None
+
+
+def _validate(findings, log, year, round_number, roster):
+    for finding in findings:
+        for label, value in list(finding.get("supporting_values", {}).items()):
+            if isinstance(value, dict):
+                continue
+            for cited in finding.get("tool_calls", []):
+                entry = next((e for e in log if e.tool_name == cited["tool"] and e.arguments == cited["arguments"]), None)
+                tokens = _first_path(value, entry.result["data"]) if entry else None
+                if tokens:
+                    finding["supporting_values"][label] = {"value": value, "of": cited, "path": tokens}
+                    break
+    return _validate_and_filter_findings(findings, log, year, round_number, roster)
+
+
+def _lit(value, path, args, tool="get_session_summary"):
+    return {"value": value, "of": {"tool": tool, "arguments": args}, "path": path}
 
 # Ruling 2c: the identifier backstop takes the session's own roster. Tests that
 # are not about names pass an explicit empty roster (no lexicon); the
@@ -112,7 +151,7 @@ def test_validate_and_filter_findings_accepts_traceable_finding():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     assert len(accepted) == 1
     assert isinstance(accepted[0], Finding)
@@ -137,7 +176,7 @@ def test_validate_and_filter_findings_rejects_untraceable_tool_call():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert len(rejected) == 1
     assert isinstance(rejected[0], RejectedFinding)
@@ -168,23 +207,23 @@ def test_validate_and_filter_findings_rejects_fabricated_number():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert len(rejected) == 1
-    assert "does not appear in the result" in rejected[0].reason
+    assert "must be an object" in rejected[0].reason  # 12.345 is nowhere, so the fixture has no path to give
 
 
 def test_validate_and_filter_findings_rejects_finding_with_no_tool_calls():
     raw_findings = [
         {"claim_template": "Something happened.", "supporting_values": {}, "tool_calls": [], "caveats": []}
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, [], YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, [], YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert rejected[0].reason == "no tool_calls cited - nothing to trace"
 
 
 def test_validate_and_filter_findings_empty_input_is_graceful():
-    accepted, rejected = _validate_and_filter_findings([], [], YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([], [], YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert rejected == []
 
@@ -210,7 +249,7 @@ def test_validate_and_filter_findings_tolerates_float_precision_noise():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     assert len(accepted) == 1
 
@@ -241,7 +280,7 @@ def test_validate_and_filter_findings_accepts_true_count():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, 12, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, 12, _NO_ROSTER)
     assert rejected == []
     assert len(accepted) == 1
     assert accepted[0].supporting_values == {}
@@ -273,7 +312,7 @@ def test_validate_and_filter_findings_rejects_wrong_count():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, 12, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, 12, _NO_ROSTER)
     assert accepted == []
     assert len(rejected) == 1
     assert "independently computing" in rejected[0].reason
@@ -303,7 +342,7 @@ def test_validate_and_filter_findings_rejects_derived_value_whose_of_was_not_cit
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, 12, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, 12, _NO_ROSTER)
     assert accepted == []
     assert "does not match any of this finding's own cited tool_calls" in rejected[0].reason
 
@@ -336,7 +375,7 @@ def test_validate_and_filter_findings_rejects_derived_value_flattened_into_suppo
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert len(rejected) == 1
     assert "looks like part of a derived value" in rejected[0].reason
@@ -375,7 +414,7 @@ def test_validate_and_filter_findings_records_specific_path_per_value():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     assert accepted[0].supporting_values["first_stint_end_lap"]["path"] == "data[0].end_lap"
     assert accepted[0].supporting_values["second_stint_number"]["path"] == "data[1].stint_number"
@@ -409,14 +448,14 @@ def test_template_rejects_number_typed_directly_into_claim():
     """The review's original example - "won by 7.2 seconds" with 7.2 backed
     by nothing - now fails structurally: a typed number can never be bound."""
     finding = _template_finding("Verstappen won by 7.2 seconds.", supporting={"ver_finish_position": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "7.2" in rejected[0].reason and "not bound to a slot" in rejected[0].reason
 
 
 def test_template_rejects_number_word_typed_directly():
     finding = _template_finding("Four drivers retired.", supporting={"ver_finish_position": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "4.0" in rejected[0].reason
 
@@ -429,7 +468,7 @@ def test_template_lap_1_no_longer_passes_via_an_unrelated_value_of_one():
         "LEC started first and retired on lap 1.", supporting={"LEC_grid_position": 1}
     )
     log = _summary_log(data={"drivers": [{"driver": "LEC", "grid_position": 1}]})
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "1.0" in rejected[0].reason
 
@@ -442,7 +481,7 @@ def test_template_renders_derived_count_slot():
         derived=[{"label": "retiree_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": args}, "path": ["retirements"], "value": 4}],
         tool="get_notable_candidates",
     )
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     assert accepted[0].claim == "4 drivers retired from the race."
     assert accepted[0].claim_template == "{retiree_count} drivers retired from the race."
@@ -452,18 +491,18 @@ def test_template_format_spec_rounds_at_the_stated_precision():
     args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"}
     log = _summary_log(data={"gap_to_teammate_s": 0.6047}, tool="get_race_pace", args=args)
     finding = _template_finding("VER was {gap:.1f}s faster.", supporting={"gap": 0.6047}, call_args=args, tool="get_race_pace")
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     assert accepted[0].claim == "VER was 0.6s faster."
     # Typing the rounded figure instead of binding it is rejected outright.
     typed = _template_finding("VER was 0.6s faster.", supporting={"gap": 0.6047}, call_args=args, tool="get_race_pace")
-    accepted, rejected = _validate_and_filter_findings([typed], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([typed], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
 
 
 def test_template_unbound_slot_is_rejected_naming_the_slot():
     finding = _template_finding("{no_such_label} drivers retired.", supporting={"ver_finish_position": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "unbound slot" in rejected[0].reason and "no_such_label" in rejected[0].reason
 
@@ -474,7 +513,7 @@ def test_template_typed_year_and_round_number_are_rejected_like_any_number():
     for typed in (f"In {YEAR} Verstappen finished {{finish}}.", f"In round {BAHRAIN_ROUND} Verstappen finished {{finish}}.",
                   "He retired on lap 1 and finished {finish}."):
         finding = _template_finding(typed, supporting={"finish": 1})
-        accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+        accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
         assert accepted == [], typed
         assert "not bound to a slot" in rejected[0].reason
 
@@ -483,14 +522,14 @@ def test_template_builtin_year_and_round_number_slots_render():
     finding = _template_finding(
         "In {year}, round {round_number}, Verstappen finished {finish}.", supporting={"finish": 1}
     )
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     assert accepted[0].claim == "In 2024, round 1, Verstappen finished 1."
 
 
 def test_template_model_may_not_define_the_reserved_system_slot_labels():
     finding = _template_finding("Finished {year}.", supporting={"year": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "reserved system slots" in rejected[0].reason
 
@@ -500,7 +539,7 @@ def test_template_caveats_get_the_same_treatment():
         "Verstappen finished {finish}.", supporting={"finish": 1},
         caveats=["He was 12.9 seconds clear of second place."],
     )
-    accepted, rejected = _validate_and_filter_findings([typed], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([typed], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "12.9" in rejected[0].reason and "caveats[0]" in rejected[0].reason
 
@@ -508,7 +547,7 @@ def test_template_caveats_get_the_same_treatment():
         "Verstappen finished {finish}.", supporting={"finish": 1},
         caveats=["His finishing position was {finish}."],
     )
-    accepted, rejected = _validate_and_filter_findings([bound], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([bound], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     assert accepted[0].caveats == ["His finishing position was 1."]
     assert accepted[0].caveat_templates == ["His finishing position was {finish}."]
@@ -516,13 +555,13 @@ def test_template_caveats_get_the_same_treatment():
 
 def test_template_malformed_brace_and_bad_format_spec_are_rejected():
     finding = _template_finding("Finished {finish:>5}.", supporting={"finish": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "not a valid slot" in rejected[0].reason
 
     numeric_on_text = _template_finding("{name:.1f}", supporting={"name": "VER"})
     log = _summary_log(data={"drivers": [{"driver": "VER"}]})
-    accepted, rejected = _validate_and_filter_findings([numeric_on_text], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([numeric_on_text], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "non-numeric" in rejected[0].reason
 
@@ -530,7 +569,7 @@ def test_template_malformed_brace_and_bad_format_spec_are_rejected():
 def test_template_missing_claim_template_is_rejected_not_accepted_as_plain_claim():
     finding = {"claim": "Verstappen won.", "supporting_values": {}, "derived_values": [],
                "tool_calls": [{"tool": "get_session_summary", "arguments": {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}}], "caveats": []}
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "claim_template is missing" in rejected[0].reason
 
@@ -543,7 +582,7 @@ def test_template_label_defined_in_both_fields_is_rejected():
         derived=[{"label": "x", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": args}, "path": ["retirements"], "value": 1}],
         tool="get_notable_candidates",
     )
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "both supporting_values and derived_values" in rejected[0].reason
 
@@ -589,7 +628,7 @@ def test_string_literal_in_supporting_values_validates_with_recorded_path():
     finding = _template_finding(
         "{name} did not start the race.", supporting={"name": "Pierre Gasly"}, call_args=args
     )
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 12, _NO_ROSTER)
+    accepted, rejected = _validate([finding], log, YEAR, 12, _NO_ROSTER)
     assert rejected == []
     assert accepted[0].claim == "Pierre Gasly did not start the race."
     assert accepted[0].supporting_values["name"]["path"].startswith("data.drivers[")
@@ -600,14 +639,14 @@ def test_string_literal_not_in_any_result_is_rejected():
     args = {"year": YEAR, "round_number": 12, "session_type": "R"}
     log = _summary_log(data=agent_tools.get_session_summary(YEAR, 12, "R").data, args=args)
     finding = _template_finding("{name} did not start.", supporting={"name": "Pierre Gasli"}, call_args=args)
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 12, _NO_ROSTER)
+    accepted, rejected = _validate([finding], log, YEAR, 12, _NO_ROSTER)
     assert accepted == []
-    assert "does not appear in the result" in rejected[0].reason
+    assert "must be an object" in rejected[0].reason
 
 
 def test_list_op_accepts_the_four_real_monaco_retirees_and_renders_them():
     claimed = ["Esteban Ocon", "Sergio Perez", "Nico Hulkenberg", "Kevin Magnussen"]
-    accepted, rejected = _validate_and_filter_findings(
+    accepted, rejected = _validate(
         [_retiree_names_finding(claimed)], _monaco_notable_log(), YEAR, MONACO_ROUND, _NO_ROSTER
     )
     assert rejected == []
@@ -627,7 +666,7 @@ def test_list_op_rejects_wrong_contents_wrong_order_and_wrong_length():
         real + ["Lando Norris"],  # extra member
         "Esteban Ocon, Sergio Perez",  # a string, not a list
     ):
-        accepted, rejected = _validate_and_filter_findings(
+        accepted, rejected = _validate(
             [_retiree_names_finding(claimed)], _monaco_notable_log(), YEAR, MONACO_ROUND, _NO_ROSTER
         )
         assert accepted == [], claimed
@@ -645,12 +684,12 @@ def test_list_op_renders_one_two_and_three_items_deterministically():
 def test_list_op_requires_a_field_on_a_list_of_objects_and_rejects_empty_lists():
     finding = _retiree_names_finding(["x"])
     del finding["derived_values"][0]["field"]
-    accepted, rejected = _validate_and_filter_findings([finding], _monaco_notable_log(), YEAR, MONACO_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], _monaco_notable_log(), YEAR, MONACO_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "could not be computed" in rejected[0].reason
 
     empty_log = _summary_log(data={"retirements": []}, tool="get_notable_candidates", args=_MONACO_ARGS)
-    accepted, rejected = _validate_and_filter_findings([_retiree_names_finding([])], empty_log, YEAR, MONACO_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([_retiree_names_finding([])], empty_log, YEAR, MONACO_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "empty list" in rejected[0].reason
 
@@ -658,7 +697,7 @@ def test_list_op_requires_a_field_on_a_list_of_objects_and_rejects_empty_lists()
 def test_plain_list_literal_in_supporting_values_is_still_unrenderable():
     finding = _template_finding("{names} retired.", supporting={"names": ["A", "B"]})
     log = _summary_log(data={"names": ["A", "B"]})
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
 
 
@@ -675,7 +714,7 @@ def test_identifier_typed_driver_code_full_name_surname_and_team_are_all_rejecte
     }
     for label, (template, expected) in typed.items():
         finding = _template_finding(template, supporting={"finish": 1})
-        accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
+        accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
         assert accepted == [], label
         assert "typed directly" in rejected[0].reason and expected in rejected[0].reason, (label, rejected[0].reason)
 
@@ -684,7 +723,7 @@ def test_identifier_the_monaco_example_surnames_from_the_models_own_head_are_rej
     finding = _template_finding(
         "Ocon, Perez, Hulkenberg and Magnussen retired.", supporting={"finish": 1}
     )
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, 8, _MONACO_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, 8, _MONACO_ROSTER)
     assert accepted == []
     assert "'Ocon'" in rejected[0].reason
 
@@ -693,13 +732,13 @@ def test_identifier_case_sensitive_codes_do_not_flag_ordinary_english():
     """PER is Perez's code, but "per lap" is English (and "PERFORMANCE" a
     longer word) - codes are case-sensitive whole-word matches only."""
     finding = _template_finding("It was {finish} place, quick per lap in the PERFORMANCE sense.", supporting={"finish": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
     assert rejected == []
 
 
 def test_identifier_slot_labels_are_not_scanned_only_typed_text_is():
     finding = _template_finding("{VER_finish} was the finishing position.", supporting={"VER_finish": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
     assert rejected == []
 
 
@@ -707,7 +746,7 @@ def test_identifier_names_bound_via_a_validated_list_slot_pass_on_the_real_monac
     """The four Monaco retirees, by name, with every name bound - the
     combination the whole design exists to allow."""
     claimed = ["Esteban Ocon", "Sergio Perez", "Nico Hulkenberg", "Kevin Magnussen"]
-    accepted, rejected = _validate_and_filter_findings(
+    accepted, rejected = _validate(
         [_retiree_names_finding(claimed)], _monaco_notable_log(), YEAR, 8, _MONACO_ROSTER
     )
     assert rejected == []
@@ -716,7 +755,7 @@ def test_identifier_names_bound_via_a_validated_list_slot_pass_on_the_real_monac
 
 def test_identifier_caveats_are_scanned_too():
     finding = _template_finding("Finished {finish}.", supporting={"finish": 1}, caveats=["Ferrari had a slow stop."])
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _BAHRAIN_ROSTER)
     assert accepted == []
     assert "caveats[0]" in rejected[0].reason and "Ferrari" in rejected[0].reason
 
@@ -724,15 +763,15 @@ def test_identifier_caveats_are_scanned_too():
 def test_identifier_diacritics_fold_and_all_caps_team_names_behave_like_codes():
     roster = [{"driver": "HUL", "full_name": "Nico Hülkenberg", "team": "RB"}]
     typed = _template_finding("Hulkenberg retired.", supporting={"finish": 1})
-    accepted, rejected = _validate_and_filter_findings([typed], _summary_log(), YEAR, BAHRAIN_ROUND, roster)
+    accepted, rejected = _validate([typed], _summary_log(), YEAR, BAHRAIN_ROUND, roster)
     assert accepted == [] and "Hülkenberg" in rejected[0].reason
 
     team = _template_finding("RB had a slow stop.", supporting={"finish": 1})
-    accepted, rejected = _validate_and_filter_findings([team], _summary_log(), YEAR, BAHRAIN_ROUND, roster)
+    accepted, rejected = _validate([team], _summary_log(), YEAR, BAHRAIN_ROUND, roster)
     assert accepted == [] and "'RB'" in rejected[0].reason
 
     clean = _template_finding("An orbital rb-free sentence {finish}.", supporting={"finish": 1})
-    accepted, rejected = _validate_and_filter_findings([clean], _summary_log(), YEAR, BAHRAIN_ROUND, roster)
+    accepted, rejected = _validate([clean], _summary_log(), YEAR, BAHRAIN_ROUND, roster)
     assert rejected == []
 
 
@@ -741,33 +780,110 @@ def test_identifier_only_this_sessions_roster_is_the_lexicon():
     not this backstop's business (it would fail elsewhere if it were a
     fabricated fact about a result)."""
     finding = _template_finding("Hamilton is not on this roster {finish}.", supporting={"finish": 1})
-    accepted, rejected = _validate_and_filter_findings(
+    accepted, rejected = _validate(
         [finding], _summary_log(), YEAR, BAHRAIN_ROUND, [{"driver": "VER", "full_name": "Max Verstappen", "team": "Red Bull Racing"}]
     )
     assert rejected == []
 
 
-# --- sibling binding: a name must carry a value from its own record ---
+# --- literals carry an explicit path; siblings are a parent comparison (Ruling 1) ---
+
+_MONACO_ARGS_S = {"year": YEAR, "round_number": 8, "session_type": "R"}
+_BRITISH_ARGS_S = {"year": YEAR, "round_number": 12, "session_type": "R"}
+_MONACO_ROW = {d["driver"]: i for i, d in enumerate(_MONACO_ROSTER)}
+_BRITISH_ROSTER = agent_tools.get_session_summary(YEAR, 12, "R").data["drivers"]
+_BRITISH_ROW = {d["driver"]: i for i, d in enumerate(_BRITISH_ROSTER)}
 
 
 def _monaco_summary_log():
-    args = {"year": YEAR, "round_number": 8, "session_type": "R"}
     data = agent_tools.get_session_summary(YEAR, 8, "R").data
-    return _summary_log(data=data, args=args), args
+    return _summary_log(data=data, args=_MONACO_ARGS_S), _MONACO_ARGS_S
 
 
-def _monaco_winner_finding(args, supporting, template="{name} won the race."):
+def _british_summary_log():
+    data = agent_tools.get_session_summary(YEAR, 12, "R").data
+    return _summary_log(data=data, args=_BRITISH_ARGS_S), _BRITISH_ARGS_S
+
+
+def _row_lit(roster_row, driver, field, args, value):
+    return _lit(value, ["drivers", roster_row[driver], field], args)
+
+
+def _summary_finding(args, supporting, template):
     return _template_finding(template, supporting=supporting, call_args=args)
 
 
-def test_sibling_the_monaco_run_1_winner_claim_is_rejected_without_a_same_record_value():
-    """The verbatim shape from the live run: a name and a team bound, no
-    finishing position, "won ... from pole position" typed around them. It
-    proved only that the strings exist in the roster."""
+def test_literal_explicit_path_is_checked_and_recorded_exactly():
     log, args = _monaco_summary_log()
-    finding = _monaco_winner_finding(
-        args, {"LEC_winner": "Charles Leclerc", "LEC_team": "Ferrari"},
-        template="{LEC_winner} won the {year} Monaco Grand Prix from pole position for {LEC_team}",
+    finding = _summary_finding(
+        args,
+        {"LEC_finish": _row_lit(_MONACO_ROW, "LEC", "finish_position", args, 1)},
+        "Finished {LEC_finish}.",
+    )
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _NO_ROSTER)
+    assert rejected == []
+    assert accepted[0].supporting_values["LEC_finish"]["path"] == f"data.drivers[{_MONACO_ROW['LEC']}].finish_position"
+
+
+def test_literal_path_pointing_at_a_different_value_is_rejected_even_if_the_number_exists_elsewhere():
+    """No value search, no fallback: 1 exists in the result (LEC's row), but
+    the model pointed at Piastri's finish_position (2), so the entry is
+    rejected naming the path and the value actually there."""
+    log, args = _monaco_summary_log()
+    wrong = _lit(1, ["drivers", _MONACO_ROW["PIA"], "finish_position"], args)
+    accepted, rejected = _validate_and_filter_findings(
+        [_summary_finding(args, {"x": wrong}, "Value {x}.")], log, YEAR, 8, _NO_ROSTER
+    )
+    assert accepted == []
+    assert "claimed 1 but the cited result at path" in rejected[0].reason
+    assert "is 2" in rejected[0].reason
+
+
+def test_literal_unresolvable_nonscalar_and_old_scalar_shapes_are_rejected():
+    log, args = _monaco_summary_log()
+    cases = {
+        "bad key": (_lit(1, ["drivers", 0, "no_such_field"], args), "does not resolve"),
+        "bad index": (_lit(1, ["drivers", 999, "grid_position"], args), "does not resolve"),
+        "points at an object": (_lit(1, ["drivers", 0], args), "not a string or number"),
+        "old scalar shape": (1, "must be an object"),
+        "no path": ({"value": 1, "of": {"tool": "get_session_summary", "arguments": args}}, "must be an object"),
+        "empty path": (_lit(1, [], args), "must be an object"),
+    }
+    for name, (entry, expected) in cases.items():
+        accepted, rejected = _validate_and_filter_findings(
+            [_summary_finding(args, {"x": entry}, "Value {x}.")], log, YEAR, 8, _NO_ROSTER
+        )
+        assert accepted == [], name
+        assert expected in rejected[0].reason, (name, rejected[0].reason)
+
+
+def test_literal_of_may_be_omitted_only_when_exactly_one_call_is_cited():
+    log, args = _monaco_summary_log()
+    entry = {"value": 1, "path": ["drivers", _MONACO_ROW["LEC"], "finish_position"]}
+    accepted, rejected = _validate_and_filter_findings(
+        [_summary_finding(args, {"x": entry}, "Value {x}.")], log, YEAR, 8, _NO_ROSTER
+    )
+    assert rejected == []
+
+    two = _summary_finding(args, {"x": entry}, "Value {x}.")
+    two["tool_calls"].append({"tool": "get_notable_candidates", "arguments": args})
+    log2 = log + _summary_log(data={"retirements": []}, tool="get_notable_candidates", args=args)
+    accepted, rejected = _validate_and_filter_findings([two], log2, YEAR, 8, _NO_ROSTER)
+    assert accepted == []
+    assert "omits 'of'" in rejected[0].reason
+
+
+def test_sibling_the_monaco_run_1_winner_claim_is_rejected_without_a_same_record_value():
+    """The verbatim shape from the fifth live run: a name and a team bound,
+    no finishing position, "won ... from pole position" typed around them."""
+    log, args = _monaco_summary_log()
+    finding = _summary_finding(
+        args,
+        {
+            "LEC_winner": _row_lit(_MONACO_ROW, "LEC", "full_name", args, "Charles Leclerc"),
+            "LEC_team": _row_lit(_MONACO_ROW, "LEC", "team", args, "Ferrari"),
+        },
+        "{LEC_winner} won the {year} Monaco Grand Prix from pole position for {LEC_team}",
     )
     accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
     assert accepted == []
@@ -777,57 +893,113 @@ def test_sibling_the_monaco_run_1_winner_claim_is_rejected_without_a_same_record
 
 def test_sibling_same_record_position_is_bound_recorded_and_surfaced_in_the_citation():
     log, args = _monaco_summary_log()
-    finding = _monaco_winner_finding(args, {"LEC_winner": "Charles Leclerc", "LEC_finish": 1}, "{LEC_winner} won the race.")
+    finding = _summary_finding(
+        args,
+        {
+            "LEC_winner": _row_lit(_MONACO_ROW, "LEC", "full_name", args, "Charles Leclerc"),
+            "LEC_finish": _row_lit(_MONACO_ROW, "LEC", "finish_position", args, 1),
+        },
+        "{LEC_winner} won the race.",
+    )
     accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
     assert rejected == []
     record = accepted[0].supporting_values["LEC_winner"]
-    assert record["sibling"]["label"] == "LEC_finish"
-    parent = record["path"].rsplit(".", 1)[0]
-    assert parent + ".finish_position" in record["sibling"]["paths"]
-    assert parent + ".grid_position" in record["sibling"]["paths"]  # a winner's 1 is both, and both are recorded
-    # (b) the citation carries the whole row, so a reader can see the role
+    row = _MONACO_ROW["LEC"]
+    assert record["sibling"] == {"label": "LEC_finish", "value": 1, "path": f"data.drivers[{row}].finish_position"}
     assert record["source_record"]["full_name"] == "Charles Leclerc"
     assert record["source_record"]["finish_position"] == 1
     assert record["source_record"]["grid_position"] == 1
-    assert "nested_list" not in record["source_record"]
 
 
 def test_sibling_wrong_driver_cannot_borrow_the_winners_position():
-    """Substituting another driver's name no longer validates identically:
-    Verstappen's own row has finish_position 6, so binding the winner's 1
-    beside his name is rejected. Carrying his real position is allowed -
-    and puts the contradiction with "won" in the finding, visible."""
+    """Verstappen's row says 6. Binding the winner's row's finish_position
+    beside his name puts a value from ANOTHER row next to it: the paths do
+    not share a parent, so it is rejected. His own real 6 is accepted - and
+    puts the contradiction with "won" inside the finding."""
     log, args = _monaco_summary_log()
-    borrowed = _monaco_winner_finding(args, {"VER_winner": "Max Verstappen", "finish": 1}, "{VER_winner} won the race.")
+    borrowed = _summary_finding(
+        args,
+        {
+            "VER_winner": _row_lit(_MONACO_ROW, "VER", "full_name", args, "Max Verstappen"),
+            "finish": _row_lit(_MONACO_ROW, "LEC", "finish_position", args, 1),
+        },
+        "{VER_winner} won the race.",
+    )
     accepted, rejected = _validate_and_filter_findings([borrowed], log, YEAR, 8, _MONACO_ROSTER)
     assert accepted == []
     assert "without a sibling" in rejected[0].reason
 
-    honest = _monaco_winner_finding(args, {"VER_winner": "Max Verstappen", "finish": 6}, "{VER_winner} won the race.")
+    honest = _summary_finding(
+        args,
+        {
+            "VER_winner": _row_lit(_MONACO_ROW, "VER", "full_name", args, "Max Verstappen"),
+            "finish": _row_lit(_MONACO_ROW, "VER", "finish_position", args, 6),
+        },
+        "{VER_winner} won the race.",
+    )
     accepted, rejected = _validate_and_filter_findings([honest], log, YEAR, 8, _MONACO_ROSTER)
     assert rejected == []
     assert accepted[0].supporting_values["VER_winner"]["source_record"]["finish_position"] == 6
 
 
+def test_sibling_the_live_rus_grid_defect_gasly_and_russell_now_resolve_to_their_own_rows():
+    """The audit-trail defect from the sixth live run: RUS_grid = 1 was
+    recorded as sourced from HAMILTON's row (first match). Now the model
+    names the path, and a Russell name bound with a value from Hamilton's
+    row is rejected; the correct rows are accepted with exact paths."""
+    log, args = _british_summary_log()
+    rus, gas = _BRITISH_ROW["RUS"], _BRITISH_ROW["GAS"]
+    hamilton_row = _BRITISH_ROW["HAM"]
+
+    from_hamiltons_row = _summary_finding(
+        args,
+        {
+            "RUS_name": _row_lit(_BRITISH_ROW, "RUS", "full_name", args, "George Russell"),
+            "RUS_grid": _lit(1, ["drivers", hamilton_row, "finish_position"], args),
+        },
+        "{RUS_name} started on pole ({RUS_grid}).",
+    )
+    accepted, rejected = _validate_and_filter_findings([from_hamiltons_row], log, YEAR, 12, _BRITISH_ROSTER)
+    assert accepted == []
+    assert "without a sibling" in rejected[0].reason
+
+    own_rows = _summary_finding(
+        args,
+        {
+            "RUS_name": _row_lit(_BRITISH_ROW, "RUS", "full_name", args, "George Russell"),
+            "RUS_grid": _row_lit(_BRITISH_ROW, "RUS", "grid_position", args, 1),
+            "GAS_name": _row_lit(_BRITISH_ROW, "GAS", "full_name", args, "Pierre Gasly"),
+            "GAS_grid": _row_lit(_BRITISH_ROW, "GAS", "grid_position", args, 19),
+        },
+        "{RUS_name} started {RUS_grid}; {GAS_name} started {GAS_grid}.",
+    )
+    accepted, rejected = _validate_and_filter_findings([own_rows], log, YEAR, 12, _BRITISH_ROSTER)
+    assert rejected == [], rejected
+    values = accepted[0].supporting_values
+    assert values["RUS_grid"]["path"] == f"data.drivers[{rus}].grid_position"
+    assert values["GAS_grid"]["path"] == f"data.drivers[{gas}].grid_position"
+    assert values["GAS_name"]["sibling"]["path"] == f"data.drivers[{gas}].grid_position"
+
+
 def test_sibling_must_not_itself_be_an_identifier_name_plus_team_is_not_enough():
     log, args = _monaco_summary_log()
-    finding = _monaco_winner_finding(args, {"name": "Charles Leclerc", "team": "Ferrari"})
-    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
-    assert accepted == []
-
-
-def test_sibling_a_number_that_exists_elsewhere_in_the_result_does_not_count():
-    """LEC's row has no 6 in it; Verstappen's finish_position is 6 elsewhere
-    in the same result. "Somewhere in the result" is not "the same record"."""
-    log, args = _monaco_summary_log()
-    finding = _monaco_winner_finding(args, {"name": "Charles Leclerc", "other_drivers_finish": 6})
+    finding = _summary_finding(
+        args,
+        {
+            "name": _row_lit(_MONACO_ROW, "LEC", "full_name", args, "Charles Leclerc"),
+            "team": _row_lit(_MONACO_ROW, "LEC", "team", args, "Ferrari"),
+        },
+        "{name} drives for {team}.",
+    )
     accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
     assert accepted == []
 
 
 def test_sibling_non_identifier_strings_need_no_sibling():
     log, args = _monaco_summary_log()
-    finding = _template_finding("Status was {status}.", supporting={"status": "Retired"}, call_args=args)
+    finding = _summary_finding(
+        args, {"status": _row_lit(_MONACO_ROW, "OCO", "status", args, "Retired")}, "Status was {status}."
+    )
     accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
     assert rejected == []
 
@@ -854,7 +1026,7 @@ def test_resolve_derived_value_path_reaches_named_sublist():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == []
     resolved = accepted[0].derived_values["zero_lap_count"]
     assert resolved["value"] == 2
@@ -880,7 +1052,7 @@ def test_resolve_derived_value_rejects_unresolvable_path():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "does not resolve" in rejected[0].reason
 
@@ -904,7 +1076,7 @@ def test_resolve_derived_value_rejects_path_to_non_list():
             "caveats": [],
         }
     ]
-    accepted, rejected = _validate_and_filter_findings(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    accepted, rejected = _validate(raw_findings, call_log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "could not be computed" in rejected[0].reason
 
@@ -948,10 +1120,10 @@ def test_investigate_session_full_loop_produces_one_traceable_finding():
             {
                 "claim_template": "{ver_code} was faster than {per_code} on median race pace.",
                 "supporting_values": {
-                    "ver_code": "VER",
-                    "per_code": "PER",
-                    "VER_median_lap_s": _VER_PACE["median_lap_time_s"],
-                    "PER_median_lap_s": _PER_PACE["median_lap_time_s"],
+                    "ver_code": _lit("VER", ["driver"], ver_call, "get_race_pace"),
+                    "per_code": _lit("PER", ["driver"], per_call, "get_race_pace"),
+                    "VER_median_lap_s": _lit(_VER_PACE["median_lap_time_s"], ["median_lap_time_s"], ver_call, "get_race_pace"),
+                    "PER_median_lap_s": _lit(_PER_PACE["median_lap_time_s"], ["median_lap_time_s"], per_call, "get_race_pace"),
                 },
                 "tool_calls": [
                     {"tool": "get_race_pace", "arguments": ver_call},
@@ -1012,7 +1184,10 @@ def test_investigate_session_repair_turn_allows_fixing_a_hallucinated_citation()
         "findings": [
             {
                 "claim_template": "{driver_code} made {count} pit stops.",
-                "supporting_values": {"driver_code": "VER", "first_stop_in_lap": 17},
+                "supporting_values": {
+                    "driver_code": _lit("VER", [0, "driver"], pit_stops_call, "get_pit_stops"),
+                    "first_stop_in_lap": _lit(17, [0, "in_lap"], pit_stops_call, "get_pit_stops"),
+                },
                 "derived_values": [
                     {"label": "count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 2}
                 ],

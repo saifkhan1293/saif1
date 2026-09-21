@@ -50,7 +50,7 @@ import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Optional
 
 from saif1.agent.adapter import build_anthropic_tools, call_tool
 from saif1.aggregation import load_season_index
@@ -120,8 +120,18 @@ are done. Hard rules, with no exceptions:
 
 supporting_values and derived_values are two DIFFERENT fields - do not mix \
 them up or flatten one into the other:
-- supporting_values: label -> a LITERAL value copied exactly from a cited \
-tool call's result, e.g. {"VER_median_lap_s": 91.234}.
+- supporting_values: label -> an object saying EXACTLY where a literal sits: \
+{"value": <the number or string>, "of": {"tool": <name>, "arguments": \
+{...}}, "path": [<dict keys and integer list indices into that call's \
+data>]}, e.g. {"VER_median_lap_s": {"value": 91.234, "of": {"tool": \
+"get_race_pace", "arguments": {...}}, "path": ["median_lap_time_s"]}} or, \
+for a row of get_session_summary, {"LEC_finish": {"value": 1, "of": \
+{"tool": "get_session_summary", "arguments": {...}}, "path": ["drivers", 0, \
+"finish_position"]}}. The validator checks the cited result at exactly that \
+path equals your value - it does NOT search for the value, so a wrong path is \
+rejected even if the number exists elsewhere. Read the index/key off the tool \
+result you were given. "of" may be omitted only if the finding cites exactly \
+one tool call.
 - derived_values: a LIST of objects, one per derived number, each shaped \
 EXACTLY as {"label": <str>, "op": "count"|"min"|"max"|"list", "of": {"tool": \
 <name>, "arguments": {...}}, "value": <your computed value>, "field": \
@@ -143,7 +153,7 @@ is nothing to count.
 NAMES ARE FACTS TOO. Never type a driver's name, driver code, or a team \
 name into a template - the validator rejects any driver code, full name, \
 name part or team name of THIS session that appears as typed text. Bind them \
-instead: a supporting_values string copied from a result ({"GAS_name": \
+instead: a supporting_values string at an exact path ({"GAS_name": \
 "Pierre Gasly"} - a full_name, team or driver code that really appears in a \
 cited result) used as {GAS_name}, or - for several at once - a derived value \
 with op "list": {"label": "retiree_names", "op": "list", "of": <the \
@@ -236,12 +246,15 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                         "supporting_values": {
                             "type": "object",
                             "description": (
-                                "Literal values only - label -> a number OR a string copied "
-                                "EXACTLY from a cited tool call's result, e.g. "
-                                "{\"VER_median_lap_s\": 91.234} or {\"GAS_name\": \"Pierre "
-                                "Gasly\"} (a full_name, team or driver code that appears in the "
-                                "result). Names must be bound this way or with a list derived "
-                                "value - never typed into the template. Never put \"op\"/\"of\"/\"value\" keys in here - a "
+                                "Literals only - label -> {\"value\": <number or string>, \"of\": "
+                                "<a cited tool call>, \"path\": [<dict keys / integer indices into "
+                                "that call's data>]}, e.g. {\"LEC_finish\": {\"value\": 1, \"of\": "
+                                "{...}, \"path\": [\"drivers\", 0, \"finish_position\"]}}. The "
+                                "validator checks the result at exactly that path equals the "
+                                "value; it never searches for the value. \"of\" may be omitted "
+                                "only when the finding cites exactly one tool call. Names must "
+                                "be bound this way (with a same-row sibling) or with a list "
+                                "derived value - never typed into the template. Never put \"op\"/\"of\"/\"value\" keys in here - a "
                                 "derived (count/min/max) number belongs in the separate "
                                 "derived_values list below, not flattened into this object. "
                                 "Every value here must come from a call listed in tool_calls, "
@@ -443,33 +456,6 @@ def _values_equal(a: Any, b: Any) -> bool:
     return a == b
 
 
-def _find_value_path(value: Any, payload: Any, path: str = "") -> Optional[str]:
-    """Recursively search `payload` (a tool result - arbitrarily nested
-    dicts/lists from JSON) for `value`, returning the path at which it was
-    found (e.g. "data[1].pit_lane_time_s"), or None if it never appears.
-
-    Returning the PATH, not just whether a match exists, is what lets a
-    finding be audited against a specific field rather than merely "this
-    number is somewhere in the result" - the latter would let an
-    incidental, unrelated occurrence of the same number elsewhere in a
-    larger payload validate an unconnected claim. First match found via
-    depth-first traversal in the payload's own key/index order.
-    """
-    if isinstance(payload, dict):
-        for key, sub in payload.items():
-            found = _find_value_path(value, sub, f"{path}.{key}" if path else key)
-            if found is not None:
-                return found
-        return None
-    if isinstance(payload, list):
-        for index, item in enumerate(payload):
-            found = _find_value_path(value, item, f"{path}[{index}]")
-            if found is not None:
-                return found
-        return None
-    return path if _values_equal(value, payload) else None
-
-
 # Deliberately tiny and closed, per review: a natural-language race finding
 # is very often a count ("two pit stops", "five retirements") or an extreme
 # ("the longest stint") over a list a tool already returned - rejecting
@@ -612,33 +598,75 @@ def _looks_like_misplaced_derived_value(label: str, raw_value: Any) -> bool:
 def _resolve_literal_value(
     label: str, raw_value: Any, matched_entries: list[ToolCallLogEntry]
 ) -> tuple[Optional[dict[str, Any]], Optional[str]]:
-    """Resolve one supporting_values entry - always a literal match, never
-    an inferred derived value (see _looks_like_misplaced_derived_value for
-    why a malformed derived value is rejected here rather than reinterpreted).
+    """Resolve one supporting_values entry. The model must say WHERE the
+    value came from: {"value": ..., "of": <cited call>, "path": [...]} and
+    the validator checks that the cited result at that exact path equals
+    that value. There is no searching for the value and no fallback to it
+    (a search reintroduces the ambiguity this removes: a first match can be
+    another driver's row, so "RUS_grid = 1" was once recorded as sourced
+    from Hamilton's row - a confident, inspectable, wrong trail).
 
-    Returns (resolved_record, failure_reason) - exactly one is None. A
-    resolved_record always carries a "path" so the accepted Finding is
-    auditable to a specific field, not merely "traceable somewhere".
+    `of` may be omitted only when the finding cites exactly one tool call,
+    where it is unambiguous rather than guessed. `path` is resolved exactly
+    like a derived value's path (_resolve_data_path: dict keys and integer
+    indices relative to the result's data, no wildcards, no filters).
+
+    Returns (resolved_record, failure_reason) - exactly one is None. The
+    record carries the exact path, so the accepted Finding's citation is
+    correct by construction.
     """
     if _looks_like_misplaced_derived_value(label, raw_value):
         return None, (
             f"supporting_values entry {label!r} looks like part of a derived value "
-            "(op/of/value) supplied as a literal - a derived (count/min/max) value "
+            "(op/of/value) supplied as a literal - a derived (count/min/max/list) value "
             "must be its own {label, op, of, value} object in the separate "
             "derived_values list, never a key or value inside supporting_values"
         )
 
-    for entry in matched_entries:
-        path = _find_value_path(raw_value, entry.result)
-        if path is not None:
-            return (
-                {"value": raw_value, "tool": entry.tool_name, "arguments": entry.arguments, "path": path},
-                None,
-            )
-    return None, (
-        f"supporting_values entry {label!r}={raw_value!r} does not appear in the "
-        "result of any cited tool call"
+    shape = (
+        f"supporting_values entry {label!r} must be an object "
+        '{"value": ..., "of": <cited tool call>, "path": [...]} saying exactly where in a '
+        f"cited result the value sits, got {raw_value!r}"
     )
+    if not isinstance(raw_value, dict) or "value" not in raw_value:
+        return None, shape
+    path = raw_value.get("path")
+    if not isinstance(path, list) or not path:
+        return None, shape
+
+    of = raw_value.get("of")
+    if of is None:
+        if len(matched_entries) != 1:
+            return None, (
+                f"supporting_values entry {label!r} omits 'of', which is only allowed when the "
+                "finding cites exactly one tool call - name the call this value comes from"
+            )
+        source = matched_entries[0]
+    else:
+        source = _find_matching_call(of, matched_entries) if isinstance(of, dict) else None
+        if source is None:
+            return None, (
+                f"supporting_values entry {label!r} has an 'of' {of!r} that does not match any "
+                "of this finding's own cited tool_calls"
+            )
+
+    ok, actual, path_repr = _resolve_data_path(source.result.get("data"), path)
+    if not ok:
+        return None, (
+            f"supporting_values entry {label!r}: path {path!r} does not resolve within the "
+            "cited result - check the exact key names/indices"
+        )
+    if actual is None or isinstance(actual, (dict, list, bool)):
+        return None, (
+            f"supporting_values entry {label!r}: path {path!r} resolves to {actual!r}, which is "
+            "not a string or number - point at the scalar field itself"
+        )
+    if not _values_equal(raw_value["value"], actual):
+        return None, (
+            f"supporting_values entry {label!r}: claimed {raw_value['value']!r} but the cited "
+            f"result at path {path_repr} is {actual!r}"
+        )
+    return {"value": actual, "tool": source.tool_name, "arguments": source.arguments, "path": path_repr}, None
 
 
 def _resolve_derived_value(
@@ -856,19 +884,6 @@ def _find_typed_identifier(text: str, lexicon: list[tuple[str, str, "re.Pattern[
 _PATH_STEP = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
 
 
-def _find_all_value_paths(value: Any, payload: Any, path: str = "") -> Iterator[str]:
-    """Every path at which `value` occurs in `payload` (unlike
-    _find_value_path, which stops at the first)."""
-    if isinstance(payload, dict):
-        for key, sub in payload.items():
-            yield from _find_all_value_paths(value, sub, f"{path}.{key}" if path else key)
-    elif isinstance(payload, list):
-        for index, item in enumerate(payload):
-            yield from _find_all_value_paths(value, item, f"{path}[{index}]")
-    elif _values_equal(value, payload):
-        yield path
-
-
 def _parent_path(path: str) -> str:
     if path.endswith("]"):
         return path[: path.rindex("[")]
@@ -918,82 +933,60 @@ def _bind_identifier_siblings(
 
     Every string identifier (a driver code, full name or team) bound in
     supporting_values must be accompanied by at least one OTHER, non-
-    identifier value bound from the SAME record - the same parent object in
-    the same cited result: "Charles Leclerc" from data.drivers[k].full_name
-    forces a second binding from data.drivers[k].<something> such as
-    finish_position, grid_position or status. This does NOT prove the
-    sentence uses that fact correctly (verb-level checking is a judgment
-    about meaning, assigned to the Phase 3 critic). What it does is put the
-    role-bearing fact INSIDE the finding, from the same row as the name, so
-    a wrong-winner claim must carry the wrong driver's real finishing
-    position where a reader, the frontend and the critic can all see the
-    contradiction. The sibling need not appear in the rendered sentence.
+    identifier literal bound from the SAME record: the two explicit paths
+    must share a parent object in the same cited call's result ("Charles
+    Leclerc" from data.drivers[k].full_name forces a second binding from
+    data.drivers[k].<something>, e.g. finish_position, grid_position or
+    status). Paths are explicit (see _resolve_literal_value), so this is a
+    plain parent comparison - no searching, no "first place a value occurs".
 
-    The sibling is found by searching only the direct scalar fields of the
-    name's own record - never "the first place that value occurs in the
-    result", which could be another driver's row.
+    This does NOT prove the sentence uses that fact correctly (verb-level
+    checking is a judgment about meaning, assigned to the Phase 3 critic).
+    It puts the role-bearing fact INSIDE the finding, from the same row as
+    the name, so a wrong-winner claim must carry the wrong driver's real
+    finishing position where a reader, the frontend and the critic can all
+    see the contradiction. The sibling need not appear in the sentence.
 
     Derived `list` values are not subject to this: the role is carried by
-    the list they are plucked from (e.g. path ["retirements"]), which is
-    recorded in the finding.
+    the list they are plucked from (e.g. path ["retirements"]).
 
-    On success the identifier's record gains "sibling" (label, value, paths -
-    every field of the row that holds it) and "source_record" (the scalar fields of the whole row it came from) -
-    the citation a frontend can show when a name is clicked - and its
-    "path"/"tool"/"arguments" are re-pointed at that row.
+    On success the identifier's record gains "sibling" (label, value, path)
+    and "source_record" (the scalar fields of the whole row it came from) -
+    the citation a frontend can show when a name is clicked.
     """
-    candidates = {
-        label: rec["value"]
-        for label, rec in resolved_supporting.items()
-        if rec["value"] is not None
-        and isinstance(rec["value"], (str, int, float))
-        and not isinstance(rec["value"], bool)
-        and not (isinstance(rec["value"], str) and rec["value"] in identifier_strings)
-    }
+    def is_identifier(rec: dict[str, Any]) -> bool:
+        return isinstance(rec["value"], str) and rec["value"] in identifier_strings
+
     for label, rec in resolved_supporting.items():
-        value = rec["value"]
-        if not (isinstance(value, str) and value in identifier_strings):
+        if not is_identifier(rec):
             continue
-        bound = False
-        for entry in matched_entries:
-            for path in _find_all_value_paths(value, entry.result):
-                parent = _parent_path(path)
-                found, record = _navigate(entry.result, parent)
-                if not found or not isinstance(record, dict):
-                    continue
-                fields = _scalar_fields(record)
-                for other_label, other_value in candidates.items():
-                    # A value can equal several fields of the same row (a
-                    # winner's 1 is both grid_position and finish_position),
-                    # so every matching field is recorded, not just the first.
-                    matching = [
-                        f"{parent}.{key}"
-                        for key, field_value in fields.items()
-                        if field_value is not None and _values_equal(other_value, field_value)
-                    ]
-                    if matching:
-                        rec.update(
-                            {
-                                "tool": entry.tool_name,
-                                "arguments": entry.arguments,
-                                "path": path,
-                                "sibling": {"label": other_label, "value": other_value, "paths": matching},
-                                "source_record": fields,
-                            }
-                        )
-                        bound = True
-                        break
-                if bound:
-                    break
-            if bound:
-                break
-        if not bound:
+        parent = _parent_path(rec["path"])
+        call = {"tool": rec["tool"], "arguments": rec["arguments"]}
+        source = _find_matching_call(call, matched_entries)
+        found, record = _navigate(source.result, parent) if source is not None else (False, None)
+        sibling_label = next(
+            (
+                other_label
+                for other_label, other in resolved_supporting.items()
+                if other_label != label
+                and not is_identifier(other)
+                and other["tool"] == rec["tool"]
+                and other["arguments"] == rec["arguments"]
+                and _parent_path(other["path"]) == parent
+            ),
+            None,
+        )
+        if not (found and isinstance(record, dict)) or sibling_label is None:
             return (
-                f"supporting_values entry {label!r}={value!r} is a driver/team identifier bound "
-                "without a sibling value from the same record - also bind a non-identifier value "
-                "from the same row of the cited result (e.g. that driver's finish_position, "
-                "grid_position or status), so the role behind the name is inside the finding"
+                f"supporting_values entry {label!r}={rec['value']!r} is a driver/team identifier bound "
+                "without a sibling value from the same record - also bind, with its own path, a "
+                "non-identifier value from the same row of the cited result (e.g. that driver's "
+                "finish_position, grid_position or status), so the role behind the name is inside "
+                "the finding"
             )
+        sibling = resolved_supporting[sibling_label]
+        rec["sibling"] = {"label": sibling_label, "value": sibling["value"], "path": sibling["path"]}
+        rec["source_record"] = _scalar_fields(record)
     return None
 
 
@@ -1087,7 +1080,7 @@ def _validate_and_filter_findings(
     """The structural (code-level) enforcement this milestone exists to
     build: a finding survives only if every tool call it cites really
     happened, every value it cites either literally appears in a cited
-    call's result (recorded by exact path - see _find_value_path) or is a
+    call's result at the exact path the model named (see _resolve_literal_value) or is a
     count/min/max the validator independently recomputes and confirms
     matches the model's claim (see _compute_derived_value), AND the claim
     and every caveat are templates whose slots bind to those validated
