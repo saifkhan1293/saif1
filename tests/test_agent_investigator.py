@@ -747,6 +747,91 @@ def test_identifier_only_this_sessions_roster_is_the_lexicon():
     assert rejected == []
 
 
+# --- sibling binding: a name must carry a value from its own record ---
+
+
+def _monaco_summary_log():
+    args = {"year": YEAR, "round_number": 8, "session_type": "R"}
+    data = agent_tools.get_session_summary(YEAR, 8, "R").data
+    return _summary_log(data=data, args=args), args
+
+
+def _monaco_winner_finding(args, supporting, template="{name} won the race."):
+    return _template_finding(template, supporting=supporting, call_args=args)
+
+
+def test_sibling_the_monaco_run_1_winner_claim_is_rejected_without_a_same_record_value():
+    """The verbatim shape from the live run: a name and a team bound, no
+    finishing position, "won ... from pole position" typed around them. It
+    proved only that the strings exist in the roster."""
+    log, args = _monaco_summary_log()
+    finding = _monaco_winner_finding(
+        args, {"LEC_winner": "Charles Leclerc", "LEC_team": "Ferrari"},
+        template="{LEC_winner} won the {year} Monaco Grand Prix from pole position for {LEC_team}",
+    )
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
+    assert accepted == []
+    assert "without a sibling value from the same record" in rejected[0].reason
+    assert "Charles Leclerc" in rejected[0].reason
+
+
+def test_sibling_same_record_position_is_bound_recorded_and_surfaced_in_the_citation():
+    log, args = _monaco_summary_log()
+    finding = _monaco_winner_finding(args, {"LEC_winner": "Charles Leclerc", "LEC_finish": 1}, "{LEC_winner} won the race.")
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
+    assert rejected == []
+    record = accepted[0].supporting_values["LEC_winner"]
+    assert record["sibling"]["label"] == "LEC_finish"
+    parent = record["path"].rsplit(".", 1)[0]
+    assert parent + ".finish_position" in record["sibling"]["paths"]
+    assert parent + ".grid_position" in record["sibling"]["paths"]  # a winner's 1 is both, and both are recorded
+    # (b) the citation carries the whole row, so a reader can see the role
+    assert record["source_record"]["full_name"] == "Charles Leclerc"
+    assert record["source_record"]["finish_position"] == 1
+    assert record["source_record"]["grid_position"] == 1
+    assert "nested_list" not in record["source_record"]
+
+
+def test_sibling_wrong_driver_cannot_borrow_the_winners_position():
+    """Substituting another driver's name no longer validates identically:
+    Verstappen's own row has finish_position 6, so binding the winner's 1
+    beside his name is rejected. Carrying his real position is allowed -
+    and puts the contradiction with "won" in the finding, visible."""
+    log, args = _monaco_summary_log()
+    borrowed = _monaco_winner_finding(args, {"VER_winner": "Max Verstappen", "finish": 1}, "{VER_winner} won the race.")
+    accepted, rejected = _validate_and_filter_findings([borrowed], log, YEAR, 8, _MONACO_ROSTER)
+    assert accepted == []
+    assert "without a sibling" in rejected[0].reason
+
+    honest = _monaco_winner_finding(args, {"VER_winner": "Max Verstappen", "finish": 6}, "{VER_winner} won the race.")
+    accepted, rejected = _validate_and_filter_findings([honest], log, YEAR, 8, _MONACO_ROSTER)
+    assert rejected == []
+    assert accepted[0].supporting_values["VER_winner"]["source_record"]["finish_position"] == 6
+
+
+def test_sibling_must_not_itself_be_an_identifier_name_plus_team_is_not_enough():
+    log, args = _monaco_summary_log()
+    finding = _monaco_winner_finding(args, {"name": "Charles Leclerc", "team": "Ferrari"})
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
+    assert accepted == []
+
+
+def test_sibling_a_number_that_exists_elsewhere_in_the_result_does_not_count():
+    """LEC's row has no 6 in it; Verstappen's finish_position is 6 elsewhere
+    in the same result. "Somewhere in the result" is not "the same record"."""
+    log, args = _monaco_summary_log()
+    finding = _monaco_winner_finding(args, {"name": "Charles Leclerc", "other_drivers_finish": 6})
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
+    assert accepted == []
+
+
+def test_sibling_non_identifier_strings_need_no_sibling():
+    log, args = _monaco_summary_log()
+    finding = _template_finding("Status was {status}.", supporting={"status": "Retired"}, call_args=args)
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 8, _MONACO_ROSTER)
+    assert rejected == []
+
+
 # --- derived_values 'path' into a dict-shaped result (Required 2) ---
 
 
@@ -927,7 +1012,7 @@ def test_investigate_session_repair_turn_allows_fixing_a_hallucinated_citation()
         "findings": [
             {
                 "claim_template": "{driver_code} made {count} pit stops.",
-                "supporting_values": {"driver_code": "VER"},
+                "supporting_values": {"driver_code": "VER", "first_stop_in_lap": 17},
                 "derived_values": [
                     {"label": "count", "op": "count", "of": {"tool": "get_pit_stops", "arguments": pit_stops_call}, "value": 2}
                 ],

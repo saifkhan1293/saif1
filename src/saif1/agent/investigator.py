@@ -50,7 +50,7 @@ import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from saif1.agent.adapter import build_anthropic_tools, call_tool
 from saif1.aggregation import load_season_index
@@ -150,6 +150,16 @@ with op "list": {"label": "retiree_names", "op": "list", "of": <the \
 get_notable_candidates call>, "path": ["retirements"], "field": "full_name", \
 "value": ["Esteban Ocon", ...]} where value is exactly the names in the \
 list's own order, then written as {retiree_names} (rendered "A, B and C").
+
+A bound name must carry its own row's facts. When you bind a driver or \
+team string in supporting_values, ALSO bind at least one non-name value \
+from that same driver's row of the same result - typically that driver's \
+finish_position, grid_position or status (it need not appear in the \
+sentence). Binding "Charles Leclerc" alone proves only that he is on the \
+roster; a claim that someone won, started on pole, or retired must be \
+backed by THAT driver's own position/status, not another driver's. A name \
+bound without a same-row value is rejected. (Names inside a derived "list" \
+value are exempt - the list you pluck them from already says what they are.)
 
 2. Never assert a cause your tools cannot support. "VER was 0.4s faster than \
 PER on the medium compound" is a claim your tools can support. "Red Bull ran \
@@ -843,6 +853,150 @@ def _find_typed_identifier(text: str, lexicon: list[tuple[str, str, "re.Pattern[
     return None
 
 
+_PATH_STEP = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
+
+
+def _find_all_value_paths(value: Any, payload: Any, path: str = "") -> Iterator[str]:
+    """Every path at which `value` occurs in `payload` (unlike
+    _find_value_path, which stops at the first)."""
+    if isinstance(payload, dict):
+        for key, sub in payload.items():
+            yield from _find_all_value_paths(value, sub, f"{path}.{key}" if path else key)
+    elif isinstance(payload, list):
+        for index, item in enumerate(payload):
+            yield from _find_all_value_paths(value, item, f"{path}[{index}]")
+    elif _values_equal(value, payload):
+        yield path
+
+
+def _parent_path(path: str) -> str:
+    if path.endswith("]"):
+        return path[: path.rindex("[")]
+    return path.rsplit(".", 1)[0] if "." in path else ""
+
+
+def _navigate(payload: Any, path: str) -> tuple[bool, Any]:
+    current = payload
+    for match in _PATH_STEP.finditer(path):
+        key, index = match.group(1), match.group(2)
+        if key is not None:
+            if not isinstance(current, dict) or key not in current:
+                return False, None
+            current = current[key]
+        else:
+            if not isinstance(current, list) or int(index) >= len(current):
+                return False, None
+            current = current[int(index)]
+    return True, current
+
+
+def _identifier_strings(roster: list[dict[str, Any]]) -> set[str]:
+    """Exact strings that name a driver or team in this session - the
+    values a name/role gap can hide behind."""
+    found: set[str] = set()
+    for entry in roster:
+        for key in ("driver", "full_name", "team"):
+            if isinstance(entry.get(key), str):
+                found.add(entry[key])
+    return found
+
+
+def _scalar_fields(record: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in record.items() if v is None or isinstance(v, (str, int, float, bool))}
+
+
+def _bind_identifier_siblings(
+    resolved_supporting: dict[str, dict[str, Any]],
+    matched_entries: list[ToolCallLogEntry],
+    identifier_strings: set[str],
+) -> Optional[str]:
+    """Sibling binding, added after review found that "{LEC_winner} won the
+    2024 Monaco Grand Prix from pole position" validated while proving only
+    that Charles Leclerc exists in the roster - any other driver's name would
+    have validated identically (a wrong-winner claim with a clean audit
+    trail).
+
+    Every string identifier (a driver code, full name or team) bound in
+    supporting_values must be accompanied by at least one OTHER, non-
+    identifier value bound from the SAME record - the same parent object in
+    the same cited result: "Charles Leclerc" from data.drivers[k].full_name
+    forces a second binding from data.drivers[k].<something> such as
+    finish_position, grid_position or status. This does NOT prove the
+    sentence uses that fact correctly (verb-level checking is a judgment
+    about meaning, assigned to the Phase 3 critic). What it does is put the
+    role-bearing fact INSIDE the finding, from the same row as the name, so
+    a wrong-winner claim must carry the wrong driver's real finishing
+    position where a reader, the frontend and the critic can all see the
+    contradiction. The sibling need not appear in the rendered sentence.
+
+    The sibling is found by searching only the direct scalar fields of the
+    name's own record - never "the first place that value occurs in the
+    result", which could be another driver's row.
+
+    Derived `list` values are not subject to this: the role is carried by
+    the list they are plucked from (e.g. path ["retirements"]), which is
+    recorded in the finding.
+
+    On success the identifier's record gains "sibling" (label, value, paths -
+    every field of the row that holds it) and "source_record" (the scalar fields of the whole row it came from) -
+    the citation a frontend can show when a name is clicked - and its
+    "path"/"tool"/"arguments" are re-pointed at that row.
+    """
+    candidates = {
+        label: rec["value"]
+        for label, rec in resolved_supporting.items()
+        if rec["value"] is not None
+        and isinstance(rec["value"], (str, int, float))
+        and not isinstance(rec["value"], bool)
+        and not (isinstance(rec["value"], str) and rec["value"] in identifier_strings)
+    }
+    for label, rec in resolved_supporting.items():
+        value = rec["value"]
+        if not (isinstance(value, str) and value in identifier_strings):
+            continue
+        bound = False
+        for entry in matched_entries:
+            for path in _find_all_value_paths(value, entry.result):
+                parent = _parent_path(path)
+                found, record = _navigate(entry.result, parent)
+                if not found or not isinstance(record, dict):
+                    continue
+                fields = _scalar_fields(record)
+                for other_label, other_value in candidates.items():
+                    # A value can equal several fields of the same row (a
+                    # winner's 1 is both grid_position and finish_position),
+                    # so every matching field is recorded, not just the first.
+                    matching = [
+                        f"{parent}.{key}"
+                        for key, field_value in fields.items()
+                        if field_value is not None and _values_equal(other_value, field_value)
+                    ]
+                    if matching:
+                        rec.update(
+                            {
+                                "tool": entry.tool_name,
+                                "arguments": entry.arguments,
+                                "path": path,
+                                "sibling": {"label": other_label, "value": other_value, "paths": matching},
+                                "source_record": fields,
+                            }
+                        )
+                        bound = True
+                        break
+                if bound:
+                    break
+            if bound:
+                break
+        if not bound:
+            return (
+                f"supporting_values entry {label!r}={value!r} is a driver/team identifier bound "
+                "without a sibling value from the same record - also bind a non-identifier value "
+                "from the same row of the cited result (e.g. that driver's finish_position, "
+                "grid_position or status), so the role behind the name is inside the finding"
+            )
+    return None
+
+
 def _bind_template(
     source: str,
     template: Any,
@@ -948,6 +1102,7 @@ def _validate_and_filter_findings(
     accepted: list[Finding] = []
     rejected: list[RejectedFinding] = []
     lexicon = _build_identifier_lexicon(roster)
+    identifier_strings = _identifier_strings(roster)
 
     for raw in raw_findings:
         claim_template = raw.get("claim_template")
@@ -1010,6 +1165,9 @@ def _validate_and_filter_findings(
                 if failure_reason is not None:
                     break
                 resolved_derived[label] = resolved
+
+        if failure_reason is None:
+            failure_reason = _bind_identifier_siblings(resolved_supporting, matched_entries, identifier_strings)
 
         rendered_claim: str = ""
         rendered_caveats: list[str] = []
