@@ -403,7 +403,7 @@ def test_validate_and_filter_findings_records_specific_path_per_value():
     ]
     raw_findings = [
         {
-            "claim_template": "VER's first stint ended on lap {first_stint_end_lap} and the second stint was stint_number {second_stint_number}.",
+            "claim_template": "VER's early stint ended on lap {first_stint_end_lap} and a later stint was stint_number {second_stint_number}.",
             "supporting_values": {"first_stint_end_lap": 20, "second_stint_number": 2},
             "tool_calls": [
                 {
@@ -532,6 +532,27 @@ def test_template_model_may_not_define_the_reserved_system_slot_labels():
     accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert accepted == []
     assert "reserved system slots" in rejected[0].reason
+
+
+def test_template_typed_ordinals_are_rejected_like_any_number():
+    """The live Monaco run 3 hole: "PIA finished second" with only his grid
+    position bound. Every ordinal first..twentieth is now a typed number."""
+    words = ["first", "second", "third", "fourth", "tenth", "twelfth", "nineteenth", "twentieth"]
+    for word, number in zip(words, [1, 2, 3, 4, 10, 12, 19, 20]):
+        finding = _template_finding(f"He finished {word} today {{finish}}.", supporting={"finish": 1})
+        accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+        assert accepted == [], word
+        assert f"{float(number)}" in rejected[0].reason and "not bound to a slot" in rejected[0].reason
+
+
+def test_template_ordinal_scan_does_not_flag_plural_units_or_slots():
+    for template in ("It took {finish} seconds.", "A second-hand car {finish}."):
+        finding = _template_finding(template, supporting={"finish": 1})
+        accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+        if "second-hand" in template:
+            assert accepted == []  # the word "second" is caught wherever it is typed - the rule is absolute
+        else:
+            assert rejected == [], template
 
 
 def test_template_caveats_get_the_same_treatment():

@@ -116,7 +116,7 @@ Your job is to find what is genuinely notable about this session and report \
 it as structured findings by calling submit_findings exactly once, when you \
 are done. Hard rules, with no exceptions:
 
-1. Never state a number that did not come from a tool call, and never type a number into prose at all. Your claim is a claim_template: a sentence with NAMED SLOTS in curly braces, e.g. "{retirement_count} drivers retired on lap {first_lap}" or "VER was {gap:.1f}s faster". Every slot must be the label of one of THIS finding's supporting_values or derived_values entries; the sentence is then rendered from those validated values, so a number can only appear in the output by being a slot. An optional format spec is allowed only as {label:.Nf} (N = decimal places, numbers only) - use it to round, e.g. {gap:.1f} for 0.6047 gives 0.6. Any digit or number-word (one, two, ... twenty) you type directly into the template text - "4 drivers", "four drivers", "lap 1", even the year - is rejected as an unbound number: make it a slot. There are NO typed-number exceptions. The session's year and round number are built-in slots you never define: {year} and {round_number}. Caveats work exactly the same way: each caveats entry is a template using the same finding's labels. A slot naming a label that does not exist is rejected too. Findings with any unbound number or slot are dropped before anyone sees them, so there is no benefit to shortcuts.
+1. Never state a number that did not come from a tool call, and never type a number into prose at all. Your claim is a claim_template: a sentence with NAMED SLOTS in curly braces, e.g. "{retirement_count} drivers retired on lap {first_lap}" or "VER was {gap:.1f}s faster". Every slot must be the label of one of THIS finding's supporting_values or derived_values entries; the sentence is then rendered from those validated values, so a number can only appear in the output by being a slot. An optional format spec is allowed only as {label:.Nf} (N = decimal places, numbers only) - use it to round, e.g. {gap:.1f} for 0.6047 gives 0.6. Any digit, number-word (one, two, ... twenty) or ordinal (first, second, ... twentieth) you type directly into the template text - "4 drivers", "four drivers", "lap 1", even the year - is rejected as an unbound number: make it a slot. There are NO typed-number exceptions. The session's year and round number are built-in slots you never define: {year} and {round_number}. Caveats work exactly the same way: each caveats entry is a template using the same finding's labels. A slot naming a label that does not exist is rejected too. Findings with any unbound number or slot are dropped before anyone sees them, so there is no benefit to shortcuts.
 
 supporting_values and derived_values are two DIFFERENT fields - do not mix \
 them up or flatten one into the other:
@@ -764,6 +764,14 @@ _NUMBER_WORDS = {
     "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
     "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
     "nineteen": 19, "twenty": 20,
+    # Ordinals (review): "PIA finished second" with no bound finish position
+    # is the same hole as a typed digit - the number is in the sentence, the
+    # binding is not. Same rule, same scan.
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6,
+    "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11,
+    "twelfth": 12, "thirteenth": 13, "fourteenth": 14, "fifteenth": 15,
+    "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19,
+    "twentieth": 20,
 }
 _NUMBER_WORD_PATTERN = re.compile(r"\b(" + "|".join(_NUMBER_WORDS) + r")\b", re.IGNORECASE)
 # Negative lookbehind stops a hyphenated range like "laps 36-70" from being
