@@ -543,6 +543,118 @@ Known limits that remain:
   that restates nothing, passes: it has no unbound number or name. Whether a
   caveat is substantive is the Phase 3 critic's job, not this validator's.
 
+## What the validator guarantees, and what it does not
+
+**Guaranteed structurally** (a finding that violates any of these is dropped):
+every tool call a finding cites was really made; every number and every name
+in the rendered sentence and caveats is a slot bound to a value that appears
+in a cited result (or is recomputed by the validator: count/min/max/list); no
+number, driver code, driver name or team name of the session is typed as
+prose; and every bound driver/team string carries at least one non-name value
+from its own row of the same result (sibling binding), recorded with the row
+it came from.
+
+**Not guaranteed, by design: what the sentence around the slots asserts.**
+Templates verify that the *facts bound into* a claim are real and tied to a
+source; they do not verify that the words connecting them are true. Verb-level
+checking - does "won" match `finish_position` 1, does "from pole position"
+match `grid_position` 1 - is a judgment about a sentence's meaning, not a
+structural property. It is assigned to the Phase 3 critic explicitly; no verb
+lexicon is approved as a substitute.
+
+The clearest statement of the limit is a real accepted finding. This is the
+verbatim `submit_findings` input of Monaco 2024 run 1 from the fifth live
+harness run (`gemini-3.5-flash-lite`), which the validator ACCEPTED at the
+time:
+
+```json
+{
+  "findings": [
+    {
+      "supporting_values": {
+        "LEC_team": "Ferrari",
+        "LEC_winner": "Charles Leclerc"
+      },
+      "caveats": [
+        "{LEC_winner} started from pole position and maintained position throughout the race"
+      ],
+      "derived_values": [],
+      "tool_calls": [
+        {
+          "arguments": {
+            "year": 2024,
+            "session_type": "R",
+            "round_number": 8
+          },
+          "tool": "get_session_summary"
+        }
+      ],
+      "claim_template": "{LEC_winner} won the {year} Monaco Grand Prix from pole position for {LEC_team}"
+    }
+  ]
+}
+```
+
+It validated while proving only that "Charles Leclerc" and "Ferrari" appear
+in the roster: nothing bound "won" or "pole position", and any other driver's
+name would have validated identically - a wrong-winner claim with a clean
+audit trail. That specific hole is now narrowed by **sibling binding**: the
+same finding is rejected today, because `LEC_winner` has no non-name value
+from Charles Leclerc's own row. A finding that names a driver must now carry
+that driver's real `finish_position`, `grid_position` or `status` from the
+same record - so claiming the wrong driver won puts the contradiction (his
+real position) inside the finding, where a reader, the frontend's citation
+panel (which shows the source record for every bound name) and the critic can
+see it. Sibling binding does not check that the sentence uses that position
+correctly; that remains the critic's job.
+
+**Also not guaranteed: unnumbered, unnamed prose.** The same run's accepted
+caveats included, in that finding, `"{LEC_winner} started from pole position
+and maintained position throughout the race"` (see above), and in the British
+GP finding:
+
+```json
+{
+  "findings": [
+    {
+      "tool_calls": [
+        {
+          "tool": "get_session_summary",
+          "arguments": {
+            "round_number": 12,
+            "year": 2024,
+            "session_type": "R"
+          }
+        }
+      ],
+      "claim_template": "{HAM_name} won the {year} British Grand Prix (round {round_number}) driving for {HAM_team}, finishing ahead of {VER_name} and {NOR_name}.",
+      "caveats": [
+        "{HAM_name} had track position advantage during closing stages"
+      ],
+      "derived_values": [],
+      "supporting_values": {
+        "VER_name": "Max Verstappen",
+        "HAM_name": "Lewis Hamilton",
+        "HAM_team": "Mercedes",
+        "NOR_name": "Lando Norris"
+      }
+    }
+  ]
+}
+```
+
+- `"{HAM_name} had track position advantage during closing stages"` - no tool
+  exposes track position over time, so this is an assertion from the model's
+  own head, and it contains no number or name for the validator to catch.
+- `"... maintained position throughout the race"` - no tool exposes lap-by-lap
+  running order; nothing bound backs it.
+
+Numbers and identifiers are structurally guaranteed. Qualitative assertions
+are not, by design; the critic is where they are addressed. Anyone building on
+this surface - including any public question interface - must treat an
+accepted finding's *bound values and their citations* as verified and its
+*connecting prose* as unverified until the critic exists.
+
 ## Gaps - not built, needs new analysis logic
 
 Per the milestone's instruction: these are useful tools this specification
