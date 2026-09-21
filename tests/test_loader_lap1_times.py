@@ -120,4 +120,4 @@ def test_every_persisted_file_states_its_lap1_source_and_is_never_unavailable_or
         source = data["provenance"]["lap1_times_source"]
         seen[path.name] = source
         assert source == ("not_applicable" if data["session"]["session_type"] == "S" else "ergast"), path.name
-    assert len(seen) == 33
+    assert len(seen) >= 33  # the 33 originals plus the backfill

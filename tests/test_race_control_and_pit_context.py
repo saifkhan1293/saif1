@@ -197,7 +197,7 @@ def test_every_real_pit_stop_has_an_in_lap_entry_so_none_is_ever_unknown():
             total += 1
             assert stop["neutralisation_on_in_lap"] != "unknown", (path.name, stop)
             assert stop["conditions_on_in_lap"] is not None
-    assert total == 1018
+    assert total >= 1018  # the original 33 sessions alone had 1018
 
 
 # --- is_notable_message ---

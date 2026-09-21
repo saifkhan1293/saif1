@@ -1,0 +1,6366 @@
+{
+  "schema_version": "1.4",
+  "provenance": {
+    "data_source": "FastF1",
+    "fastf1_version": "3.8.3",
+    "saif1_methodology_version": "1.7.0",
+    "generated_at": "2026-09-21T17:56:36.540698+00:00",
+    "session_identifier": "2025-13-S",
+    "lap1_times_source": "not_applicable"
+  },
+  "session": {
+    "year": 2025,
+    "event_name": "Belgian Grand Prix",
+    "round_number": 13,
+    "session_type": "S",
+    "location": "Spa-Francorchamps",
+    "country": "Belgium",
+    "event_date": "2025-07-27",
+    "session_date": "2025-07-26T10:00:00"
+  },
+  "drivers": [
+    {
+      "driver": "VER",
+      "driver_number": "1",
+      "full_name": "Max Verstappen",
+      "team": "Red Bull Racing",
+      "grid_position": 2,
+      "finish_position": 1,
+      "status": "Finished",
+      "points": 8.0,
+      "laps_completed": 15,
+      "finish_time_s": 1597.997
+    },
+    {
+      "driver": "PIA",
+      "driver_number": "81",
+      "full_name": "Oscar Piastri",
+      "team": "McLaren",
+      "grid_position": 1,
+      "finish_position": 2,
+      "status": "Finished",
+      "points": 7.0,
+      "laps_completed": 15,
+      "finish_time_s": 0.753
+    },
+    {
+      "driver": "NOR",
+      "driver_number": "4",
+      "full_name": "Lando Norris",
+      "team": "McLaren",
+      "grid_position": 3,
+      "finish_position": 3,
+      "status": "Finished",
+      "points": 6.0,
+      "laps_completed": 15,
+      "finish_time_s": 1.414
+    },
+    {
+      "driver": "LEC",
+      "driver_number": "16",
+      "full_name": "Charles Leclerc",
+      "team": "Ferrari",
+      "grid_position": 4,
+      "finish_position": 4,
+      "status": "Finished",
+      "points": 5.0,
+      "laps_completed": 15,
+      "finish_time_s": 10.176
+    },
+    {
+      "driver": "OCO",
+      "driver_number": "31",
+      "full_name": "Esteban Ocon",
+      "team": "Haas F1 Team",
+      "grid_position": 5,
+      "finish_position": 5,
+      "status": "Finished",
+      "points": 4.0,
+      "laps_completed": 15,
+      "finish_time_s": 13.789
+    },
+    {
+      "driver": "SAI",
+      "driver_number": "55",
+      "full_name": "Carlos Sainz",
+      "team": "Williams",
+      "grid_position": 6,
+      "finish_position": 6,
+      "status": "Finished",
+      "points": 3.0,
+      "laps_completed": 15,
+      "finish_time_s": 14.964
+    },
+    {
+      "driver": "BEA",
+      "driver_number": "87",
+      "full_name": "Oliver Bearman",
+      "team": "Haas F1 Team",
+      "grid_position": 7,
+      "finish_position": 7,
+      "status": "Finished",
+      "points": 2.0,
+      "laps_completed": 15,
+      "finish_time_s": 18.61
+    },
+    {
+      "driver": "HAD",
+      "driver_number": "6",
+      "full_name": "Isack Hadjar",
+      "team": "Racing Bulls",
+      "grid_position": 9,
+      "finish_position": 8,
+      "status": "Finished",
+      "points": 1.0,
+      "laps_completed": 15,
+      "finish_time_s": 19.119
+    },
+    {
+      "driver": "BOR",
+      "driver_number": "5",
+      "full_name": "Gabriel Bortoleto",
+      "team": "Kick Sauber",
+      "grid_position": 10,
+      "finish_position": 9,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 22.183
+    },
+    {
+      "driver": "LAW",
+      "driver_number": "30",
+      "full_name": "Liam Lawson",
+      "team": "Racing Bulls",
+      "grid_position": 11,
+      "finish_position": 10,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 22.897
+    },
+    {
+      "driver": "TSU",
+      "driver_number": "22",
+      "full_name": "Yuki Tsunoda",
+      "team": "Red Bull Racing",
+      "grid_position": 12,
+      "finish_position": 11,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 24.551
+    },
+    {
+      "driver": "RUS",
+      "driver_number": "63",
+      "full_name": "George Russell",
+      "team": "Mercedes",
+      "grid_position": 13,
+      "finish_position": 12,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 25.969
+    },
+    {
+      "driver": "STR",
+      "driver_number": "18",
+      "full_name": "Lance Stroll",
+      "team": "Aston Martin",
+      "grid_position": 15,
+      "finish_position": 13,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 26.595
+    },
+    {
+      "driver": "ALO",
+      "driver_number": "14",
+      "full_name": "Fernando Alonso",
+      "team": "Aston Martin",
+      "grid_position": 14,
+      "finish_position": 14,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 29.046
+    },
+    {
+      "driver": "HAM",
+      "driver_number": "44",
+      "full_name": "Lewis Hamilton",
+      "team": "Ferrari",
+      "grid_position": 18,
+      "finish_position": 15,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 30.175
+    },
+    {
+      "driver": "ALB",
+      "driver_number": "23",
+      "full_name": "Alexander Albon",
+      "team": "Williams",
+      "grid_position": 16,
+      "finish_position": 16,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 30.941
+    },
+    {
+      "driver": "ANT",
+      "driver_number": "12",
+      "full_name": "Kimi Antonelli",
+      "team": "Mercedes",
+      "grid_position": 19,
+      "finish_position": 17,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 31.981
+    },
+    {
+      "driver": "HUL",
+      "driver_number": "27",
+      "full_name": "Nico Hulkenberg",
+      "team": "Kick Sauber",
+      "grid_position": 17,
+      "finish_position": 18,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 32.867
+    },
+    {
+      "driver": "COL",
+      "driver_number": "43",
+      "full_name": "Franco Colapinto",
+      "team": "Alpine",
+      "grid_position": 20,
+      "finish_position": 19,
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 15,
+      "finish_time_s": 38.072
+    },
+    {
+      "driver": "GAS",
+      "driver_number": "10",
+      "full_name": "Pierre Gasly",
+      "team": "Alpine",
+      "grid_position": 8,
+      "finish_position": 20,
+      "status": "Retired",
+      "points": 0.0,
+      "laps_completed": 12,
+      "finish_time_s": null
+    }
+  ],
+  "race_pace": {
+    "representative_race_pace": [
+      {
+        "driver": "VER",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 106.41621428571428,
+        "median_lap_time_s": 106.415,
+        "best_lap_time_s": 106.052,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "PIA",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 106.4252857142857,
+        "median_lap_time_s": 106.462,
+        "best_lap_time_s": 106.061,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "NOR",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 106.37785714285714,
+        "median_lap_time_s": 106.4345,
+        "best_lap_time_s": 105.914,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "LEC",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.03707142857142,
+        "median_lap_time_s": 106.726,
+        "best_lap_time_s": 106.343,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "OCO",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.1935,
+        "median_lap_time_s": 107.17750000000001,
+        "best_lap_time_s": 106.772,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "SAI",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.22628571428572,
+        "median_lap_time_s": 107.2245,
+        "best_lap_time_s": 106.77,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "BEA",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.43735714285712,
+        "median_lap_time_s": 107.509,
+        "best_lap_time_s": 107.038,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "HAD",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.4265,
+        "median_lap_time_s": 107.376,
+        "best_lap_time_s": 106.973,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "BOR",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.58792307692306,
+        "median_lap_time_s": 107.513,
+        "best_lap_time_s": 107.086,
+        "usable_laps": 13,
+        "total_laps": 15
+      },
+      {
+        "driver": "LAW",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.61335714285714,
+        "median_lap_time_s": 107.5745,
+        "best_lap_time_s": 107.249,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "TSU",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.69114285714285,
+        "median_lap_time_s": 107.70949999999999,
+        "best_lap_time_s": 107.326,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "RUS",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.75514285714289,
+        "median_lap_time_s": 107.8515,
+        "best_lap_time_s": 107.278,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "STR",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.769,
+        "median_lap_time_s": 107.8035,
+        "best_lap_time_s": 107.307,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "ALO",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.91614285714286,
+        "median_lap_time_s": 107.885,
+        "best_lap_time_s": 107.444,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "HAM",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.89957142857142,
+        "median_lap_time_s": 107.95949999999999,
+        "best_lap_time_s": 107.201,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "ALB",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 108.02514285714287,
+        "median_lap_time_s": 107.91300000000001,
+        "best_lap_time_s": 107.419,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "ANT",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 108.00335714285714,
+        "median_lap_time_s": 108.022,
+        "best_lap_time_s": 106.698,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "HUL",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 108.12321428571431,
+        "median_lap_time_s": 108.114,
+        "best_lap_time_s": 107.575,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "COL",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 108.40842857142856,
+        "median_lap_time_s": 108.4605,
+        "best_lap_time_s": 107.944,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "GAS",
+        "policy": "representative_race_pace",
+        "mean_lap_time_s": 107.885,
+        "median_lap_time_s": 107.889,
+        "best_lap_time_s": 107.651,
+        "usable_laps": 9,
+        "total_laps": 12
+      }
+    ],
+    "green_flag_pace": [
+      {
+        "driver": "VER",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 106.41621428571428,
+        "median_lap_time_s": 106.415,
+        "best_lap_time_s": 106.052,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "PIA",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 106.4252857142857,
+        "median_lap_time_s": 106.462,
+        "best_lap_time_s": 106.061,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "NOR",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 106.37785714285714,
+        "median_lap_time_s": 106.4345,
+        "best_lap_time_s": 105.914,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "LEC",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.03707142857142,
+        "median_lap_time_s": 106.726,
+        "best_lap_time_s": 106.343,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "OCO",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.1935,
+        "median_lap_time_s": 107.17750000000001,
+        "best_lap_time_s": 106.772,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "SAI",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.22628571428572,
+        "median_lap_time_s": 107.2245,
+        "best_lap_time_s": 106.77,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "BEA",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.43735714285712,
+        "median_lap_time_s": 107.509,
+        "best_lap_time_s": 107.038,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "HAD",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.4265,
+        "median_lap_time_s": 107.376,
+        "best_lap_time_s": 106.973,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "BOR",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.58792307692306,
+        "median_lap_time_s": 107.513,
+        "best_lap_time_s": 107.086,
+        "usable_laps": 13,
+        "total_laps": 15
+      },
+      {
+        "driver": "LAW",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.61335714285714,
+        "median_lap_time_s": 107.5745,
+        "best_lap_time_s": 107.249,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "TSU",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.69114285714285,
+        "median_lap_time_s": 107.70949999999999,
+        "best_lap_time_s": 107.326,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "RUS",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.75514285714289,
+        "median_lap_time_s": 107.8515,
+        "best_lap_time_s": 107.278,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "STR",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.769,
+        "median_lap_time_s": 107.8035,
+        "best_lap_time_s": 107.307,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "ALO",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.91614285714286,
+        "median_lap_time_s": 107.885,
+        "best_lap_time_s": 107.444,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "HAM",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.89957142857142,
+        "median_lap_time_s": 107.95949999999999,
+        "best_lap_time_s": 107.201,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "ALB",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 108.02514285714287,
+        "median_lap_time_s": 107.91300000000001,
+        "best_lap_time_s": 107.419,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "ANT",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 108.00335714285714,
+        "median_lap_time_s": 108.022,
+        "best_lap_time_s": 106.698,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "HUL",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 108.12321428571431,
+        "median_lap_time_s": 108.114,
+        "best_lap_time_s": 107.575,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "COL",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 108.40842857142856,
+        "median_lap_time_s": 108.4605,
+        "best_lap_time_s": 107.944,
+        "usable_laps": 14,
+        "total_laps": 15
+      },
+      {
+        "driver": "GAS",
+        "policy": "green_flag_pace",
+        "mean_lap_time_s": 107.885,
+        "median_lap_time_s": 107.889,
+        "best_lap_time_s": 107.651,
+        "usable_laps": 9,
+        "total_laps": 12
+      }
+    ]
+  },
+  "stints": [
+    {
+      "driver": "ALB",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        108.645,
+        107.92,
+        107.422,
+        107.453,
+        107.419,
+        107.842,
+        107.841,
+        108.093,
+        107.578,
+        107.906,
+        108.022,
+        108.438,
+        109.2,
+        108.573
+      ]
+    },
+    {
+      "driver": "ALO",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        108.47,
+        107.714,
+        107.497,
+        107.444,
+        107.604,
+        107.685,
+        107.966,
+        107.962,
+        107.701,
+        107.808,
+        108.107,
+        108.505,
+        108.185,
+        108.178
+      ]
+    },
+    {
+      "driver": "ANT",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        108.676,
+        108.189,
+        107.902,
+        106.698,
+        107.351,
+        107.503,
+        108.104,
+        107.983,
+        107.849,
+        107.826,
+        108.061,
+        108.284,
+        108.679,
+        108.942
+      ]
+    },
+    {
+      "driver": "BEA",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        107.038,
+        107.517,
+        107.084,
+        107.683,
+        107.529,
+        107.078,
+        107.344,
+        107.404,
+        107.069,
+        107.554,
+        107.501,
+        107.643,
+        107.927,
+        107.752
+      ]
+    },
+    {
+      "driver": "BOR",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        107.086,
+        107.719,
+        107.279,
+        107.513,
+        107.482,
+        107.382,
+        107.525,
+        107.13,
+        107.766,
+        107.51,
+        107.735,
+        108.145,
+        107.902,
+        108.235
+      ]
+    },
+    {
+      "driver": "COL",
+      "stint_number": 1,
+      "compound": "SOFT",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        108.919,
+        108.41,
+        108.146,
+        108.152,
+        108.243,
+        108.025,
+        108.243,
+        108.687,
+        108.56,
+        108.686,
+        108.649,
+        108.543,
+        108.511,
+        107.944
+      ]
+    },
+    {
+      "driver": "GAS",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 12,
+      "stint_length": 12,
+      "lap_times_s": [
+        108.181,
+        107.944,
+        107.653,
+        107.692,
+        107.651,
+        107.803,
+        107.889,
+        107.744,
+        108.138,
+        108.014,
+        116.961
+      ]
+    },
+    {
+      "driver": "HAD",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        106.973,
+        107.516,
+        107.254,
+        107.708,
+        107.15,
+        107.379,
+        107.289,
+        107.373,
+        107.296,
+        107.428,
+        107.287,
+        107.579,
+        108.031,
+        107.708
+      ]
+    },
+    {
+      "driver": "HAM",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        108.667,
+        107.826,
+        107.201,
+        107.351,
+        107.661,
+        107.442,
+        107.992,
+        108.132,
+        107.526,
+        107.955,
+        108.183,
+        108.205,
+        108.489,
+        107.964
+      ]
+    },
+    {
+      "driver": "HUL",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        108.691,
+        108.623,
+        107.859,
+        108.337,
+        107.751,
+        107.711,
+        107.575,
+        107.794,
+        107.601,
+        107.944,
+        108.284,
+        108.372,
+        108.486,
+        108.697
+      ]
+    },
+    {
+      "driver": "LAW",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        107.249,
+        107.678,
+        107.364,
+        107.519,
+        107.588,
+        107.28,
+        107.525,
+        107.569,
+        107.471,
+        107.644,
+        107.58,
+        107.969,
+        107.93,
+        108.221
+      ]
+    },
+    {
+      "driver": "LEC",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        106.343,
+        106.64,
+        108.067,
+        106.982,
+        106.518,
+        106.35,
+        106.451,
+        106.718,
+        106.734,
+        106.856,
+        106.694,
+        107.081,
+        107.701,
+        109.384
+      ]
+    },
+    {
+      "driver": "NOR",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        106.524,
+        106.421,
+        106.424,
+        106.316,
+        105.914,
+        105.975,
+        106.059,
+        106.13,
+        106.509,
+        106.662,
+        106.445,
+        106.735,
+        106.534,
+        106.642
+      ]
+    },
+    {
+      "driver": "OCO",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        106.772,
+        107.161,
+        107.131,
+        107.194,
+        107.04,
+        106.848,
+        107.05,
+        107.257,
+        107.119,
+        107.273,
+        107.327,
+        107.468,
+        107.541,
+        107.528
+      ]
+    },
+    {
+      "driver": "PIA",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        106.184,
+        106.237,
+        106.372,
+        106.294,
+        106.061,
+        106.566,
+        106.291,
+        106.435,
+        106.536,
+        106.663,
+        106.531,
+        106.489,
+        106.553,
+        106.742
+      ]
+    },
+    {
+      "driver": "RUS",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        107.969,
+        107.57,
+        107.278,
+        107.363,
+        107.673,
+        107.852,
+        107.894,
+        107.617,
+        107.604,
+        107.964,
+        107.851,
+        107.854,
+        107.931,
+        108.152
+      ]
+    },
+    {
+      "driver": "SAI",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        107.01,
+        107.345,
+        107.378,
+        107.014,
+        107.028,
+        106.77,
+        107.129,
+        107.125,
+        107.131,
+        107.318,
+        107.345,
+        107.414,
+        107.655,
+        107.506
+      ]
+    },
+    {
+      "driver": "STR",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        108.198,
+        107.641,
+        107.435,
+        107.307,
+        107.815,
+        107.619,
+        108.107,
+        107.655,
+        107.847,
+        107.853,
+        107.829,
+        107.792,
+        107.72,
+        107.948
+      ]
+    },
+    {
+      "driver": "TSU",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        107.835,
+        107.584,
+        107.326,
+        107.409,
+        107.712,
+        107.683,
+        107.837,
+        107.731,
+        107.599,
+        108.059,
+        107.665,
+        107.707,
+        107.73,
+        107.799
+      ]
+    },
+    {
+      "driver": "VER",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "start_lap": 1,
+      "end_lap": 15,
+      "stint_length": 15,
+      "lap_times_s": [
+        106.269,
+        106.25,
+        106.191,
+        106.422,
+        106.052,
+        106.379,
+        106.394,
+        106.506,
+        106.651,
+        106.412,
+        106.418,
+        106.578,
+        106.707,
+        106.598
+      ]
+    }
+  ],
+  "tyre_degradation": [
+    {
+      "driver": "ALB",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.06190329670329833,
+      "usable_laps": 14
+    },
+    {
+      "driver": "ALO",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.03552087912087972,
+      "usable_laps": 14
+    },
+    {
+      "driver": "ANT",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.05520659340659194,
+      "usable_laps": 14
+    },
+    {
+      "driver": "BEA",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.038916483516485,
+      "usable_laps": 14
+    },
+    {
+      "driver": "BOR",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.05922590567327345,
+      "usable_laps": 13
+    },
+    {
+      "driver": "COL",
+      "stint_number": 1,
+      "compound": "SOFT",
+      "slope_s_per_lap": -0.0005450549450578821,
+      "usable_laps": 14
+    },
+    {
+      "driver": "GAS",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.011633823529416103,
+      "usable_laps": 9
+    },
+    {
+      "driver": "HAD",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.03609450549450436,
+      "usable_laps": 14
+    },
+    {
+      "driver": "HAM",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.03269450549450297,
+      "usable_laps": 14
+    },
+    {
+      "driver": "HUL",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.008068131868129295,
+      "usable_laps": 14
+    },
+    {
+      "driver": "LAW",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.048740659340659784,
+      "usable_laps": 14
+    },
+    {
+      "driver": "LEC",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.09543516483516801,
+      "usable_laps": 14
+    },
+    {
+      "driver": "NOR",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.026136263736262266,
+      "usable_laps": 14
+    },
+    {
+      "driver": "OCO",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.04430109890109993,
+      "usable_laps": 14
+    },
+    {
+      "driver": "PIA",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.036276923076922915,
+      "usable_laps": 14
+    },
+    {
+      "driver": "RUS",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.03381098901099079,
+      "usable_laps": 14
+    },
+    {
+      "driver": "SAI",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.033028571428571,
+      "usable_laps": 14
+    },
+    {
+      "driver": "STR",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.010786813186813366,
+      "usable_laps": 14
+    },
+    {
+      "driver": "TSU",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.017002197802198152,
+      "usable_laps": 14
+    },
+    {
+      "driver": "VER",
+      "stint_number": 1,
+      "compound": "MEDIUM",
+      "slope_s_per_lap": 0.03403736263736322,
+      "usable_laps": 14
+    }
+  ],
+  "compound_performance": [
+    {
+      "compound": "MEDIUM",
+      "median_lap_time_s": 107.535,
+      "usable_laps": 260
+    },
+    {
+      "compound": "SOFT",
+      "median_lap_time_s": 108.4605,
+      "usable_laps": 14
+    }
+  ],
+  "pit_stops": [
+    {
+      "driver": "GAS",
+      "in_lap": 12,
+      "compound_before": "MEDIUM",
+      "compound_after": null,
+      "pit_lane_time_s": null,
+      "tyre_life_in_lap": 18,
+      "fresh_before": false,
+      "tyre_life_out_lap": null,
+      "fresh_after": null
+    }
+  ],
+  "position_changes": [
+    {
+      "driver": "HAM",
+      "start_position": 18,
+      "finish_position": 15,
+      "positions_gained": 3,
+      "status": "Finished"
+    },
+    {
+      "driver": "STR",
+      "start_position": 15,
+      "finish_position": 13,
+      "positions_gained": 2,
+      "status": "Finished"
+    },
+    {
+      "driver": "ANT",
+      "start_position": 19,
+      "finish_position": 17,
+      "positions_gained": 2,
+      "status": "Finished"
+    },
+    {
+      "driver": "VER",
+      "start_position": 2,
+      "finish_position": 1,
+      "positions_gained": 1,
+      "status": "Finished"
+    },
+    {
+      "driver": "HAD",
+      "start_position": 9,
+      "finish_position": 8,
+      "positions_gained": 1,
+      "status": "Finished"
+    },
+    {
+      "driver": "BOR",
+      "start_position": 10,
+      "finish_position": 9,
+      "positions_gained": 1,
+      "status": "Finished"
+    },
+    {
+      "driver": "LAW",
+      "start_position": 11,
+      "finish_position": 10,
+      "positions_gained": 1,
+      "status": "Finished"
+    },
+    {
+      "driver": "TSU",
+      "start_position": 12,
+      "finish_position": 11,
+      "positions_gained": 1,
+      "status": "Finished"
+    },
+    {
+      "driver": "RUS",
+      "start_position": 13,
+      "finish_position": 12,
+      "positions_gained": 1,
+      "status": "Finished"
+    },
+    {
+      "driver": "COL",
+      "start_position": 20,
+      "finish_position": 19,
+      "positions_gained": 1,
+      "status": "Finished"
+    },
+    {
+      "driver": "NOR",
+      "start_position": 3,
+      "finish_position": 3,
+      "positions_gained": 0,
+      "status": "Finished"
+    },
+    {
+      "driver": "LEC",
+      "start_position": 4,
+      "finish_position": 4,
+      "positions_gained": 0,
+      "status": "Finished"
+    },
+    {
+      "driver": "OCO",
+      "start_position": 5,
+      "finish_position": 5,
+      "positions_gained": 0,
+      "status": "Finished"
+    },
+    {
+      "driver": "SAI",
+      "start_position": 6,
+      "finish_position": 6,
+      "positions_gained": 0,
+      "status": "Finished"
+    },
+    {
+      "driver": "BEA",
+      "start_position": 7,
+      "finish_position": 7,
+      "positions_gained": 0,
+      "status": "Finished"
+    },
+    {
+      "driver": "ALO",
+      "start_position": 14,
+      "finish_position": 14,
+      "positions_gained": 0,
+      "status": "Finished"
+    },
+    {
+      "driver": "ALB",
+      "start_position": 16,
+      "finish_position": 16,
+      "positions_gained": 0,
+      "status": "Finished"
+    },
+    {
+      "driver": "PIA",
+      "start_position": 1,
+      "finish_position": 2,
+      "positions_gained": -1,
+      "status": "Finished"
+    },
+    {
+      "driver": "HUL",
+      "start_position": 17,
+      "finish_position": 18,
+      "positions_gained": -1,
+      "status": "Finished"
+    },
+    {
+      "driver": "GAS",
+      "start_position": 8,
+      "finish_position": 20,
+      "positions_gained": -12,
+      "status": "Retired"
+    }
+  ],
+  "position_progression": [
+    {
+      "driver": "VER",
+      "first_lap": 1,
+      "positions": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "driver": "PIA",
+      "first_lap": 1,
+      "positions": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "driver": "NOR",
+      "first_lap": 1,
+      "positions": [
+        4,
+        4,
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    {
+      "driver": "LEC",
+      "first_lap": 1,
+      "positions": [
+        3,
+        3,
+        3,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ]
+    },
+    {
+      "driver": "OCO",
+      "first_lap": 1,
+      "positions": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ]
+    },
+    {
+      "driver": "SAI",
+      "first_lap": 1,
+      "positions": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    {
+      "driver": "BEA",
+      "first_lap": 1,
+      "positions": [
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
+      ]
+    },
+    {
+      "driver": "HAD",
+      "first_lap": 1,
+      "positions": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "driver": "BOR",
+      "first_lap": 1,
+      "positions": [
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9
+      ]
+    },
+    {
+      "driver": "LAW",
+      "first_lap": 1,
+      "positions": [
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10
+      ]
+    },
+    {
+      "driver": "TSU",
+      "first_lap": 1,
+      "positions": [
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        11
+      ]
+    },
+    {
+      "driver": "RUS",
+      "first_lap": 1,
+      "positions": [
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12,
+        12
+      ]
+    },
+    {
+      "driver": "STR",
+      "first_lap": 1,
+      "positions": [
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13,
+        13
+      ]
+    },
+    {
+      "driver": "ALO",
+      "first_lap": 1,
+      "positions": [
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    {
+      "driver": "HAM",
+      "first_lap": 1,
+      "positions": [
+        17,
+        17,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        15,
+        15
+      ]
+    },
+    {
+      "driver": "ALB",
+      "first_lap": 1,
+      "positions": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        15,
+        16,
+        16
+      ]
+    },
+    {
+      "driver": "ANT",
+      "first_lap": 1,
+      "positions": [
+        18,
+        18,
+        18,
+        18,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ]
+    },
+    {
+      "driver": "HUL",
+      "first_lap": 1,
+      "positions": [
+        16,
+        16,
+        17,
+        17,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18,
+        18
+      ]
+    },
+    {
+      "driver": "COL",
+      "first_lap": 1,
+      "positions": [
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19,
+        19
+      ]
+    },
+    {
+      "driver": "GAS",
+      "first_lap": 1,
+      "positions": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+      ]
+    }
+  ],
+  "gap_progression": [
+    {
+      "driver": "VER",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "gap_leader_s": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "driver": "PIA",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.626,
+        0.541,
+        0.528,
+        0.709,
+        0.581,
+        0.59,
+        0.777,
+        0.674,
+        0.603,
+        0.488,
+        0.739,
+        0.852,
+        0.763,
+        0.609,
+        0.753
+      ],
+      "gap_leader_s": [
+        0.626,
+        0.541,
+        0.528,
+        0.709,
+        0.581,
+        0.59,
+        0.777,
+        0.674,
+        0.603,
+        0.488,
+        0.739,
+        0.852,
+        0.763,
+        0.609,
+        0.753
+      ]
+    },
+    {
+      "driver": "NOR",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.467,
+        0.648,
+        0.429,
+        1.901,
+        1.923,
+        1.776,
+        1.185,
+        0.953,
+        0.648,
+        0.621,
+        0.62,
+        0.534,
+        0.78,
+        0.761,
+        0.661
+      ],
+      "gap_leader_s": [
+        1.951,
+        2.206,
+        2.377,
+        2.61,
+        2.504,
+        2.366,
+        1.962,
+        1.627,
+        1.251,
+        1.109,
+        1.359,
+        1.386,
+        1.543,
+        1.37,
+        1.414
+      ]
+    },
+    {
+      "driver": "LEC",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.858,
+        1.017,
+        1.42,
+        1.214,
+        1.88,
+        2.484,
+        2.859,
+        3.251,
+        3.839,
+        4.064,
+        4.258,
+        4.507,
+        4.853,
+        6.02,
+        8.762
+      ],
+      "gap_leader_s": [
+        1.484,
+        1.558,
+        1.948,
+        3.824,
+        4.384,
+        4.85,
+        4.821,
+        4.878,
+        5.09,
+        5.173,
+        5.617,
+        5.893,
+        6.396,
+        7.39,
+        10.176
+      ]
+    },
+    {
+      "driver": "OCO",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.956,
+        1.204,
+        1.944,
+        1.437,
+        1.649,
+        2.171,
+        2.669,
+        3.268,
+        3.807,
+        4.192,
+        4.609,
+        5.242,
+        5.629,
+        5.469,
+        3.613
+      ],
+      "gap_leader_s": [
+        2.907,
+        3.41,
+        4.321,
+        5.261,
+        6.033,
+        7.021,
+        7.49,
+        8.146,
+        8.897,
+        9.365,
+        10.226,
+        11.135,
+        12.025,
+        12.859,
+        13.789
+      ]
+    },
+    {
+      "driver": "SAI",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.716,
+        0.954,
+        1.138,
+        1.385,
+        1.205,
+        1.193,
+        1.115,
+        1.194,
+        1.062,
+        1.074,
+        1.119,
+        1.137,
+        1.083,
+        1.197,
+        1.175
+      ],
+      "gap_leader_s": [
+        3.623,
+        4.364,
+        5.459,
+        6.646,
+        7.238,
+        8.214,
+        8.605,
+        9.34,
+        9.959,
+        10.439,
+        11.345,
+        12.272,
+        13.108,
+        14.056,
+        14.964
+      ]
+    },
+    {
+      "driver": "BEA",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.691,
+        0.719,
+        0.891,
+        0.597,
+        1.266,
+        1.767,
+        2.075,
+        2.29,
+        2.569,
+        2.507,
+        2.743,
+        2.899,
+        3.128,
+        3.4,
+        3.646
+      ],
+      "gap_leader_s": [
+        4.314,
+        5.083,
+        6.35,
+        7.243,
+        8.504,
+        9.981,
+        10.68,
+        11.63,
+        12.528,
+        12.946,
+        14.088,
+        15.171,
+        16.236,
+        17.456,
+        18.61
+      ]
+    },
+    {
+      "driver": "HAD",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.661,
+        0.596,
+        0.595,
+        0.765,
+        0.79,
+        0.411,
+        0.712,
+        0.657,
+        0.626,
+        0.853,
+        0.727,
+        0.513,
+        0.449,
+        0.553,
+        0.509
+      ],
+      "gap_leader_s": [
+        4.975,
+        5.679,
+        6.945,
+        8.008,
+        9.294,
+        10.392,
+        11.392,
+        12.287,
+        13.154,
+        13.799,
+        14.815,
+        15.684,
+        16.685,
+        18.009,
+        19.119
+      ]
+    },
+    {
+      "driver": "BOR",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.626,
+        0.739,
+        0.942,
+        0.967,
+        0.772,
+        1.104,
+        1.107,
+        1.343,
+        1.1,
+        1.57,
+        1.652,
+        2.1,
+        2.666,
+        2.537,
+        3.064
+      ],
+      "gap_leader_s": [
+        5.601,
+        6.418,
+        7.887,
+        8.975,
+        10.066,
+        11.496,
+        12.499,
+        13.63,
+        14.254,
+        15.369,
+        16.467,
+        17.784,
+        19.351,
+        20.546,
+        22.183
+      ]
+    },
+    {
+      "driver": "LAW",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.536,
+        0.699,
+        0.658,
+        0.743,
+        0.749,
+        0.855,
+        0.753,
+        0.753,
+        1.192,
+        0.897,
+        1.031,
+        0.876,
+        0.7,
+        0.728,
+        0.714
+      ],
+      "gap_leader_s": [
+        6.137,
+        7.117,
+        8.545,
+        9.718,
+        10.815,
+        12.351,
+        13.252,
+        14.383,
+        15.446,
+        16.266,
+        17.498,
+        18.66,
+        20.051,
+        21.274,
+        22.897
+      ]
+    },
+    {
+      "driver": "TSU",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.565,
+        1.151,
+        1.057,
+        1.019,
+        0.909,
+        1.033,
+        1.436,
+        1.748,
+        1.91,
+        2.038,
+        2.453,
+        2.538,
+        2.276,
+        2.076,
+        1.654
+      ],
+      "gap_leader_s": [
+        6.702,
+        8.268,
+        9.602,
+        10.737,
+        11.724,
+        13.384,
+        14.688,
+        16.131,
+        17.356,
+        18.304,
+        19.951,
+        21.198,
+        22.327,
+        23.35,
+        24.551
+      ]
+    },
+    {
+      "driver": "RUS",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.522,
+        0.656,
+        0.642,
+        0.594,
+        0.548,
+        0.509,
+        0.678,
+        0.735,
+        0.621,
+        0.626,
+        0.531,
+        0.717,
+        0.864,
+        1.065,
+        1.418
+      ],
+      "gap_leader_s": [
+        7.224,
+        8.924,
+        10.244,
+        11.331,
+        12.272,
+        13.893,
+        15.366,
+        16.866,
+        17.977,
+        18.93,
+        20.482,
+        21.915,
+        23.191,
+        24.415,
+        25.969
+      ]
+    },
+    {
+      "driver": "STR",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.432,
+        0.661,
+        0.732,
+        0.889,
+        0.833,
+        0.975,
+        0.742,
+        0.955,
+        0.993,
+        1.236,
+        1.125,
+        1.103,
+        1.041,
+        0.83,
+        0.626
+      ],
+      "gap_leader_s": [
+        7.656,
+        9.585,
+        10.976,
+        12.22,
+        13.105,
+        14.868,
+        16.108,
+        17.821,
+        18.97,
+        20.166,
+        21.607,
+        23.018,
+        24.232,
+        25.245,
+        26.595
+      ]
+    },
+    {
+      "driver": "ALO",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.391,
+        0.663,
+        0.736,
+        0.798,
+        0.935,
+        0.724,
+        0.79,
+        0.649,
+        0.956,
+        0.81,
+        0.765,
+        1.043,
+        1.756,
+        2.221,
+        2.451
+      ],
+      "gap_leader_s": [
+        8.047,
+        10.248,
+        11.712,
+        13.018,
+        14.04,
+        15.592,
+        16.898,
+        18.47,
+        19.926,
+        20.976,
+        22.372,
+        24.061,
+        25.988,
+        27.466,
+        29.046
+      ]
+    },
+    {
+      "driver": "HAM",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.439,
+        0.415,
+        0.92,
+        0.699,
+        0.597,
+        0.839,
+        0.439,
+        0.59,
+        0.629,
+        0.577,
+        0.626,
+        0.787,
+        0.554,
+        1.343,
+        1.129
+      ],
+      "gap_leader_s": [
+        9.408,
+        11.806,
+        13.382,
+        14.392,
+        15.321,
+        16.93,
+        17.993,
+        19.591,
+        21.217,
+        22.092,
+        23.635,
+        25.4,
+        27.027,
+        28.809,
+        30.175
+      ]
+    },
+    {
+      "driver": "ALB",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.369,
+        0.544,
+        0.75,
+        0.675,
+        0.684,
+        0.499,
+        0.656,
+        0.531,
+        0.662,
+        0.539,
+        0.637,
+        0.552,
+        0.485,
+        0.157,
+        0.766
+      ],
+      "gap_leader_s": [
+        8.416,
+        10.792,
+        12.462,
+        13.693,
+        14.724,
+        16.091,
+        17.554,
+        19.001,
+        20.588,
+        21.515,
+        23.009,
+        24.613,
+        26.473,
+        28.966,
+        30.941
+      ]
+    },
+    {
+      "driver": "ANT",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.353,
+        0.362,
+        0.343,
+        0.386,
+        0.773,
+        0.463,
+        0.524,
+        0.636,
+        0.487,
+        0.81,
+        0.681,
+        0.559,
+        0.638,
+        0.671,
+        1.04
+      ],
+      "gap_leader_s": [
+        9.761,
+        12.168,
+        14.107,
+        15.818,
+        16.094,
+        17.393,
+        18.517,
+        20.227,
+        21.704,
+        22.902,
+        24.316,
+        25.959,
+        27.665,
+        29.637,
+        31.981
+      ]
+    },
+    {
+      "driver": "HUL",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.553,
+        0.599,
+        0.382,
+        1.04,
+        1.253,
+        1.653,
+        1.861,
+        1.332,
+        1.143,
+        0.895,
+        1.013,
+        1.236,
+        1.324,
+        1.131,
+        0.886
+      ],
+      "gap_leader_s": [
+        8.969,
+        11.391,
+        13.764,
+        15.432,
+        17.347,
+        19.046,
+        20.378,
+        21.559,
+        22.847,
+        23.797,
+        25.329,
+        27.195,
+        28.989,
+        30.768,
+        32.867
+      ]
+    },
+    {
+      "driver": "COL",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.42,
+        0.663,
+        0.884,
+        1.128,
+        1.329,
+        1.821,
+        2.135,
+        2.803,
+        3.696,
+        4.655,
+        5.397,
+        5.762,
+        5.933,
+        5.958,
+        5.205
+      ],
+      "gap_leader_s": [
+        10.181,
+        12.831,
+        14.991,
+        16.946,
+        18.676,
+        20.867,
+        22.513,
+        24.362,
+        26.543,
+        28.452,
+        30.726,
+        32.957,
+        34.922,
+        36.726,
+        38.072
+      ]
+    },
+    {
+      "driver": "GAS",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "gap_leader_s": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  ],
+  "session_status": [
+    {
+      "time_s": 4.071,
+      "status": "Inactive"
+    },
+    {
+      "time_s": 2839.303,
+      "status": "Started"
+    },
+    {
+      "time_s": 4437.497,
+      "status": "Finished"
+    },
+    {
+      "time_s": 4789.189,
+      "status": "Finalised"
+    },
+    {
+      "time_s": 5945.6,
+      "status": "Ends"
+    }
+  ],
+  "fastest_lap": {
+    "driver": "NOR",
+    "lap_number": 6,
+    "lap_time_s": 105.914
+  },
+  "race_control_messages": [
+    {
+      "time": "2025-07-26T09:30:01",
+      "lap": 1,
+      "category": "Flag",
+      "message": "GREEN LIGHT - PIT EXIT OPEN",
+      "flag": "GREEN",
+      "scope": "Track",
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:31:56",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 21",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 21,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:31:57",
+      "lap": 1,
+      "category": "Other",
+      "message": "DRS DISABLED IN ZONE 2",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:32:19",
+      "lap": 1,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 20",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 20,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:32:22",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 21",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 21,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:32:22",
+      "lap": 1,
+      "category": "Other",
+      "message": "DRS ENABLED IN ZONE 2",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:32:36",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 20",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 20,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:35:01",
+      "lap": 1,
+      "category": "Other",
+      "message": "PIT EXIT CLOSED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:36:27",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 14",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:36:51",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 14",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:36:51",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 15",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:38:10",
+      "lap": 1,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 17",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:38:44",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 17",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:38:48",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 15",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:40:58",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 17",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:42:03",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 17",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:42:11",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 17",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:43:20",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 17",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:44:01",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 20",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 20,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:44:14",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 15",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:44:45",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 15",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:45:15",
+      "lap": 1,
+      "category": "Other",
+      "message": "RISK OF RAIN FOR F1 SPRINT IS 0%",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:45:19",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 20",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 20,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:45:43",
+      "lap": 1,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 20",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 20,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:45:50",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 20",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 20,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:46:13",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 20",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 20,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:47:29",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 17",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:47:44",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 10",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 10,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:47:45",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 17",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 17,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:48:39",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 10",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 10,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:49:13",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 14",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:49:39",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 14",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:50:04",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 7",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 7,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:50:05",
+      "lap": 1,
+      "category": "Other",
+      "message": "DRS DISABLED IN ZONE 1",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:50:25",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 8",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 8,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:50:31",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 7",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 7,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:50:31",
+      "lap": 1,
+      "category": "Other",
+      "message": "DRS ENABLED IN ZONE 1",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:50:52",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 8",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 8,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:51:57",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 10",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 10,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:52:11",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 10",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 10,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:52:58",
+      "lap": 1,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 9",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:53:14",
+      "lap": 1,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 9",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T09:57:03",
+      "lap": 1,
+      "category": "Drs",
+      "message": "DRS DISABLED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": "DISABLED",
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:03:52",
+      "lap": 1,
+      "category": "Flag",
+      "message": "GREEN LIGHT - PIT EXIT OPEN",
+      "flag": "GREEN",
+      "scope": "Track",
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:05:40",
+      "lap": 2,
+      "category": "Drs",
+      "message": "DRS ENABLED",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": "ENABLED",
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:21:59",
+      "lap": 11,
+      "category": "Other",
+      "message": "CAR 5 (BOR) TIME 1:47.766 DELETED - TRACK LIMITS AT TURN 9 LAP 10 12:20:57",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "BOR"
+      ]
+    },
+    {
+      "time": "2025-07-26T10:24:45",
+      "lap": 12,
+      "category": "Other",
+      "message": "CAR 10 (GAS) TIME 1:47.744 DELETED - TRACK LIMITS AT TURN 4 LAP 9 12:23:12",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": [
+        "GAS"
+      ]
+    },
+    {
+      "time": "2025-07-26T10:30:29",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CHEQUERED FLAG",
+      "flag": "CHEQUERED",
+      "scope": "Track",
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:34:58",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 7",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 7,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:34:59",
+      "lap": 15,
+      "category": "Other",
+      "message": "DRS DISABLED IN ZONE 1",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:05",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 11",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 11,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:07",
+      "lap": 15,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 19",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 19,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:08",
+      "lap": 15,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 16",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 16,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:29",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 7",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 7,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:31",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 11",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 11,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:35",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 8",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 8,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:47",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 16",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 16,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:35:48",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 19",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 19,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:18",
+      "lap": 15,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 9",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:33",
+      "lap": 15,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 4",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 4,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:41",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 4",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 4,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:42",
+      "lap": 15,
+      "category": "Flag",
+      "message": "YELLOW IN TRACK SECTOR 4",
+      "flag": "YELLOW",
+      "scope": "Sector",
+      "sector": 4,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:50",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 8",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 8,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:51",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 9",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:54",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 4",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 4,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:36:56",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 14",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:37:15",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 9",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:37:24",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 10",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 10,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:37:25",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 14",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 14,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:37:44",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 9",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:39:47",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 9",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:40:57",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 10",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 10,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:42:36",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 15",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:43:02",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 12",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 12,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:43:05",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 7",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 7,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:43:20",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 8",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 8,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:43:25",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 7",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 7,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:43:26",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 15",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 15,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:43:41",
+      "lap": 15,
+      "category": "Flag",
+      "message": "CLEAR IN TRACK SECTOR 8",
+      "flag": "CLEAR",
+      "scope": "Sector",
+      "sector": 8,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:43:46",
+      "lap": 15,
+      "category": "Flag",
+      "message": "DOUBLE YELLOW IN TRACK SECTOR 9",
+      "flag": "DOUBLE YELLOW",
+      "scope": "Sector",
+      "sector": 9,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    },
+    {
+      "time": "2025-07-26T10:55:38",
+      "lap": 15,
+      "category": "Other",
+      "message": "F1 - POST-SPRINT PARC FERME - WORK MAY COMMENCE AT 12:58",
+      "flag": null,
+      "scope": null,
+      "sector": null,
+      "status": null,
+      "racing_number": null,
+      "drivers": []
+    }
+  ],
+  "lap_exclusions": [
+    {
+      "driver": "VER",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "PIA",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "NOR",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "LEC",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "OCO",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "SAI",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "BEA",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "HAD",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "BOR",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        },
+        {
+          "lap_number": 10,
+          "reasons": [
+            "deleted"
+          ],
+          "primary_reason": "deleted"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 13,
+          "excluded_laps": 2,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 1,
+              "lap_numbers": [
+                10
+              ]
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 13,
+          "excluded_laps": 2,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 1,
+              "lap_numbers": [
+                10
+              ]
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 13,
+          "excluded_laps": 2,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 1,
+              "lap_numbers": [
+                10
+              ]
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "LAW",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "TSU",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "RUS",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "STR",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "ALO",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "HAM",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "ALB",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "ANT",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "HUL",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "inaccurate"
+          ],
+          "primary_reason": "inaccurate"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "COL",
+      "laps_recorded": 15,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "pit_out",
+            "inaccurate"
+          ],
+          "primary_reason": "pit_out"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 14,
+          "excluded_laps": 1,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_in": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "pit_out": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "inaccurate": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "driver": "GAS",
+      "laps_recorded": 12,
+      "excluded_laps_detail": [
+        {
+          "lap_number": 1,
+          "reasons": [
+            "pit_out",
+            "inaccurate"
+          ],
+          "primary_reason": "pit_out"
+        },
+        {
+          "lap_number": 9,
+          "reasons": [
+            "deleted"
+          ],
+          "primary_reason": "deleted"
+        },
+        {
+          "lap_number": 12,
+          "reasons": [
+            "pit_in",
+            "inaccurate"
+          ],
+          "primary_reason": "pit_in"
+        }
+      ],
+      "policies": {
+        "all_usable_laps": {
+          "retained_laps": 9,
+          "excluded_laps": 3,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 1,
+              "lap_numbers": [
+                9
+              ]
+            },
+            "pit_in": {
+              "count": 1,
+              "lap_numbers": [
+                12
+              ]
+            },
+            "pit_out": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "inaccurate": {
+              "count": 2,
+              "lap_numbers": [
+                1,
+                12
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "representative_race_pace": {
+          "retained_laps": 9,
+          "excluded_laps": 3,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 1,
+              "lap_numbers": [
+                9
+              ]
+            },
+            "pit_in": {
+              "count": 1,
+              "lap_numbers": [
+                12
+              ]
+            },
+            "pit_out": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "inaccurate": {
+              "count": 2,
+              "lap_numbers": [
+                1,
+                12
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        },
+        "green_flag_pace": {
+          "retained_laps": 9,
+          "excluded_laps": 3,
+          "excluded_by_reason": {
+            "deleted": {
+              "count": 1,
+              "lap_numbers": [
+                9
+              ]
+            },
+            "pit_in": {
+              "count": 1,
+              "lap_numbers": [
+                12
+              ]
+            },
+            "pit_out": {
+              "count": 1,
+              "lap_numbers": [
+                1
+              ]
+            },
+            "inaccurate": {
+              "count": 2,
+              "lap_numbers": [
+                1,
+                12
+              ]
+            },
+            "red_flag": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "virtual_safety_car": {
+              "count": 0,
+              "lap_numbers": []
+            },
+            "yellow_flag": {
+              "count": 0,
+              "lap_numbers": []
+            }
+          }
+        }
+      }
+    }
+  ],
+  "track_conditions": [],
+  "unrecognized_compound_laps": {
+    "count": 0,
+    "by_driver": {}
+  },
+  "quality_policy_definitions": {
+    "all_usable_laps": "Excludes deleted, inaccurate, and pit in/out laps only. Includes laps affected by yellow flags, Safety Car, and VSC.",
+    "representative_race_pace": "As all_usable_laps, additionally excludes laps run under Safety Car, VSC, or a red flag. Yellow-flagged laps are kept.",
+    "green_flag_pace": "As all_usable_laps, additionally excludes any lap affected by a yellow flag, Safety Car, VSC, or red flag - only laps run entirely under green-flag conditions remain. A deliberately strict policy, not a claim that every yellow-affected lap is inherently invalid."
+  }
+}
