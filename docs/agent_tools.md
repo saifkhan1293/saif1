@@ -1110,3 +1110,33 @@ bound and correct, but "after his status was recorded" implies a causal or
 temporal oddity the data does not support (a classification status is an
 end-of-race value; it is not a moment). Correct facts, misleading phrasing: the
 same class as verb-level truth, for the critic.
+
+
+**Gap definition and lap condition travel with every gap (Sonnet-review direction).**
+A gap is the single most misreadable number in the dataset: a lap-line
+difference that an agent will call "the gap" and that disagrees with the
+broadcast interval by over a second in about 3% of cells. So:
+
+- `get_gaps` returns a fixed `definition` sentence in every response, and its tool
+  description states the measured agreement distribution (58,071 cell pairs: 80.6%
+  within 2 ms, 87.7% within 20 ms, 95.7% within 0.1 s, 99.0% within 5 s; 1,773 cells
+  differ by more than a second, concentrated at restarts and pit laps).
+- Every per-lap row carries `conditions`: the track conditions on THE DRIVER'S OWN
+  lap (`red_flag`, `safety_car`, `virtual_safety_car`, `yellow_flag`; `[]` = none,
+  a green lap), from `lap_exclusions[].excluded_laps_detail`, computed at call time
+  and not persisted. An absent entry means green: verified for every one of the
+  19,924 flagged (policy, lap) entries across all 107 files (a test asserts it).
+- The definition is also attached BY CODE, after validation, wherever a gap value
+  is bound: appended to a question-mode answer's `text` and to an investigation
+  finding's rendered `caveats` (`agent/measurement_notes.py`). It is never model
+  prose, and it cannot be omitted by a model that forgets it.
+
+**Echoed identifiers (Sonnet-review ruling 1).** The rule "never type an identifier"
+applies to names, codes and years the QUESTION supplies: echoing them is the most
+natural phrasing and the most common way to break the rule. The question-mode
+prompt states this as a general rule with generic examples (bind the name from the
+roster row with a same-row sibling and write the slot; the year and round are
+always `{year}` / `{round_number}`). A bound name proves the driver is really in
+the session's roster, so an answer about someone who was not there cannot be
+phrased. A test asserts the guidance contains no driver, event or fact from any
+eval question.

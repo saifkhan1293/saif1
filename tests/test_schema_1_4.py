@@ -190,10 +190,12 @@ def test_the_leader_is_zero_behind_the_leader_and_has_no_car_ahead_in_real_data(
 def test_get_gaps_returns_explicit_lap_rows_and_trims():
     result = agent_tools.get_gaps(YEAR, 8, "R", "PIA")
     assert result.status == "ok" and result.data["driver"] == "PIA"
-    assert result.data["laps"][0] == {"lap": 1, "gap_ahead_s": None, "gap_leader_s": None}  # lap 1 carries the red flag
+    first = result.data["laps"][0]
+    assert (first["lap"], first["gap_ahead_s"], first["gap_leader_s"]) == (1, None, None)  # lap 1 carries the red flag
+    assert "red_flag" in first["conditions"]
     trimmed = agent_tools.get_gaps(YEAR, 8, "R", "PIA", start_lap=10, end_lap=12).data["laps"]
     assert [row["lap"] for row in trimmed] == [10, 11, 12]
-    assert len(json.dumps(result.data)) < 6_000
+    assert len(json.dumps(result.data)) < 8_000  # 6.3 KB with the definition and per-lap conditions
 
 
 def test_get_gaps_refusals_and_required_driver():
@@ -259,3 +261,106 @@ def test_no_persisted_file_or_module_depends_on_the_private_fastf1_api():
 
 def test_tools_still_import_without_fastf1():
     assert_importable_with_blocked("saif1.agent.tools", ["fastf1"])
+
+
+# --- Sonnet-review direction, ruling 2: the definition and the lap's condition travel with the gap ---
+
+
+def test_the_definition_is_in_every_get_gaps_response_and_the_agreement_distribution_is_in_the_description():
+    from saif1.agent.measurement_notes import GAP_AGREEMENT, GAP_DEFINITION
+
+    data = agent_tools.get_gaps(YEAR, 8, "R", "PIA", start_lap=10, end_lap=10).data
+    assert data["definition"] == GAP_DEFINITION and "not the live-timing interval" in data["definition"]
+    description = TOOLS["get_gaps"].description
+    for figure in ("58,071", "80.6%", "87.7%", "95.7%", "99.0%", "1,773"):
+        assert figure in description, figure
+    assert GAP_AGREEMENT in description and "NOT the live-timing interval" in description
+
+
+def test_each_gap_row_carries_its_own_laps_conditions_from_lap_exclusions():
+    rows = {r["lap"]: r for r in agent_tools.get_gaps(YEAR, 8, "R", "PIA").data["laps"]}
+    assert rows[1]["conditions"] == ["red_flag", "safety_car", "yellow_flag"]
+    assert rows[2]["conditions"] == ["safety_car"]
+    assert rows[10]["conditions"] == []            # a green lap: no entry in excluded_laps_detail means none of the four
+    for r in rows.values():
+        assert isinstance(r["conditions"], list)
+
+
+def test_a_lap_absent_from_excluded_laps_detail_is_green_for_every_flagged_lap_in_every_real_file():
+    """The premise of `conditions == []`: every flagged (policy, lap) entry is listed."""
+    import json as _json
+
+    checked = 0
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+        data = _json.loads(path.read_text(encoding="utf-8"))
+        for e in data["lap_exclusions"]:
+            listed = {x["lap_number"]: set(x["reasons"]) for x in e["excluded_laps_detail"]}
+            for policy in e["policies"].values():
+                for reason in ("red_flag", "safety_car", "virtual_safety_car", "yellow_flag"):
+                    for lap in policy["excluded_by_reason"][reason]["lap_numbers"]:
+                        checked += 1
+                        assert reason in listed.get(lap, ()), (path.name, e["driver"], lap, reason)
+    assert checked > 10_000
+
+
+def test_a_bound_gap_value_carries_its_definition_into_the_answer_text_by_code():
+    from saif1.agent import question_mode as qm
+    from saif1.agent.measurement_notes import GAP_DEFINITION
+    from tests.test_agent_investigator import _FakeClient, _response, _tool_use_block
+
+    args = {"year": YEAR, "round_number": 8, "session_type": "R", "driver": "PIA"}
+    finding = {
+        "claim_template": "The driver was {gap}s behind the leader on the lap.",
+        "supporting_values": {"gap": {"value": 0.684, "of": {"tool": "get_gaps", "arguments": args}, "path": ["laps", 1, "gap_leader_s"]}},
+        "derived_values": [], "tool_calls": [{"tool": "get_gaps", "arguments": args}], "caveats": [],
+    }
+    client = _FakeClient([
+        _response("tool_use", [_tool_use_block("c1", "get_gaps", args)]),
+        _response("tool_use", [_tool_use_block("s1", "submit_answer", {"finding": finding})]),
+    ])
+    run = qm.answer_question(YEAR, 8, "R", "How far behind was he?", model="test-model", client=client, cost_per_mtok={"input": 0.0, "output": 0.0})
+    assert run.answer["status"] == "answered" and GAP_DEFINITION in run.answer["text"]
+    plain = qm.answer_question(YEAR, 12, "R", "x", model="test-model", cost_per_mtok={"input": 0.0, "output": 0.0},
+                               client=_FakeClient([_response("tool_use", [_tool_use_block("s1", "submit_declination", {"decline_reason": "off_topic"})])]))
+    assert GAP_DEFINITION not in plain.answer["text"]
+
+
+def test_a_finding_that_binds_a_gap_value_gets_the_definition_as_a_rendered_caveat():
+    from saif1.agent.investigator import Finding, _with_measurement_notes
+    from saif1.agent.measurement_notes import GAP_DEFINITION
+
+    with_gap = Finding(claim="c", supporting_values={"g": {"value": 1.0, "tool": "get_gaps", "path": "p"}}, derived_values={}, tool_calls=[], caveats=["x"])
+    out = _with_measurement_notes(with_gap)
+    assert out.caveats == ["x", GAP_DEFINITION] and out.caveat_templates[-1] == GAP_DEFINITION
+    assert _with_measurement_notes(out).caveats == out.caveats           # idempotent
+    without = Finding(claim="c", supporting_values={"g": {"value": 1.0, "tool": "get_race_pace", "path": "p"}}, derived_values={}, tool_calls=[], caveats=[])
+    assert _with_measurement_notes(without) is without
+
+
+# --- ruling 1: identifier guidance is a GENERAL rule with generic examples ---
+
+
+def test_the_identifier_guidance_is_general_and_encodes_no_eval_item():
+    import json as _json
+    from pathlib import Path as _Path
+
+    from saif1.agent import question_mode as qm
+
+    prompt = qm._QUESTION_SYSTEM_PROMPT
+    start = prompt.index("A name, code or year that the QUESTION supplies")
+    end = prompt.index("For submit_answer and submit_premise_rejection the finding follows")
+    guidance = prompt[start:end]
+    for needle in ("bind it", "{driver_name}", "{team_name}", "{year}", "{round_number}", "never the driver's name spelled out", "proves the driver is really in this session's roster"):
+        assert needle in guidance, needle
+    eval_set = _json.loads((_Path(__file__).resolve().parents[1] / "evals" / "eval_set.json").read_text(encoding="utf-8"))
+    forbidden = set()
+    for q in eval_set["questions"]:
+        for fact in q["ground_truth"].get("facts", []):
+            for value in ([fact["value"]] if not isinstance(fact["value"], list) else fact["value"]):
+                if isinstance(value, str) and len(value) > 3 and value not in {"Finished", "Retired", "Lapped", "HARD", "SOFT"}:
+                    forbidden.add(value.lower())
+        words = q["question"].replace("?", "").replace(",", "").split()
+        forbidden.update(w.lower() for w in words[1:] if w[:1].isupper() and len(w) > 4 and w not in {"Grand", "Prix"})
+    lowered = guidance.lower()
+    leaked = sorted(w for w in forbidden if w in lowered)
+    assert leaked == [], leaked

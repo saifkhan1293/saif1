@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from typing import Any, Callable, Literal, Optional
 
 from saif1.aggregation import SeasonIndex, load_season_index, teammate_pace_head_to_head
-from saif1.analysis.pit_context import pit_stops_with_conditions
+from saif1.agent.measurement_notes import GAP_AGREEMENT, GAP_DEFINITION
+from saif1.analysis.pit_context import lap_conditions_for_driver, pit_stops_with_conditions
 from saif1.analysis.race_control import is_notable_message
 from saif1.config import VALID_SESSION_TYPES
 
@@ -426,7 +427,7 @@ def get_gaps(
     end_lap: Optional[int] = None,
 ) -> ToolResult:
     """One driver's per-lap time gaps to the car ahead and to the leader, as
-    explicit {lap, gap_ahead_s, gap_leader_s} rows (built from the persisted
+    explicit {lap, gap_ahead_s, gap_leader_s, conditions} rows (built from the persisted
     index-aligned arrays). `driver` is REQUIRED: a session-wide response would
     be about 14 KB (two float arrays for every driver), the get_stints lesson,
     and a gap question is about one driver against another. start_lap/end_lap
@@ -437,7 +438,11 @@ def get_gaps(
     None means there is no such car (the leader has no car ahead), a lap-end
     time or position is missing, a red-flag stoppage sits in that lap, or the
     driver is a lap or more behind that car (the timing stream's "1L").
-    gap_leader_s is 0.0 for the leader. Refusals: session_not_persisted;
+    gap_leader_s is 0.0 for the leader. `conditions` is the track conditions on
+    THE DRIVER'S OWN lap (red_flag / safety_car / virtual_safety_car /
+    yellow_flag; [] = none of them, a green lap), from lap_exclusions; the
+    response also carries `definition`, the fixed sentence saying what a gap is
+    and is not. Refusals: session_not_persisted;
     driver_not_in_session; driver_did_not_run.
     """
     result = _find_session(year, round_number, session_type)
@@ -448,13 +453,14 @@ def get_gaps(
         if _classify_driver(result, driver) == "not_in_session":
             return ToolResult(status="no_data", reason="driver_not_in_session")
         return ToolResult(status="no_data", reason="driver_did_not_run")
+    conditions = lap_conditions_for_driver(result, driver)
     laps = []
     for i, (ahead, leader) in enumerate(zip(entry["gap_ahead_s"], entry["gap_leader_s"])):
         lap = entry["first_lap"] + i
         if (start_lap is not None and lap < start_lap) or (end_lap is not None and lap > end_lap):
             continue
-        laps.append({"lap": lap, "gap_ahead_s": ahead, "gap_leader_s": leader})
-    return ToolResult(status="ok", data={"driver": driver, "laps": laps})
+        laps.append({"lap": lap, "gap_ahead_s": ahead, "gap_leader_s": leader, "conditions": conditions.get(lap, [])})
+    return ToolResult(status="ok", data={"driver": driver, "definition": GAP_DEFINITION, "laps": laps})
 
 
 def get_position_progression(
@@ -816,11 +822,12 @@ TOOLS: dict[str, ToolSpec] = {
     "get_gaps": ToolSpec(
         name="get_gaps",
         description=(
-            "One driver's per-lap time gaps to the car ahead and to the leader. Returns ONE object: driver and laps (a list of {lap, gap_ahead_s, gap_leader_s}). "
-            "A gap is how many seconds later the driver completed that lap than the car ahead / the leader did (the difference of lap-completion times at the timing line). "
-            "gap_leader_s is 0.0 for the leader; a value is null when there is no such car (the leader has no car ahead), a time or position is missing, a red-flag stoppage sits in that lap, or the driver is a lap or more behind that car. "
-            "driver is REQUIRED (a session-wide gap table is too large); start_lap and end_lap (inclusive) trim to the laps in question. A gap is a lap-line difference, not the live-timing interval, which can differ. "
-            "A driver who did not start is no_data."
+            "One driver's per-lap time gaps to the car ahead and to the leader. Returns ONE object: driver, definition (a fixed sentence saying what a gap is and is not - always present) and laps (a list of {lap, gap_ahead_s, gap_leader_s, conditions}). "
+            "A gap is how many seconds later the driver completed that lap than the car ahead / the leader did: a lap-line difference of lap-completion times, NOT the live-timing interval. "
+            "gap_leader_s is 0.0 for the leader; a gap is null when there is no such car (the leader has no car ahead), a time or position is missing, a red-flag stoppage sits in that lap, or the driver is a lap or more behind that car. "
+            "conditions is the track conditions on the driver's own lap: a list drawn from red_flag, safety_car, virtual_safety_car, yellow_flag ([] means none - a green lap); gaps under a Safety Car, VSC or yellow flag are compressed or distorted and should be read with that in mind. "
+            "Measured agreement of these gaps with the raw timing stream: " + GAP_AGREEMENT + " "
+            "driver is REQUIRED (a session-wide gap table is too large); start_lap and end_lap (inclusive) trim to the laps in question. A driver who did not start is no_data."
         ),
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},

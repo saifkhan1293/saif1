@@ -94,3 +94,24 @@ def pit_stops_with_conditions(result: dict) -> list[dict]:
             }
         )
     return stops
+
+
+def lap_conditions_for_driver(result: dict, driver: str) -> dict[int, list[str]]:
+    """The track conditions on each of one driver's laps, from the persisted
+    per-driver, multi-label `lap_exclusions[].excluded_laps_detail` (the same
+    source and the same reasoning as the pit-stop join above): lap number ->
+    subset of red_flag, safety_car, virtual_safety_car, yellow_flag.
+
+    A lap with NO entry carries none of the four - green - because any lap with
+    a flag or Safety Car is excluded under at least one policy and so is listed
+    (verified: every one of the 19,924 flagged (policy, lap) entries across all
+    107 persisted sessions appears in excluded_laps_detail). Laps absent from the
+    returned dict are therefore green, not unknown.
+    """
+    entry = next((e for e in result["lap_exclusions"] if e["driver"] == driver), None)
+    if entry is None:
+        return {}
+    return {
+        d["lap_number"]: [c for c in _LAP_CONDITIONS if c in d["reasons"]]
+        for d in entry["excluded_laps_detail"]
+    }

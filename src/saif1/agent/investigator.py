@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any, Iterator, Optional
 
 from saif1.agent.adapter import build_anthropic_tools, call_tool
+from saif1.agent.measurement_notes import measurement_notes
 from saif1.aggregation import load_season_index
 from saif1.config import PROJECT_ROOT, slugify
 from saif1.exceptions import SAIF1Error
@@ -1371,6 +1372,19 @@ def _validate_and_filter_findings(
     return accepted, rejected
 
 
+def _with_measurement_notes(finding: "Finding") -> "Finding":
+    """Attach, AFTER validation, the fixed definition owed to any tool whose
+    value the finding binds (see measurement_notes.py): code-rendered, never
+    model prose, so a misreadable number cannot reach a reader without it."""
+    tools = {r["tool"] for r in (*finding.supporting_values.values(), *finding.derived_values.values())}
+    notes = [n for n in measurement_notes(tools) if n not in finding.caveats]
+    if not notes:
+        return finding
+    from dataclasses import replace
+
+    return replace(finding, caveats=[*finding.caveats, *notes], caveat_templates=[*finding.caveat_templates, *notes])
+
+
 def _compute_cost(
     model: str, input_tokens: int, output_tokens: int, pricing_override: Optional[dict[str, float]] = None
 ) -> float:
@@ -1547,6 +1561,7 @@ def investigate_session(
         findings, rejected = _validate_and_filter_findings(
             raw_findings[:MAX_FINDINGS], call_log, year, round_number, source_result["drivers"]
         )
+        findings = [_with_measurement_notes(f) for f in findings]
         rejected = rejected + [
             RejectedFinding(
                 claim=str(extra.get("claim_template", extra.get("claim", "")))[:200],
