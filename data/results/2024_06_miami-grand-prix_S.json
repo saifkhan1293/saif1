@@ -1,10 +1,10 @@
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.6.0",
-    "generated_at": "2026-09-21T15:27:06.704521+00:00",
+    "saif1_methodology_version": "1.7.0",
+    "generated_at": "2026-09-21T17:41:00.437006+00:00",
     "session_identifier": "2024-06-S",
     "lap1_times_source": "not_applicable"
   },
@@ -26,7 +26,10 @@
       "team": "Red Bull Racing",
       "grid_position": 1,
       "finish_position": 1,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 8.0,
+      "laps_completed": 19,
+      "finish_time_s": 1891.383
     },
     {
       "driver": "LEC",
@@ -35,7 +38,10 @@
       "team": "Ferrari",
       "grid_position": 2,
       "finish_position": 2,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 7.0,
+      "laps_completed": 19,
+      "finish_time_s": 3.371
     },
     {
       "driver": "PER",
@@ -44,7 +50,10 @@
       "team": "Red Bull Racing",
       "grid_position": 3,
       "finish_position": 3,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 6.0,
+      "laps_completed": 19,
+      "finish_time_s": 5.095
     },
     {
       "driver": "RIC",
@@ -53,7 +62,10 @@
       "team": "RB",
       "grid_position": 4,
       "finish_position": 4,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 5.0,
+      "laps_completed": 19,
+      "finish_time_s": 14.971
     },
     {
       "driver": "SAI",
@@ -62,7 +74,10 @@
       "team": "Ferrari",
       "grid_position": 5,
       "finish_position": 5,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 4.0,
+      "laps_completed": 19,
+      "finish_time_s": 15.222
     },
     {
       "driver": "PIA",
@@ -71,7 +86,10 @@
       "team": "McLaren",
       "grid_position": 6,
       "finish_position": 6,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 3.0,
+      "laps_completed": 19,
+      "finish_time_s": 15.75
     },
     {
       "driver": "HUL",
@@ -80,7 +98,10 @@
       "team": "Haas F1 Team",
       "grid_position": 10,
       "finish_position": 7,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 2.0,
+      "laps_completed": 19,
+      "finish_time_s": 22.054
     },
     {
       "driver": "TSU",
@@ -89,7 +110,10 @@
       "team": "RB",
       "grid_position": 15,
       "finish_position": 8,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 1.0,
+      "laps_completed": 19,
+      "finish_time_s": 29.816
     },
     {
       "driver": "GAS",
@@ -98,7 +122,10 @@
       "team": "Alpine",
       "grid_position": 16,
       "finish_position": 9,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 31.88
     },
     {
       "driver": "SAR",
@@ -107,7 +134,10 @@
       "team": "Williams",
       "grid_position": 18,
       "finish_position": 10,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 34.355
     },
     {
       "driver": "ZHO",
@@ -116,7 +146,10 @@
       "team": "Kick Sauber",
       "grid_position": 17,
       "finish_position": 11,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 35.078
     },
     {
       "driver": "RUS",
@@ -125,7 +158,10 @@
       "team": "Mercedes",
       "grid_position": 11,
       "finish_position": 12,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 35.755
     },
     {
       "driver": "ALB",
@@ -134,7 +170,10 @@
       "team": "Williams",
       "grid_position": 20,
       "finish_position": 13,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 36.086
     },
     {
       "driver": "BOT",
@@ -143,7 +182,10 @@
       "team": "Kick Sauber",
       "grid_position": 19,
       "finish_position": 14,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 36.892
     },
     {
       "driver": "OCO",
@@ -152,7 +194,10 @@
       "team": "Alpine",
       "grid_position": 13,
       "finish_position": 15,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 37.74
     },
     {
       "driver": "HAM",
@@ -161,7 +206,10 @@
       "team": "Mercedes",
       "grid_position": 12,
       "finish_position": 16,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 49.347
     },
     {
       "driver": "ALO",
@@ -170,7 +218,10 @@
       "team": "Aston Martin",
       "grid_position": 8,
       "finish_position": 17,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 59.409
     },
     {
       "driver": "MAG",
@@ -179,7 +230,10 @@
       "team": "Haas F1 Team",
       "grid_position": 14,
       "finish_position": 18,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 0.0,
+      "laps_completed": 19,
+      "finish_time_s": 66.303
     },
     {
       "driver": "STR",
@@ -188,7 +242,10 @@
       "team": "Aston Martin",
       "grid_position": 7,
       "finish_position": 19,
-      "status": "Retired"
+      "status": "Retired",
+      "points": 0.0,
+      "laps_completed": 1,
+      "finish_time_s": null
     },
     {
       "driver": "NOR",
@@ -197,7 +254,10 @@
       "team": "McLaren",
       "grid_position": 9,
       "finish_position": 20,
-      "status": "Retired"
+      "status": "Retired",
+      "points": 0.0,
+      "laps_completed": 0,
+      "finish_time_s": null
     }
   ],
   "race_pace": {
@@ -1824,266 +1884,418 @@
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 22.286
+      "pit_lane_time_s": 22.286,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "ALB",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 24.117
+      "pit_lane_time_s": 24.117,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "ALO",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 35.321
+      "pit_lane_time_s": 35.321,
+      "tyre_life_in_lap": 6,
+      "fresh_before": false,
+      "tyre_life_out_lap": 7,
+      "fresh_after": false
     },
     {
       "driver": "ALO",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 22.775
+      "pit_lane_time_s": 22.775,
+      "tyre_life_in_lap": 7,
+      "fresh_before": false,
+      "tyre_life_out_lap": 8,
+      "fresh_after": false
     },
     {
       "driver": "ALO",
       "in_lap": 18,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 20.871
+      "pit_lane_time_s": 20.871,
+      "tyre_life_in_lap": 23,
+      "fresh_before": false,
+      "tyre_life_out_lap": 24,
+      "fresh_after": false
     },
     {
       "driver": "BOT",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 23.16
+      "pit_lane_time_s": 23.16,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "BOT",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 23.968
+      "pit_lane_time_s": 23.968,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "GAS",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 21.011
+      "pit_lane_time_s": 21.011,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "GAS",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 23.599
+      "pit_lane_time_s": 23.599,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "HAM",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 23.218
+      "pit_lane_time_s": 23.218,
+      "tyre_life_in_lap": 7,
+      "fresh_before": false,
+      "tyre_life_out_lap": 8,
+      "fresh_after": false
     },
     {
       "driver": "HAM",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 23.703
+      "pit_lane_time_s": 23.703,
+      "tyre_life_in_lap": 8,
+      "fresh_before": false,
+      "tyre_life_out_lap": 9,
+      "fresh_after": false
     },
     {
       "driver": "HUL",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 22.005
+      "pit_lane_time_s": 22.005,
+      "tyre_life_in_lap": 7,
+      "fresh_before": false,
+      "tyre_life_out_lap": 8,
+      "fresh_after": false
     },
     {
       "driver": "HUL",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 19.499
+      "pit_lane_time_s": 19.499,
+      "tyre_life_in_lap": 8,
+      "fresh_before": false,
+      "tyre_life_out_lap": 9,
+      "fresh_after": false
     },
     {
       "driver": "LEC",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 18.988
+      "pit_lane_time_s": 18.988,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "LEC",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 18.1
+      "pit_lane_time_s": 18.1,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "MAG",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 21.695
+      "pit_lane_time_s": 21.695,
+      "tyre_life_in_lap": 7,
+      "fresh_before": false,
+      "tyre_life_out_lap": 8,
+      "fresh_after": false
     },
     {
       "driver": "MAG",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 19.366
+      "pit_lane_time_s": 19.366,
+      "tyre_life_in_lap": 8,
+      "fresh_before": false,
+      "tyre_life_out_lap": 9,
+      "fresh_after": false
     },
     {
       "driver": "OCO",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 40.427
+      "pit_lane_time_s": 40.427,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "OCO",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 24.029
+      "pit_lane_time_s": 24.029,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "PER",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 21.167
+      "pit_lane_time_s": 21.167,
+      "tyre_life_in_lap": 4,
+      "fresh_before": false,
+      "tyre_life_out_lap": 5,
+      "fresh_after": false
     },
     {
       "driver": "PER",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 19.725
+      "pit_lane_time_s": 19.725,
+      "tyre_life_in_lap": 5,
+      "fresh_before": false,
+      "tyre_life_out_lap": 6,
+      "fresh_after": false
     },
     {
       "driver": "PIA",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 21.692
+      "pit_lane_time_s": 21.692,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "PIA",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 19.133
+      "pit_lane_time_s": 19.133,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "RIC",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 21.106
+      "pit_lane_time_s": 21.106,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "RIC",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 19.403
+      "pit_lane_time_s": 19.403,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "RUS",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 22.941
+      "pit_lane_time_s": 22.941,
+      "tyre_life_in_lap": 7,
+      "fresh_before": false,
+      "tyre_life_out_lap": 8,
+      "fresh_after": false
     },
     {
       "driver": "RUS",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 24.847
+      "pit_lane_time_s": 24.847,
+      "tyre_life_in_lap": 8,
+      "fresh_before": false,
+      "tyre_life_out_lap": 9,
+      "fresh_after": false
     },
     {
       "driver": "SAI",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 21.226
+      "pit_lane_time_s": 21.226,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "SAI",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 19.739
+      "pit_lane_time_s": 19.739,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "SAR",
       "in_lap": 1,
       "compound_before": "SOFT",
       "compound_after": "SOFT",
-      "pit_lane_time_s": 21.521
+      "pit_lane_time_s": 21.521,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "SAR",
       "in_lap": 2,
       "compound_before": "SOFT",
       "compound_after": "SOFT",
-      "pit_lane_time_s": 23.784
+      "pit_lane_time_s": 23.784,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "STR",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": null,
-      "pit_lane_time_s": null
+      "pit_lane_time_s": null,
+      "tyre_life_in_lap": 7,
+      "fresh_before": false,
+      "tyre_life_out_lap": null,
+      "fresh_after": null
     },
     {
       "driver": "TSU",
       "in_lap": 1,
       "compound_before": "SOFT",
       "compound_after": "SOFT",
-      "pit_lane_time_s": 21.088
+      "pit_lane_time_s": 21.088,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "TSU",
       "in_lap": 2,
       "compound_before": "SOFT",
       "compound_after": "SOFT",
-      "pit_lane_time_s": 23.297
+      "pit_lane_time_s": 23.297,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     },
     {
       "driver": "VER",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 19.525
+      "pit_lane_time_s": 19.525,
+      "tyre_life_in_lap": 4,
+      "fresh_before": false,
+      "tyre_life_out_lap": 5,
+      "fresh_after": false
     },
     {
       "driver": "VER",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 17.615
+      "pit_lane_time_s": 17.615,
+      "tyre_life_in_lap": 5,
+      "fresh_before": false,
+      "tyre_life_out_lap": 6,
+      "fresh_after": false
     },
     {
       "driver": "ZHO",
       "in_lap": 1,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 20.908
+      "pit_lane_time_s": 20.908,
+      "tyre_life_in_lap": 1,
+      "fresh_before": true,
+      "tyre_life_out_lap": 2,
+      "fresh_after": false
     },
     {
       "driver": "ZHO",
       "in_lap": 2,
       "compound_before": "MEDIUM",
       "compound_after": "MEDIUM",
-      "pit_lane_time_s": 23.776
+      "pit_lane_time_s": 23.776,
+      "tyre_life_in_lap": 2,
+      "fresh_before": false,
+      "tyre_life_out_lap": 3,
+      "fresh_after": false
     }
   ],
   "position_changes": [
@@ -2694,6 +2906,883 @@
       ]
     }
   ],
+  "gap_progression": [
+    {
+      "driver": "VER",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "gap_leader_s": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "driver": "LEC",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        2.726,
+        1.743,
+        0.705,
+        1.097,
+        1.345,
+        1.4,
+        1.433,
+        1.751,
+        2.278,
+        1.946,
+        2.184,
+        2.11,
+        1.841,
+        2.184,
+        2.099,
+        2.442,
+        2.589,
+        2.762,
+        3.371
+      ],
+      "gap_leader_s": [
+        2.726,
+        1.743,
+        0.705,
+        1.097,
+        1.345,
+        1.4,
+        1.433,
+        1.751,
+        2.278,
+        1.946,
+        2.184,
+        2.11,
+        1.841,
+        2.184,
+        2.099,
+        2.442,
+        2.589,
+        2.762,
+        3.371
+      ]
+    },
+    {
+      "driver": "PER",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        2.026,
+        2.297,
+        0.4,
+        0.642,
+        2.343,
+        2.88,
+        3.315,
+        3.279,
+        2.611,
+        2.729,
+        2.606,
+        2.497,
+        2.426,
+        2.12,
+        1.914,
+        1.749,
+        1.724,
+        2.097,
+        1.724
+      ],
+      "gap_leader_s": [
+        7.216,
+        5.797,
+        1.641,
+        2.973,
+        3.688,
+        4.28,
+        4.748,
+        5.03,
+        4.889,
+        4.675,
+        4.79,
+        4.607,
+        4.267,
+        4.304,
+        4.013,
+        4.191,
+        4.313,
+        4.859,
+        5.095
+      ]
+    },
+    {
+      "driver": "RIC",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        2.464,
+        1.757,
+        0.536,
+        1.234,
+        0.629,
+        0.796,
+        0.924,
+        1.272,
+        2.031,
+        2.911,
+        3.789,
+        5.018,
+        5.884,
+        6.612,
+        7.55,
+        8.056,
+        8.56,
+        8.796,
+        9.876
+      ],
+      "gap_leader_s": [
+        5.19,
+        3.5,
+        1.241,
+        2.331,
+        4.317,
+        5.076,
+        5.672,
+        6.302,
+        6.92,
+        7.586,
+        8.579,
+        9.625,
+        10.151,
+        10.916,
+        11.563,
+        12.247,
+        12.873,
+        13.655,
+        14.971
+      ]
+    },
+    {
+      "driver": "SAI",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.453,
+        0.955,
+        0.506,
+        0.716,
+        0.243,
+        0.231,
+        0.495,
+        0.6,
+        0.262,
+        0.509,
+        0.233,
+        0.882,
+        0.547,
+        0.549,
+        0.524,
+        0.607,
+        0.478,
+        0.438,
+        0.251
+      ],
+      "gap_leader_s": [
+        8.669,
+        6.752,
+        2.147,
+        3.689,
+        4.56,
+        5.307,
+        6.167,
+        6.902,
+        7.182,
+        8.095,
+        8.812,
+        10.507,
+        10.698,
+        11.465,
+        12.087,
+        12.854,
+        13.351,
+        14.093,
+        15.222
+      ]
+    },
+    {
+      "driver": "PIA",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.7,
+        2.402,
+        0.493,
+        0.898,
+        0.749,
+        0.672,
+        0.664,
+        0.633,
+        1.184,
+        0.638,
+        0.873,
+        0.878,
+        0.878,
+        0.709,
+        0.543,
+        0.653,
+        0.795,
+        0.949,
+        0.528
+      ],
+      "gap_leader_s": [
+        10.369,
+        9.154,
+        2.64,
+        4.587,
+        5.309,
+        5.979,
+        6.831,
+        7.535,
+        8.366,
+        8.733,
+        9.685,
+        11.385,
+        11.576,
+        12.174,
+        12.63,
+        13.507,
+        14.146,
+        15.042,
+        15.75
+      ]
+    },
+    {
+      "driver": "HUL",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        2.453,
+        2.132,
+        0.48,
+        0.59,
+        1.2,
+        1.327,
+        1.507,
+        1.708,
+        1.798,
+        2.11,
+        2.538,
+        2.027,
+        2.746,
+        3.703,
+        4.573,
+        4.754,
+        5.14,
+        5.586,
+        6.304
+      ],
+      "gap_leader_s": [
+        12.822,
+        11.286,
+        3.12,
+        5.177,
+        6.509,
+        7.306,
+        8.338,
+        9.243,
+        10.164,
+        10.843,
+        12.223,
+        13.412,
+        14.322,
+        15.877,
+        17.203,
+        18.261,
+        19.286,
+        20.628,
+        22.054
+      ]
+    },
+    {
+      "driver": "TSU",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        2.993,
+        2.679,
+        0.393,
+        0.926,
+        0.999,
+        1.043,
+        0.831,
+        0.809,
+        1.194,
+        1.263,
+        0.877,
+        0.821,
+        0.504,
+        0.425,
+        6.678,
+        6.502,
+        6.627,
+        6.569,
+        0.469
+      ],
+      "gap_leader_s": [
+        19.049,
+        18.809,
+        4.474,
+        7.449,
+        8.891,
+        9.929,
+        11.098,
+        12.709,
+        13.911,
+        14.506,
+        15.752,
+        17.149,
+        19.196,
+        22.129,
+        23.881,
+        24.763,
+        25.913,
+        27.197,
+        29.816
+      ]
+    },
+    {
+      "driver": "GAS",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        2.662,
+        2.432,
+        0.533,
+        0.394,
+        0.677,
+        0.645,
+        0.775,
+        0.547,
+        0.616,
+        0.794,
+        0.814,
+        0.738,
+        0.557,
+        0.433,
+        0.652,
+        0.754,
+        0.695,
+        0.618,
+        0.577
+      ],
+      "gap_leader_s": [
+        22.702,
+        21.241,
+        5.007,
+        7.843,
+        9.568,
+        10.574,
+        11.873,
+        13.256,
+        14.527,
+        15.3,
+        16.566,
+        17.887,
+        19.753,
+        23.136,
+        26.164,
+        27.467,
+        28.747,
+        30.283,
+        31.88
+      ]
+    },
+    {
+      "driver": "SAR",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.083,
+        1.157,
+        0.509,
+        0.688,
+        0.608,
+        0.652,
+        0.526,
+        0.652,
+        0.55,
+        0.607,
+        0.833,
+        0.933,
+        0.813,
+        0.404,
+        0.565,
+        0.855,
+        1.3,
+        2.202,
+        2.475
+      ],
+      "gap_leader_s": [
+        23.785,
+        22.398,
+        5.516,
+        8.531,
+        10.176,
+        11.226,
+        12.399,
+        13.908,
+        15.077,
+        15.907,
+        17.399,
+        18.82,
+        20.566,
+        23.54,
+        26.729,
+        28.322,
+        30.047,
+        32.485,
+        34.355
+      ]
+    },
+    {
+      "driver": "ZHO",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        3.769,
+        1.081,
+        0.48,
+        0.396,
+        0.664,
+        0.9,
+        0.823,
+        0.69,
+        0.775,
+        0.944,
+        0.751,
+        0.686,
+        0.591,
+        0.497,
+        0.586,
+        0.649,
+        0.679,
+        0.562,
+        0.723
+      ],
+      "gap_leader_s": [
+        27.554,
+        23.479,
+        5.996,
+        8.927,
+        10.84,
+        12.126,
+        13.222,
+        14.598,
+        15.852,
+        16.851,
+        18.15,
+        19.506,
+        21.157,
+        24.037,
+        27.315,
+        28.971,
+        30.726,
+        33.047,
+        35.078
+      ]
+    },
+    {
+      "driver": "RUS",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.563,
+        1.326,
+        0.428,
+        0.449,
+        0.446,
+        0.602,
+        1.015,
+        0.754,
+        0.578,
+        0.482,
+        0.674,
+        0.627,
+        0.457,
+        0.464,
+        0.62,
+        0.676,
+        0.604,
+        0.243,
+        0.677
+      ],
+      "gap_leader_s": [
+        29.117,
+        24.805,
+        6.424,
+        9.376,
+        11.286,
+        12.728,
+        14.237,
+        15.352,
+        16.43,
+        17.333,
+        18.824,
+        20.133,
+        21.614,
+        24.501,
+        27.935,
+        29.647,
+        31.33,
+        33.29,
+        35.755
+      ]
+    },
+    {
+      "driver": "ALB",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.845,
+        0.795,
+        0.388,
+        0.329,
+        0.655,
+        0.367,
+        0.476,
+        0.448,
+        0.352,
+        0.264,
+        1.663,
+        1.239,
+        0.822,
+        0.292,
+        0.194,
+        0.739,
+        0.625,
+        0.745,
+        0.331
+      ],
+      "gap_leader_s": [
+        31.543,
+        27.715,
+        7.48,
+        10.406,
+        12.718,
+        13.799,
+        15.335,
+        17.261,
+        18.479,
+        19.333,
+        20.487,
+        21.372,
+        22.436,
+        24.793,
+        28.129,
+        30.386,
+        31.955,
+        34.035,
+        36.086
+      ]
+    },
+    {
+      "driver": "BOT",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.581,
+        2.115,
+        0.668,
+        0.701,
+        0.777,
+        0.704,
+        0.622,
+        1.461,
+        1.697,
+        1.736,
+        1.103,
+        1.837,
+        2.206,
+        1.803,
+        0.621,
+        0.771,
+        0.837,
+        0.795,
+        0.806
+      ],
+      "gap_leader_s": [
+        30.698,
+        26.92,
+        7.092,
+        10.077,
+        12.063,
+        13.432,
+        14.859,
+        16.813,
+        18.127,
+        19.069,
+        21.59,
+        23.209,
+        24.642,
+        26.596,
+        28.75,
+        31.157,
+        32.792,
+        34.83,
+        36.892
+      ]
+    },
+    {
+      "driver": "OCO",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        0.991,
+        1.734,
+        0.613,
+        0.891,
+        0.771,
+        1.041,
+        1.093,
+        0.962,
+        2.487,
+        2.464,
+        1.475,
+        1.126,
+        1.211,
+        1.061,
+        0.925,
+        0.33,
+        0.625,
+        1.377,
+        0.848
+      ],
+      "gap_leader_s": [
+        20.04,
+        29.449,
+        8.093,
+        11.297,
+        13.489,
+        14.84,
+        16.428,
+        18.223,
+        20.966,
+        21.797,
+        23.065,
+        24.335,
+        25.853,
+        27.657,
+        29.675,
+        32.549,
+        34.447,
+        36.207,
+        37.74
+      ]
+    },
+    {
+      "driver": "HAM",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.742,
+        2.544,
+        0.445,
+        0.756,
+        0.768,
+        0.512,
+        0.552,
+        0.78,
+        0.739,
+        0.644,
+        0.317,
+        0.316,
+        0.568,
+        0.574,
+        0.69,
+        0.676,
+        0.665,
+        0.725,
+        7.293
+      ],
+      "gap_leader_s": [
+        16.056,
+        16.13,
+        4.081,
+        6.523,
+        7.892,
+        8.886,
+        10.267,
+        11.9,
+        12.717,
+        13.243,
+        14.875,
+        16.328,
+        18.692,
+        22.703,
+        24.571,
+        25.439,
+        26.578,
+        27.922,
+        29.347
+      ]
+    },
+    {
+      "driver": "ALO",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.716,
+        4.125,
+        0.433,
+        0.598,
+        0.787,
+        1.004,
+        0.736,
+        0.851,
+        0.564,
+        0.525,
+        0.669,
+        0.526,
+        0.335,
+        0.586,
+        0.612,
+        1.062,
+        1.03,
+        8.537,
+        21.669
+      ],
+      "gap_leader_s": [
+        33.259,
+        33.574,
+        8.526,
+        11.895,
+        14.276,
+        15.844,
+        17.164,
+        19.074,
+        21.53,
+        22.322,
+        23.734,
+        24.861,
+        26.188,
+        28.243,
+        30.287,
+        32.219,
+        33.822,
+        44.744,
+        59.409
+      ]
+    },
+    {
+      "driver": "MAG",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        1.492,
+        2.3,
+        0.516,
+        0.59,
+        0.615,
+        1.068,
+        1.377,
+        1.877,
+        1.814,
+        1.756,
+        2.335,
+        2.6,
+        3.802,
+        5.827,
+        0.941,
+        1.274,
+        1.474,
+        1.743,
+        1.487
+      ],
+      "gap_leader_s": [
+        14.314,
+        13.586,
+        3.636,
+        5.767,
+        7.124,
+        8.374,
+        9.715,
+        11.12,
+        11.978,
+        12.599,
+        14.558,
+        16.012,
+        18.124,
+        21.704,
+        25.512,
+        26.713,
+        28.052,
+        29.665,
+        31.303
+      ]
+    },
+    {
+      "driver": "STR",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        25.34
+      ],
+      "gap_leader_s": [
+        58.599
+      ]
+    },
+    {
+      "driver": "NOR",
+      "first_lap": 1,
+      "gap_ahead_s": [
+        null
+      ],
+      "gap_leader_s": [
+        null
+      ]
+    }
+  ],
+  "session_status": [
+    {
+      "time_s": 8.185,
+      "status": "Inactive"
+    },
+    {
+      "time_s": 2627.919,
+      "status": "Started"
+    },
+    {
+      "time_s": 4519.524,
+      "status": "Finished"
+    },
+    {
+      "time_s": 4887.438,
+      "status": "Finalised"
+    },
+    {
+      "time_s": 5985.946,
+      "status": "Ends"
+    }
+  ],
+  "fastest_lap": {
+    "driver": "VER",
+    "lap_number": 4,
+    "lap_time_s": 90.415
+  },
   "race_control_messages": [
     {
       "time": "2024-05-04T15:30:01",

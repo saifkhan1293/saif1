@@ -160,7 +160,7 @@ def test_build_session_result_race_control_messages_are_resolved_against_the_ros
 
 def test_schema_and_methodology_versions_were_bumped_for_the_new_sections():
     from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
-    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.3", "1.6.0")
+    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.4", "1.7.0")
 
 
 def test_build_session_result_drivers_schema(fake_session, request_obj):
@@ -170,6 +170,8 @@ def test_build_session_result_drivers_schema(fake_session, request_obj):
     assert drivers["AAA"] == {
         "driver": "AAA", "driver_number": "1", "full_name": "Driver Aaa",
         "team": "Team A", "grid_position": 1, "finish_position": 1, "status": "Finished",
+        # schema 1.4 fields; the synthetic results carry no Points/Laps/Time, so null
+        "points": None, "laps_completed": None, "finish_time_s": None,
     }
     # CCC retired - Position is NaN in the source data and must become an
     # explicit null, never 0 or omitted.

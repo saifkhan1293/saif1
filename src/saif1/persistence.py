@@ -33,7 +33,14 @@ from fastf1.core import Session
 from saif1.analysis.pace import calculate_green_flag_pace, calculate_race_pace
 from saif1.analysis.quality import POLICY_DEFINITIONS, summarize_exclusions_by_policy, summarize_track_conditions
 from saif1.analysis.race_control import extract_race_control_messages
-from saif1.analysis.strategy import build_position_progression, extract_pit_stops, position_changes
+from saif1.analysis.strategy import (
+    build_gap_progression,
+    build_position_progression,
+    extract_pit_stops,
+    extract_session_status,
+    fastest_lap,
+    position_changes,
+)
 from saif1.analysis.stints import extract_stints
 from saif1.analysis.tyres import compound_performance, stint_degradation
 from saif1.config import DEFAULT_RESULTS_DIR, KNOWN_TYRE_COMPOUNDS, SessionRequest, slugify
@@ -54,8 +61,14 @@ logger = logging.getLogger(__name__)
 # schema 1.3 (Milestone 3 review): provenance.lap1_times_source records
 # whether FastF1's Ergast fill of lap-1 lap times succeeded (see
 # data/loader.py). No computation changed, so methodology stays 1.6.0.
-SCHEMA_VERSION = "1.3"
-METHODOLOGY_VERSION = "1.6.0"
+#
+# schema 1.4 / methodology 1.7.0 (Milestone 4 review): session_status,
+# fastest_lap and gap_progression sections; drivers[] gained points,
+# laps_completed and finish_time_s; pit_stops[] gained four tyre fields. New
+# persisted content, so the methodology version is bumped and the aggregation
+# layer refuses any half-regenerated mix.
+SCHEMA_VERSION = "1.4"
+METHODOLOGY_VERSION = "1.7.0"
 
 # If unrecognized-compound laps make up at least this fraction of either
 # the whole session or a single driver's own laps, log a warning
@@ -67,6 +80,14 @@ _DRIVER_UNRECOGNIZED_COMPOUND_WARNING_THRESHOLD = 0.20
 
 def _to_int_or_none(value) -> int | None:
     return int(value) if pd.notna(value) else None
+
+
+def _to_float_or_none(value) -> float | None:
+    return float(value) if value is not None and pd.notna(value) else None
+
+
+def _seconds_or_none(value) -> float | None:
+    return float(value.total_seconds()) if value is not None and pd.notna(value) else None
 
 
 def _build_provenance(request: SessionRequest, round_number: int, lap1_times_source: str) -> dict:
@@ -114,6 +135,14 @@ def _build_drivers(session: Session) -> list[dict]:
                 "grid_position": _to_int_or_none(row.get("GridPosition")),
                 "finish_position": _to_int_or_none(row.get("Position")),
                 "status": row.get("Status"),
+                # schema 1.4, from session.results: championship points scored
+                # in this session, laps completed, and FastF1's own `Time`
+                # column in seconds - the winner's total race time, and for
+                # everyone else the gap behind the winner (null when FastF1
+                # has none, e.g. a driver who did not finish).
+                "points": _to_float_or_none(row.get("Points")),
+                "laps_completed": _to_int_or_none(row.get("Laps")),
+                "finish_time_s": _seconds_or_none(row.get("Time")),
             }
         )
     return drivers
@@ -237,6 +266,9 @@ def build_session_result(session: Session, request: SessionRequest) -> dict:
         "pit_stops": extract_pit_stops(laps),
         "position_changes": position_changes(session),
         "position_progression": build_position_progression(laps, driver_codes),
+        "gap_progression": build_gap_progression(laps, driver_codes),
+        "session_status": extract_session_status(getattr(session, "session_status", None)),
+        "fastest_lap": fastest_lap(laps),
         "race_control_messages": extract_race_control_messages(session.race_control_messages, drivers),
         "lap_exclusions": _build_lap_exclusions(laps, driver_codes),
         "track_conditions": summarize_track_conditions(laps),

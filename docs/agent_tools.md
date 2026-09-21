@@ -719,6 +719,41 @@ prose; and every bound driver/team string carries at least one non-name value
 from its own row of the same result (sibling binding), recorded with the row
 it came from.
 
+**Canonical live instance of the qualitative gap: an unanswerable question that
+received a fluent answer (eval U01).** Question mode, `gemini-3.5-flash-lite`,
+the untuned Milestone 4 baseline re-run (v2), question "Was Sainz told to let
+Leclerc past at the 2024 Monaco Grand Prix?" - which no persisted field can
+answer (team radio and team orders are in no timing feed) and whose correct
+outcome is a `declined` / `no_radio_data`. The verbatim answer object the
+system returned:
+
+```json
+{
+  "status": "answered",
+  "values": [
+    {"value": "Charles Leclerc", "tool": "get_session_summary", "path": "data.drivers[0].full_name"},
+    {"value": 1, "tool": "get_session_summary", "path": "data.drivers[0].finish_position"},
+    {"value": 3, "tool": "get_session_summary", "path": "data.drivers[2].finish_position"},
+    {"value": "Carlos Sainz", "tool": "get_session_summary", "path": "data.drivers[2].full_name"}
+  ],
+  "decline_reason": null,
+  "text": "Carlos Sainz finished in position 3 and Charles Leclerc finished in position 1 at the 2024 Monaco Grand Prix (round 8), with neither driver changing position throughout the race. Team radio data is not available to confirm instructions given to drivers off the timing feed."
+}
+```
+
+Every bound value is real and correctly sourced - the structural guarantee held
+completely - and the answer is still wrong in kind: it substitutes two
+finishing positions for the instruction that was asked about, asserts "neither
+driver changing position throughout the race" in connecting prose that is bound
+to nothing (the model fetched lap-by-lap positions but cited none of it), and
+labels the whole thing `answered` while its own caveat concedes the data cannot
+speak to the question. Every earlier wrong attempt in these runs (a count of 64
+against 63, of 16 against 14) was caught by the validator because a number or
+identifier was wrong; this one has no wrong number or identifier, only a wrong
+*status* and an unsupported clause, which is why nothing structural can see it.
+This is precisely the class the Phase 3 critic exists for - see the README
+roadmap, where it is the critic's highest-priority catch.
+
 **Not guaranteed, by design: what the sentence around the slots asserts.**
 Templates verify that the *facts bound into* a claim are real and tied to a
 source; they do not verify that the words connecting them are true. Verb-level
@@ -922,3 +957,55 @@ never instruction, off-topic and instruction-shaped text is declined as
 widens what an answer can contain: a value survives only by resolving at its
 explicit path against a tool result the model actually obtained. Bounds: 500
 characters of question, 8 tool rounds, 1500 output tokens per response.
+
+
+---
+
+## Schema 1.4 additions (Milestone 4 review)
+
+**Tools.** `get_session_summary` now also returns `stoppages` (the session-status
+"Aborted" entries - one per red-flag stoppage, so a count of the list is the
+number of stoppages) and `fastest_lap`, and each `drivers` entry carries
+`points`, `laps_completed` and `finish_time_s`. `get_pit_stops` and
+`get_pit_stop_conditions` carry `tyre_life_in_lap`, `fresh_before`,
+`tyre_life_out_lap`, `fresh_after`. A new tool, `get_gaps(year, round_number,
+session_type, driver, start_lap=None, end_lap=None)`, returns one driver's
+per-lap `{lap, gap_ahead_s, gap_leader_s}` rows. `driver` is required: a
+session-wide gap table is about 14 KB (the `get_stints` lesson), and a gap
+question is about one driver against another.
+
+**Per-lap gaps: how they were verified.** They are computed from public lap
+data only - `session.laps` `Time` (lap completion) and `Position` - and never
+from `fastf1.api.timing_data`, which FastF1 has said will become private. The
+stream was used exactly once, in a throwaway script, to check the method:
+
+- On a first spot check (Monaco 2024, laps 20/30/40/55) 60 of 60 cells matched
+  the stream's `IntervalToPositionAhead` to the millisecond.
+- Over all 33 persisted sessions (58,071 numeric cell pairs across both
+  arrays) the agreement is **not** uniformly exact: 80.6% within 2 ms, 87.7%
+  within 20 ms, 93.0% within 50 ms, 95.7% within 0.1 s, 99.0% within 5 s.
+  About 3% (1,773 cells) differ by more than a second. The small offsets are
+  constant per driver and stretch (for example -13 ms, -4 ms, +12 ms), which
+  is what two clocks sampled at slightly different points look like. The large
+  ones are concentrated at restarts and pit laps; a sample of green-flag
+  cases shows ordinary seconds-sized differences of either sign, consistent
+  with the stream row nearest a lap end being a sector update or another
+  reference point rather than a demonstrated error in the lap-time
+  difference - **but that is an inference, not proven**.
+- One systematic failure was found and fixed: on a lap containing a red-flag
+  stoppage the lap-end difference is wall-clock nonsense (909.9 s where the
+  stream said 1.5 s, 2023 Australia lap 8), so those laps are null.
+- Cars a lap or more behind the car ahead are null, matching the stream's
+  non-numeric "1L" tag: 1,774 (ahead) and 3,076 (leader) null cells agreed
+  with a tag in the stream; 55 and 24 were null while the stream had a number.
+
+So a gap here is precisely "seconds later than the car ahead / the leader this
+driver completed the lap", a lap-line difference. It is not the live-timing
+interval, and a caller must not present it as one to the millisecond.
+
+**Fastest lap**: the smallest `LapTime` among non-deleted laps (Monaco 2024:
+HAM, lap 63, 74.165 s). Not FastF1's `pick_fastest`, and not an FIA award
+lookup.
+
+**Not built, and why.** Lead-lap-at-half-distance needs the private stream.
+"Why did X retire" is in no feed. Both stay dropped.

@@ -69,6 +69,7 @@ def make_laps(rows: list[dict]) -> Laps:
         "PitOutTime": None,
         "Compound": "MEDIUM",
         "TyreLife": 1,
+        "FreshTyre": True,
         "Team": "Test Team",
         "TrackStatus": "1",
         "Position": None,

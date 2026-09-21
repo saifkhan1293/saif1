@@ -359,11 +359,11 @@ creating duplicates.
 
 ```jsonc
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.6.0",
+    "saif1_methodology_version": "1.7.0",
     "generated_at": "2026-08-17T18:04:00+00:00",
     "session_identifier": "2024-01-R",
     "lap1_times_source": "ergast"
@@ -379,7 +379,13 @@ creating duplicates.
     {
       "driver": "VER", "driver_number": "1", "full_name": "Max Verstappen",
       "team": "Red Bull Racing", "grid_position": 1, "finish_position": 1,
-      "status": "Finished"
+      "status": "Finished",
+      "points": 26.0, "laps_completed": 57, "finish_time_s": 5504.742
+      // schema 1.4, from session.results (Points, Laps, Time). points is what
+      // FastF1 reports, which includes the 2024 fastest-lap bonus point (26 here
+      // for a win plus the fastest lap). finish_time_s is
+      // FastF1's own Time column in seconds: the winner's total race time, and
+      // for everyone else the gap behind the winner; null when there is none.
     }
     // one entry per session.results row; grid_position/finish_position
     // are explicit null (never 0, never omitted) when FastF1 reports none
@@ -402,6 +408,23 @@ creating duplicates.
     // per lap: the object form measured +1.64 MB across the 33 sessions, this
     // form +0.36 MB. Drivers with no laps (did not start) are omitted.
   ],
+  "gap_progression": [
+    { "driver": "PIA", "first_lap": 1, "gap_ahead_s": [null, 0.684, "..."], "gap_leader_s": [null, 0.684, "..."] }
+    // schema 1.4. Index-aligned with position_progression (same first_lap,
+    // same length). gap_ahead_s[i] = the driver's lap-(first_lap+i) completion
+    // time minus that of the car ahead (position p-1); gap_leader_s the same
+    // to the leader (0.0 for the leader). Computed from PUBLIC lap data only
+    // (session.laps Time and Position), never fastf1.api's raw timing stream.
+    // null: no such car, a time/position missing, a red-flag stoppage inside
+    // the lap, or the driver a lap or more behind that car (the stream's "1L").
+    // How this was verified against the stream: docs/agent_tools.md.
+  ],
+  "session_status": [ { "time_s": 3362.173, "status": "Aborted" } ],
+  // schema 1.4. FastF1's session-status timeline (Inactive, Started, Aborted,
+  // Finished, Finalised, Ends); "Aborted" is a stoppage (a red flag). 2023
+  // Australia has 3, the four "RED FLAG" race control messages notwithstanding.
+  "fastest_lap": { "driver": "HAM", "lap_number": 63, "lap_time_s": 74.165 },
+  // schema 1.4. The quickest non-deleted lap of the session (null if none).
   "race_control_messages": [
     {
       "time": "2024-05-26T13:14:27", "lap": 1, "category": "Other",
@@ -624,6 +647,16 @@ nothing else changed.
     agent will state confidently and without qualification unless the
     deterministic layer hands it the caveat - the critic must not depend
     on the agent remembering to ask for it.
+  - **Highest priority: an unanswerable question that receives a fluent
+    answer.** Question mode's first live instance (eval U01, "Was Sainz told
+    to let Leclerc past?" answered with two real finishing positions and an
+    unbound "neither driver changing position", status `answered` instead of
+    `declined`/`no_radio_data`) had every number and name correctly bound, so
+    the structural validator could not see it; verbatim in
+    `docs/agent_tools.md`. The critic checks the *status* against what the
+    tools returned and any connecting prose against the bound values, and
+    treats a fluent answer to a question the data cannot answer as its first
+    catch.
 - **Phase 4**: Visualization polish, structured reports, and automated
   publishing.
 - SQLite (or similar) becomes worth adopting once there's a real

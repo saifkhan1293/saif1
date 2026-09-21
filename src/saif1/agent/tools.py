@@ -161,6 +161,12 @@ def get_session_summary(year: int, round_number: int, session_type: str) -> Tool
             "drivers": result["drivers"],
             "track_conditions": result["track_conditions"],
             "position_changes": result["position_changes"],
+            # schema 1.4: the session's stoppages are the "Aborted" entries of
+            # FastF1's session-status timeline (a red flag), returned as their
+            # own list so a filterless count IS the number of stoppages; the
+            # official-style fastest lap (deleted laps excluded) is one object.
+            "stoppages": [e for e in result["session_status"] if e["status"] == "Aborted"],
+            "fastest_lap": result["fastest_lap"],
         },
     )
 
@@ -411,6 +417,46 @@ def get_race_control_messages(
     return ToolResult(status="ok", data={"messages": messages, "scope": scope, "omitted": omitted})
 
 
+def get_gaps(
+    year: int,
+    round_number: int,
+    session_type: str,
+    driver: str,
+    start_lap: Optional[int] = None,
+    end_lap: Optional[int] = None,
+) -> ToolResult:
+    """One driver's per-lap time gaps to the car ahead and to the leader, as
+    explicit {lap, gap_ahead_s, gap_leader_s} rows (built from the persisted
+    index-aligned arrays). `driver` is REQUIRED: a session-wide response would
+    be about 14 KB (two float arrays for every driver), the get_stints lesson,
+    and a gap question is about one driver against another. start_lap/end_lap
+    (inclusive) trim to the laps in question.
+
+    A gap is the driver's lap-completion time minus the car ahead's / the
+    leader's on the same lap - how many seconds later they crossed the line.
+    None means there is no such car (the leader has no car ahead), a lap-end
+    time or position is missing, a red-flag stoppage sits in that lap, or the
+    driver is a lap or more behind that car (the timing stream's "1L").
+    gap_leader_s is 0.0 for the leader. Refusals: session_not_persisted;
+    driver_not_in_session; driver_did_not_run.
+    """
+    result = _find_session(year, round_number, session_type)
+    if result is None:
+        return ToolResult(status="no_data", reason="session_not_persisted")
+    entry = next((g for g in result["gap_progression"] if g["driver"] == driver), None)
+    if entry is None:
+        if _classify_driver(result, driver) == "not_in_session":
+            return ToolResult(status="no_data", reason="driver_not_in_session")
+        return ToolResult(status="no_data", reason="driver_did_not_run")
+    laps = []
+    for i, (ahead, leader) in enumerate(zip(entry["gap_ahead_s"], entry["gap_leader_s"])):
+        lap = entry["first_lap"] + i
+        if (start_lap is not None and lap < start_lap) or (end_lap is not None and lap > end_lap):
+            continue
+        laps.append({"lap": lap, "gap_ahead_s": ahead, "gap_leader_s": leader})
+    return ToolResult(status="ok", data={"driver": driver, "laps": laps})
+
+
 def get_position_progression(
     year: int, round_number: int, session_type: str, driver: Optional[str] = None
 ) -> ToolResult:
@@ -603,7 +649,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_session_summary": ToolSpec(
         name="get_session_summary",
-        description="Roster, classification, and track conditions for one session. Returns ONE object with named lists: drivers (each: driver, driver_number, full_name, team, grid_position, finish_position, status), track_conditions (each: condition, code, start_lap, end_lap), position_changes (each: driver, start_position, finish_position, positions_gained, status), plus session (an object). Not a bare list - to count one of the named lists use a derived value with a path.",
+        description="Roster, classification, and track conditions for one session. Returns ONE object with named lists: drivers (each: driver, driver_number, full_name, team, grid_position, finish_position, status), track_conditions (each: condition, code, start_lap, end_lap), position_changes (each: driver, start_position, finish_position, positions_gained, status), plus session (an object), stoppages (a list of {time_s, status}: one per red-flag stoppage, so a count of it is the number of stoppages) and fastest_lap (an object: driver, lap_number, lap_time_s - the quickest non-deleted lap). Each drivers entry also has points (championship points scored in this session, a number or null), laps_completed and finish_time_s (the winner's total race time in seconds, and for everyone else the gap behind the winner; null if none). Not a bare list - to count one of the named lists use a derived value with a path.",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -669,7 +715,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_pit_stops": ToolSpec(
         name="get_pit_stops",
-        description="Pit stops for one or every driver in a session. Always returns a flat LIST of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s (an empty list is a real answer: no stops).",
+        description="Pit stops for one or every driver in a session. Always returns a flat LIST of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s, tyre_life_in_lap (laps on the set being removed, counting any use before the session), fresh_before (whether that set was new when fitted), tyre_life_out_lap and fresh_after (the same for the set just fitted; null when there is no out-lap or no value) (an empty list is a real answer: no stops).",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
@@ -751,7 +797,7 @@ TOOLS: dict[str, ToolSpec] = {
         name="get_pit_stop_conditions",
         description=(
             "Pit stops with the track conditions on the stop's in-lap and out-lap, for one or every driver. "
-            "Returns ONE object: stops (a list of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s, "
+            "Returns ONE object: stops (a list of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s, tyre_life_in_lap, fresh_before, tyre_life_out_lap, fresh_after, "
             "conditions_on_in_lap and conditions_on_out_lap - each a list drawn from red_flag, safety_car, virtual_safety_car, yellow_flag; an empty list means none of them; null means unknown - "
             "and neutralisation_on_in_lap, one of red_flag, safety_car, virtual_safety_car, none, unknown) and drivers (a list of the distinct driver codes among those stops, in order of first appearance). "
             "condition narrows stops to exactly the stops asked about: red_flag, safety_car, virtual_safety_car (matching neutralisation_on_in_lap) or green (an in-lap with no red flag, Safety Car, VSC or yellow flag). "
@@ -766,6 +812,25 @@ TOOLS: dict[str, ToolSpec] = {
             "condition": {"type": "str", "required": False, "description": "red_flag, safety_car, virtual_safety_car or green; omit for every stop"},
         },
         func=get_pit_stop_conditions,
+    ),
+    "get_gaps": ToolSpec(
+        name="get_gaps",
+        description=(
+            "One driver's per-lap time gaps to the car ahead and to the leader. Returns ONE object: driver and laps (a list of {lap, gap_ahead_s, gap_leader_s}). "
+            "A gap is how many seconds later the driver completed that lap than the car ahead / the leader did (the difference of lap-completion times at the timing line). "
+            "gap_leader_s is 0.0 for the leader; a value is null when there is no such car (the leader has no car ahead), a time or position is missing, a red-flag stoppage sits in that lap, or the driver is a lap or more behind that car. "
+            "driver is REQUIRED (a session-wide gap table is too large); start_lap and end_lap (inclusive) trim to the laps in question. A gap is a lap-line difference, not the live-timing interval, which can differ. "
+            "A driver who did not start is no_data."
+        ),
+        input_schema={
+            "year": {"type": "int", "required": True, "description": "Championship year"},
+            "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
+            "session_type": {"type": "str", "required": True, "description": "e.g. 'R' or 'S'"},
+            "driver": {"type": "str", "required": True, "description": "3-letter driver code"},
+            "start_lap": {"type": "int", "required": False, "description": "First lap to include (inclusive)"},
+            "end_lap": {"type": "int", "required": False, "description": "Last lap to include (inclusive)"},
+        },
+        func=get_gaps,
     ),
     "get_notable_candidates": ToolSpec(
         name="get_notable_candidates",

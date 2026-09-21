@@ -381,7 +381,7 @@ def test_tools_registry_covers_every_public_function():
         "get_stints", "get_tyre_degradation", "get_compound_performance",
         "get_pit_stops", "get_lap_exclusions", "get_teammate_head_to_head",
         "get_notable_candidates", "get_race_control_messages",
-        "get_position_progression", "get_pit_stop_conditions",
+        "get_position_progression", "get_pit_stop_conditions", "get_gaps",
     }
     assert set(TOOLS.keys()) == expected
 
