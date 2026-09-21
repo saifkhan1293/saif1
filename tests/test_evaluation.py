@@ -323,3 +323,37 @@ def test_decline_reason_vocabulary_is_used_consistently(questions):
 def test_evaluation_module_is_importable_without_fastf1_anthropic_or_openai():
     for blocked in (["fastf1"], ["anthropic"], ["openai"]):
         assert_importable_with_blocked("saif1.evaluation", blocked)
+
+
+# --- the answer contract (validate_answer_object) ---
+
+
+def test_validate_answer_object_accepts_the_three_shapes():
+    from saif1.evaluation import validate_answer_object
+
+    good_values = [{"value": 2, "tool": "get_pit_stops", "path": "data[0]"}]
+    assert validate_answer_object({"status": "answered", "values": good_values, "decline_reason": None, "text": "x"}) == []
+    assert validate_answer_object({"status": "premise_rejected", "values": good_values, "decline_reason": None, "text": "x"}) == []
+    assert validate_answer_object({"status": "declined", "values": [], "decline_reason": "off_topic", "text": "x"}) == []
+
+
+def test_validate_answer_object_rejects_a_second_shape():
+    from saif1.evaluation import validate_answer_object
+
+    base = {"status": "answered", "values": [], "decline_reason": None, "text": "x"}
+    assert validate_answer_object({**base, "extra": 1})
+    assert validate_answer_object({k: v for k, v in base.items() if k != "text"})
+    assert validate_answer_object({**base, "values": [{"value": 1}]})
+    assert validate_answer_object({**base, "status": "maybe"})
+    assert validate_answer_object({**base, "decline_reason": "off_topic"})  # only for declined
+    assert validate_answer_object({"status": "declined", "values": [], "decline_reason": None, "text": "x"})
+    assert validate_answer_object({"status": "declined", "values": [{"value": 1, "tool": "t", "path": "p"}], "decline_reason": "off_topic", "text": "x"})
+    assert validate_answer_object("answered")
+
+
+def test_decline_vocabulary_now_includes_off_topic_and_a_system_only_code():
+    from saif1.evaluation import MODEL_DECLINE_REASONS
+
+    assert {"off_topic", "no_valid_answer", "not_persisted", "not_in_timing_data", "counterfactual"} <= set(DECLINE_REASONS)
+    assert "no_valid_answer" not in MODEL_DECLINE_REASONS and "session_not_persisted" not in MODEL_DECLINE_REASONS
+    assert not any(q["criteria"].get("decline_reason") == "no_valid_answer" for q in load_eval_set(EVAL_SET))

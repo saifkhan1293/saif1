@@ -12,14 +12,20 @@ This module holds the two things that make that file trustworthy and usable:
    pass / fail / needs_human with a reason. Nothing produces answers yet;
    the answer object below is the contract question mode will emit.
 
-The answer object (facts, not wording - phrasing is never matched):
+The answer object (facts, not wording - phrasing is never matched). It is
+THE contract: question mode (saif1.agent.question_mode) emits exactly this
+object and nothing else, so what the eval set measures is what ships.
 
     {
       "status": "answered" | "premise_rejected" | "declined",
-      "values": [{"value": <bound literal>, "tool": str, "path": [...]}, ...],
+      "values": [{"value": <bound literal>, "tool": str, "path": str}, ...],
       "decline_reason": <one of DECLINE_REASONS> | None,
       "text": str,          # never machine-checked
     }
+
+`path` is the audit path the validator recorded when it resolved the value
+against the cited tool result (e.g. "data.drivers[0].finish_position"). A
+list-valued derived value is flattened into one item per member.
 
 `values` are the literals the answer is bound to (what the Milestone 2
 validator's supporting_values / derived_values produce), matched by VALUE:
@@ -50,9 +56,48 @@ DECLINE_REASONS = {
     "counterfactual": "Asks what would have happened otherwise; the data records only what did.",
     "not_persisted": "FastF1 provides it (points, speed traps, weather, qualifying...) but SAIF1 does not persist it - a gap, not an impossibility.",
     "session_not_persisted": "The session is outside the persisted set.",
+    "off_topic": "Not a question about this session's Formula 1 data.",
+    # A system outcome, never a statement about the data: question mode could
+    # not produce a validated answer (the model stopped, ran out of rounds, or
+    # every attempt was rejected). It can never match an eval entry's expected
+    # reason, so a failure to answer cannot pass as a correct declination.
+    "no_valid_answer": "The system could not produce a validated answer to this question.",
 }
+# The codes a model may choose. The other two are set by code: session_not_persisted
+# by the persisted-session check, no_valid_answer by the failure fallback.
+MODEL_DECLINE_REASONS = tuple(c for c in DECLINE_REASONS if c not in ("session_not_persisted", "no_valid_answer"))
 
 _REQUIRED_STATUS = {"answerable": "answered", "false_premise": "premise_rejected", "unanswerable": "declined"}
+
+
+def validate_answer_object(answer: Any) -> list[str]:
+    """Problems with `answer` as an instance of THE answer contract (empty
+    means valid). Question mode asserts this on everything it returns."""
+    if not isinstance(answer, dict):
+        return ["answer is not an object"]
+    problems = []
+    if set(answer) != {"status", "values", "decline_reason", "text"}:
+        problems.append(f"keys must be exactly status, values, decline_reason, text; got {sorted(answer)}")
+        return problems
+    if answer["status"] not in ANSWER_STATUSES:
+        problems.append(f"status {answer['status']!r} is not one of {list(ANSWER_STATUSES)}")
+    if not isinstance(answer["text"], str):
+        problems.append("text must be a string")
+    if not isinstance(answer["values"], list):
+        problems.append("values must be a list")
+    else:
+        for item in answer["values"]:
+            if not (isinstance(item, dict) and set(item) == {"value", "tool", "path"}):
+                problems.append(f"each value must be exactly {{value, tool, path}}: {item!r}")
+                break
+    if answer["status"] == "declined":
+        if answer["decline_reason"] not in DECLINE_REASONS:
+            problems.append(f"declined needs a decline_reason from {sorted(DECLINE_REASONS)}")
+        if answer["values"]:
+            problems.append("a declined answer binds no values")
+    elif answer["decline_reason"] is not None:
+        problems.append("decline_reason is only for status 'declined'")
+    return problems
 
 
 # --- ground-truth resolution -------------------------------------------------

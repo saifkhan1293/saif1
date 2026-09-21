@@ -850,3 +850,61 @@ logic, which this milestone explicitly excludes.
    because it would also change what `get_teammate_head_to_head` could
    honestly return, and no tool for it exists in this surface for the same
    reason it wasn't built there.
+
+
+---
+
+## Question mode (Milestone 4)
+
+`saif1.agent.question_mode.answer_question(year, round_number, session_type,
+question, client=...)` - one persisted session, one free-text question, one
+answer. No API, UI, critic or cross-season work.
+
+**The answer contract is `saif1.evaluation`'s, and only that.** The object
+question mode returns (`QuestionRun.answer`) is exactly what the eval-set
+scorer reads; `evaluation.validate_answer_object` checks it and question mode
+asserts it on everything it returns, so the two cannot drift:
+
+```
+{"status": "answered" | "premise_rejected" | "declined",
+ "values": [{"value", "tool", "path"}, ...],
+ "decline_reason": <code> | null,
+ "text": str}
+```
+- `answered`: the validated finding's bound values and its rendered claim.
+- `premise_rejected`: the question's assumption is unsupported; the values are
+  what is actually true, bound the same way.
+- `declined`: `values` is empty, `decline_reason` is a code and `text` is the
+  fixed sentence for that code (`DECLINE_REASONS`) - never model prose.
+
+**Reason codes**: `no_radio_data` (radio / instructions / team orders),
+`not_in_timing_data` (no feed records it: damage, tyre temperature, intent,
+cause of a retirement, stationary pit time), `not_persisted` (FastF1 has it,
+SAIF1 does not store it: points, speed traps, weather, tyre age, qualifying,
+official fastest lap, gaps), `counterfactual`, `off_topic`, and two set by code
+rather than chosen by the model: `session_not_persisted` (the session is
+declined before any model call) and `no_valid_answer` (a system outcome - the
+model stopped, ran out of rounds, or every attempt was rejected; it can never
+match an eval entry's expected reason, so failing to answer cannot pass as a
+correct declination). `no_radio_data` is kept separate from `not_in_timing_data`
+because the eval set distinguishes them and a frontend can say something
+different for each.
+
+**The validator is unchanged.** The model submits one `finding` in the
+Milestone 2 format via `submit_answer` and it goes through
+`_validate_and_filter_findings` - explicit paths, sibling binding, identifier
+backstop, typed-number rejection, the one repair turn. The finding-format rules
+in the prompt are sliced verbatim out of the investigator's prompt.
+
+**The session is a parameter.** Nothing is parsed from the question. Tool
+calls naming another year / round / session type are refused with an error
+result and never enter the call log; `list_available_sessions` and
+`get_teammate_head_to_head` are not offered.
+
+**Questions are untrusted input.** The question sits inside `<question>` tags
+(tag lookalikes inside it are defused), the system prompt says it is data and
+never instruction, off-topic and instruction-shaped text is declined as
+`off_topic`, and - independent of the model behaving - nothing a question says
+widens what an answer can contain: a value survives only by resolving at its
+explicit path against a tool result the model actually obtained. Bounds: 500
+characters of question, 8 tool rounds, 1500 output tokens per response.
