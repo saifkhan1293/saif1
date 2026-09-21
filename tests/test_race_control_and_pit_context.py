@@ -8,7 +8,7 @@ import json
 import pandas as pd
 
 from saif1.analysis.pit_context import pit_stops_with_conditions
-from saif1.analysis.race_control import extract_race_control_messages
+from saif1.analysis.race_control import extract_race_control_messages, is_notable_message
 from saif1.analysis.strategy import build_position_progression
 from tests.conftest import make_laps
 
@@ -198,3 +198,34 @@ def test_every_real_pit_stop_has_an_in_lap_entry_so_none_is_ever_unknown():
             assert stop["neutralisation_on_in_lap"] != "unknown", (path.name, stop)
             assert stop["conditions_on_in_lap"] is not None
     assert total == 1018
+
+
+# --- is_notable_message ---
+
+
+def _notable(message, **kw):
+    record = {"category": "Other", "flag": None, "message": message, "scope": None}
+    return is_notable_message({**record, **kw})
+
+
+def test_notable_rule_keeps_penalties_investigations_deleted_laps_and_safety_car_events():
+    assert _notable("FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 55 (SAI)")
+    assert _notable("INCIDENT INVOLVING CARS 1 (AAA) AND 2 (BBB) UNDER INVESTIGATION")
+    assert _notable("TURN 1 INCIDENT NOTED")
+    assert _notable("CAR 44 (HAM) TIME 1:16.855 DELETED - TRACK LIMITS AT TURN 10 LAP 58")
+    assert _notable("SAFETY CAR DEPLOYED", category="SafetyCar")
+    assert _notable("VIRTUAL SAFETY CAR DEPLOYED", category="SafetyCar")
+    assert _notable("RED FLAG", category="Flag", flag="RED", scope="Track")
+    assert _notable("CHEQUERED FLAG", category="Flag", flag="CHEQUERED")
+    assert _notable("RACE WILL RESUME AT 15:44")
+    assert _notable("ORDER FOR RESTART: 16, 81")
+
+
+def test_notable_rule_drops_routine_traffic():
+    assert not _notable("WAVED BLUE FLAG FOR CAR 77 (BOT) TIMED AT 16:37:27", category="Flag", flag="BLUE", scope="Driver")
+    assert not _notable("YELLOW IN TRACK SECTOR 7", category="Flag", flag="YELLOW", scope="Sector")
+    assert not _notable("CLEAR IN TRACK SECTOR 7", category="Flag", flag="CLEAR", scope="Sector")
+    assert not _notable("DRS DISABLED", category="Drs")
+    assert not _notable("GREEN LIGHT - PIT EXIT OPEN", category="Flag", flag="GREEN", scope="Track")
+    assert not _notable("PIT EXIT CLOSED")
+    assert not _notable("RISK OF RAIN FOR F1 RACE IS 0%")

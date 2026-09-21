@@ -359,13 +359,16 @@ creating duplicates.
 
 ```jsonc
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
     "saif1_methodology_version": "1.6.0",
     "generated_at": "2026-08-17T18:04:00+00:00",
-    "session_identifier": "2024-01-R"
+    "session_identifier": "2024-01-R",
+    "lap1_times_source": "ergast"
+    // "ergast" | "unavailable" | "not_applicable" (Sprints) - see "Regeneration
+    // is not bit-reproducible" below
   },
   "session": {
     "year": 2024, "event_name": "Bahrain Grand Prix", "round_number": 1,
@@ -648,29 +651,50 @@ exclusion-accounting classifier against the real filtering functions it's
 meant to describe.
 
 
-## Regeneration is not bit-reproducible: the first-lap Ergast call
+## A known property of the upstream source: the first-lap Ergast call
 
-Found while regenerating all 33 persisted files for schema 1.2 (Milestone 3).
-FastF1 does not get the first lap's lap time from the F1 timing feed; it adds
-it from Ergast/Jolpica with a live network call that fails *softly* (a logged
-warning, no exception - `soft_exceptions` in `fastf1.core`). The original
-2024 Hungarian Grand Prix file was persisted on a run where that call did not
-succeed, so its 20 first stints lacked the lap-1 lap time; regenerated, all
-20 gained exactly one leading value in `stints[].lap_times_s` (for example ALB
-stint 1: 5 lap times before, 6 now, the new first being 93.24 s). Nothing
-else in the file changed - `race_pace`, `lap_exclusions`, `pit_stops` and
-every other section were identical, because lap 1 is excluded from every pace
-policy. In the other 32 sessions every pre-existing value was identical after
-regeneration (compared key by key, not byte by byte); only the two version
-fields, `generated_at` and the two new sections differ.
+FastF1 does not get a Race's lap-1 lap times from the F1 timing feed. It adds
+them from Ergast/Jolpica with a live network call, and if that call fails it
+logs a warning and carries on (`soft_exceptions` in `fastf1.core`): no
+exception, no marker in the data. That is FastF1's documented behaviour and a
+reasonable one for an interactive library; it is not a SAIF1 defect. It does
+mean that, unless SAIF1 looks, the same command on the same code for the same
+session can produce two different files depending on whether one third-party
+request happened to succeed - which would quietly undo the reproducibility the
+whole project rests on, and would put network noise into the git diffs that
+are meant to show only methodology changes.
 
-The regeneration script therefore checks every pre-existing key of every file
-against the old copy and accepts exactly this one difference, in this one
-file; anything else aborts before a single file is written (all 33 are built
-in memory first, so a failure cannot leave a mixed-version directory).
-Consequence to keep in mind: a persisted file's first-lap time depends on an
-external service being reachable at generation time. The value is present in
-32 of 33 sessions from the first run and in 33 of 33 now.
+How it was found: regenerating all 33 files for schema 1.2, the 2024 Hungarian
+Grand Prix differed from its old copy in exactly one way - 20 first stints
+gained one leading `lap_times_s` value (ALB stint 1: 5 lap times before, 6 now,
+the new first being 93.24 s). The original run had missed the fill. Nothing
+else changed, because lap 1 is excluded from every pace policy.
+
+What SAIF1 does about it (schema 1.3):
+
+- `data/loader.py` watches FastF1's own failure warnings for the fill and also
+  checks the data itself (a Race in which no driver has any lap-1 lap time did
+  not get it, whatever was logged), and stamps the session.
+- `provenance.lap1_times_source` in every persisted file says which state it
+  is in: `"ergast"` (the fill succeeded), `"unavailable"` (it failed or was
+  partial), `"not_applicable"` (FastF1 only attempts it for a Race, never for
+  a Sprint), or `"unknown"` (a session that did not come through the loader).
+- An unavailable fill is loud. `load_session` raises
+  `FirstLapTimesUnavailableError` by default, so a file silently missing data
+  another run would include cannot be written by accident. Persisting it
+  anyway needs `allow_missing_lap1_times=True` (`--allow-missing-lap1-times`
+  on `persist_season.py` and `analyze_race.py`), and the file is then marked
+  `"unavailable"`.
+- Regenerating a directory builds every session in memory first and compares
+  every pre-existing value against the old copy; anything unexplained aborts
+  before a single file is written, so a failure cannot leave a mixed set. This
+  guard is what caught the Hungarian difference in the first place.
+
+State of the 33 persisted files: 27 Races `"ergast"`, 6 Sprints
+`"not_applicable"`, none `"unavailable"`, none `"unknown"` (a test asserts it).
+Before this milestone the split was 26 Races with the fill and 1 without
+(Hungary, 2024 round 13) - inferred from the regeneration diff, since files
+did not record it then.
 
 ## Evaluation set
 

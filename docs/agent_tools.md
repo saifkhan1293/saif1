@@ -371,7 +371,7 @@ new calculation.
 
 ---
 
-### `get_race_control_messages(year, round_number, session_type, driver=None, category=None, start_lap=None, end_lap=None, include_blue_flags=False)`
+### `get_race_control_messages(year, round_number, session_type, driver=None, category=None, start_lap=None, end_lap=None, include_routine=False)`
 
 **Added in Milestone 3.** The FIA's own text - penalties, investigations,
 deleted laps, incidents, flags, Safety Car and DRS status - verbatim. It
@@ -383,7 +383,8 @@ says what happened, never why a driver did it.
 {
   "messages": [{"time", "lap", "category", "message", "flag", "scope",
                 "sector", "status", "racing_number", "drivers"}, ...],
-  "blue_flag_messages_omitted": int
+  "scope": "notable_only" | "everything_in_scope",
+  "omitted": {"count": int, "by_category": {category: int}, "by_flag": {flag: int}}
 }
 ```
 Fields as FastF1 provides them, checked against all 2679 messages in the 33
@@ -396,14 +397,22 @@ message in the whole set; `racing_number` a string, null for 1862 messages.
 `drivers` is derived (see README): the structured number plus roster codes
 written in the text.
 
-**Blue flags.** 788 of the 2679 messages (29%) are blue flags. A session-wide
-call leaves them out and always reports how many (`blue_flag_messages_omitted`),
-so the omission is never silent; `include_blue_flags=True` restores them, and a
-call with a `driver` includes that driver's. Even so an unfiltered session-wide
-call is about 14 KB on average (27 KB at most); the description tells the model
-to prefer `category`, `driver` or a lap range.
+**Session-wide reads return the notable messages; the rest is counted, never
+hidden.** An unfiltered call returns the *notable* messages - the
+`SafetyCar`/`CarEvent` categories, the RED/CHEQUERED/BLACK AND WHITE flags, and
+any text naming a penalty, an investigation or incident and its outcome, a
+deleted lap, a warning, a restart or a resumption
+(`analysis.race_control.is_notable_message`, one fixed rule) - and `omitted`
+gives the count of everything else by category and by flag: blue flags (788 of
+the 2679 messages), sector yellow/double-yellow/clear flags, DRS, green lights,
+housekeeping text. Any filter (`driver`, `category`, `start_lap`, `end_lap`)
+returns every message in scope unabridged (`scope="everything_in_scope"`,
+`omitted.count == 0`), and `include_routine=True` forces the full session-wide
+list. The first design only left out blue flags and averaged 13.6 KB (26.7 KB
+peak); this one averages 7.9 KB (18.6 KB peak) against 19.4 KB (44.5 KB) for
+everything, with nothing removed from the data.
 
-**Filters.** `driver` matches the `drivers` field. `category` must be one of
+**Filters.** All four filters are unabridged reads (above). `driver` matches the `drivers` field. `category` must be one of
 the five above (anything else raises `ValueError` - a caller error, and a
 typo returning an empty list would read as "nothing happened"). `start_lap`/
 `end_lap` are inclusive and exclude a message with no lap number.

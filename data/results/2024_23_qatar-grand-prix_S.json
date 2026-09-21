@@ -1,11 +1,12 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
     "saif1_methodology_version": "1.6.0",
-    "generated_at": "2026-09-21T15:01:15.262066+00:00",
-    "session_identifier": "2024-23-S"
+    "generated_at": "2026-09-21T15:28:20.155932+00:00",
+    "session_identifier": "2024-23-S",
+    "lap1_times_source": "not_applicable"
   },
   "session": {
     "year": 2024,

@@ -160,7 +160,7 @@ def test_build_session_result_race_control_messages_are_resolved_against_the_ros
 
 def test_schema_and_methodology_versions_were_bumped_for_the_new_sections():
     from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
-    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.2", "1.6.0")
+    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.3", "1.6.0")
 
 
 def test_build_session_result_drivers_schema(fake_session, request_obj):

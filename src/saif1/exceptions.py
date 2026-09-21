@@ -16,3 +16,10 @@ class DriverNotFoundError(SAIF1Error):
 
 class DataUnavailableError(SAIF1Error):
     """Raised when required timing/session data is missing or empty."""
+
+
+class FirstLapTimesUnavailableError(DataUnavailableError):
+    """Raised when FastF1's first-lap-time fill from Ergast/Jolpica did not
+    succeed for a Race session. FastF1 reports that only as a logged warning;
+    SAIF1 refuses to persist such a session unless the caller explicitly
+    passes allow_missing_lap1_times."""

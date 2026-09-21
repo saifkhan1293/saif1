@@ -57,6 +57,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=str(DEFAULT_RESULTS_DIR),
         help="Directory to save the persisted JSON result into (default: data/results)",
     )
+    parser.add_argument(
+        "--allow-missing-lap1-times", action="store_true",
+        help="Persist a Race even if FastF1's Ergast fill of lap-1 times failed "
+        "(default: refuse). The file is marked provenance.lap1_times_source='unavailable'.",
+    )
     parser.add_argument("--log-level", type=str, default="INFO")
     return parser.parse_args(argv)
 
@@ -88,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     request = SessionRequest(year=args.year, event=args.event, session_type=args.session.upper())
 
     try:
-        session = load_session(request)
+        session = load_session(request, allow_missing_lap1_times=args.allow_missing_lap1_times)
     except SAIF1Error as exc:
         logger.error(str(exc))
         return 1

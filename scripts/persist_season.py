@@ -66,6 +66,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Comma-separated round numbers to persist (default: every round in the schedule). "
         "Use for session types that don't apply to every round, e.g. Sprint weekends only.",
     )
+    parser.add_argument(
+        "--allow-missing-lap1-times", action="store_true",
+        help="Persist a Race even if FastF1's Ergast fill of lap-1 times failed "
+        "(default: refuse). The file is marked provenance.lap1_times_source='unavailable'.",
+    )
     parser.add_argument("--log-level", type=str, default="WARNING")
     return parser.parse_args(argv)
 
@@ -111,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
 
         start = time.monotonic()
         try:
-            session = load_session(request)
+            session = load_session(request, allow_missing_lap1_times=args.allow_missing_lap1_times)
             result = build_session_result(session, request)
             path = save_result(result, output_dir=results_dir)
         except SAIF1Error as exc:

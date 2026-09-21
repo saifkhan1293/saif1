@@ -40,13 +40,38 @@ def test_race_control_driver_filter_finds_a_penalty_that_carries_no_racing_numbe
     assert penalties[0]["drivers"] == ["OCO"]
 
 
-def test_race_control_session_wide_omits_blue_flags_but_counts_them():
+def test_race_control_session_wide_returns_notable_messages_and_counts_the_rest():
     lean = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R").data
-    full = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", include_blue_flags=True).data
-    assert lean["blue_flag_messages_omitted"] == 65
-    assert full["blue_flag_messages_omitted"] == 0
-    assert len(full["messages"]) == len(lean["messages"]) + 65
-    assert all(m["flag"] != "BLUE" for m in lean["messages"])
+    full = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", include_routine=True).data
+    assert lean["scope"] == "notable_only" and full["scope"] == "everything_in_scope"
+    assert full["omitted"] == {"count": 0, "by_category": {}, "by_flag": {}}
+    assert len(full["messages"]) == len(lean["messages"]) + lean["omitted"]["count"]
+    assert lean["omitted"]["by_flag"]["BLUE"] == 65
+    assert sum(lean["omitted"]["by_category"].values()) == lean["omitted"]["count"] == sum(lean["omitted"]["by_flag"].values())
+    # nothing is lost: kept + omitted is exactly the persisted list, in order
+    assert [m for m in full["messages"] if m in lean["messages"]] == lean["messages"]
+
+
+def test_race_control_notable_read_keeps_the_stewards_words_and_drops_routine_traffic():
+    lean = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R").data["messages"]
+    text = " | ".join(m["message"] for m in lean)
+    assert "10 SECOND TIME PENALTY FOR CAR 31 (OCO)" in text and "RED FLAG" in text and "CHEQUERED FLAG" in text
+    assert "DELETED" in text and "UNDER INVESTIGATION" in text
+    assert all(m["flag"] != "BLUE" and m["scope"] != "Sector" for m in lean)
+    assert all(m["category"] != "Drs" for m in lean)
+
+
+def test_race_control_session_wide_payload_is_much_smaller_than_the_firehose():
+    import statistics
+
+    lean_sizes, full_sizes = [], []
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+        session = json.loads(path.read_text(encoding="utf-8"))["session"]
+        args = (session["year"], session["round_number"], session["session_type"])
+        lean_sizes.append(len(json.dumps(agent_tools.get_race_control_messages(*args).data)))
+        full_sizes.append(len(json.dumps(agent_tools.get_race_control_messages(*args, include_routine=True).data)))
+    assert statistics.mean(lean_sizes) < 0.5 * statistics.mean(full_sizes)
+    assert max(lean_sizes) < 20_000
 
 
 def test_race_control_filters_category_and_lap_range():
@@ -58,12 +83,17 @@ def test_race_control_filters_category_and_lap_range():
     assert window and all(8 <= m["lap"] <= 10 for m in window)
 
 
-def test_race_control_a_driver_gets_their_blue_flags_and_a_silent_driver_is_ok_empty():
+def test_race_control_any_filter_returns_everything_in_scope_unabridged():
     zho = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", driver="ZHO").data  # 15 blue flags
-    assert zho["blue_flag_messages_omitted"] == 0
+    assert zho["scope"] == "everything_in_scope" and zho["omitted"]["count"] == 0
     assert sum(1 for m in zho["messages"] if m["flag"] == "BLUE") == 15
+    drs = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", category="Drs").data
+    assert drs["messages"] and drs["omitted"]["count"] == 0  # a routine category, returned in full when asked for
+    lap1 = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", start_lap=1, end_lap=1).data
+    assert lap1["omitted"]["count"] == 0 and any(m["flag"] == "BLUE" or m["scope"] == "Sector" for m in lap1["messages"])
     silent = agent_tools.get_race_control_messages(YEAR, BRITISH_ROUND, "R", driver="GAS")
     assert silent.status == "ok" and silent.data["messages"] == []
+    assert silent.data["omitted"]["count"] == 0
 
 
 def test_race_control_refusals_and_bad_category():
@@ -80,9 +110,9 @@ def test_race_control_penalty_text_is_official_and_verbatim():
 
 def test_race_control_a_lap_bound_excludes_messages_with_no_lap():
     """Miami R has exactly one message with no lap number (pink head padding)."""
-    everything = agent_tools.get_race_control_messages(YEAR, 6, "R", include_blue_flags=True).data["messages"]
+    everything = agent_tools.get_race_control_messages(YEAR, 6, "R", include_routine=True).data["messages"]
     assert sum(1 for m in everything if m["lap"] is None) == 1
-    bounded = agent_tools.get_race_control_messages(YEAR, 6, "R", start_lap=0, include_blue_flags=True).data["messages"]
+    bounded = agent_tools.get_race_control_messages(YEAR, 6, "R", start_lap=0).data["messages"]
     assert len(bounded) == len(everything) - 1
 
 
@@ -158,8 +188,10 @@ def test_pit_stop_conditions_carries_every_get_pit_stops_field_unchanged():
 
 def test_new_tool_descriptions_name_their_return_keys_and_match_the_real_data():
     message = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R").data
-    for key in ("messages", "blue_flag_messages_omitted"):
+    for key in ("messages", "scope", "omitted"):
         assert key in message and key in TOOLS["get_race_control_messages"].description
+    for key in message["omitted"]:
+        assert key in TOOLS["get_race_control_messages"].description
     for key in message["messages"][0]:
         assert key in TOOLS["get_race_control_messages"].description
     for key in agent_tools.get_position_progression(YEAR, MONACO_ROUND, "R").data[0]:

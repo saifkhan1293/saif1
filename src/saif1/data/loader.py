@@ -22,9 +22,58 @@ from fastf1.core import Session
 from saif1.config import SessionRequest
 from saif1.data.cache import enable_cache
 from saif1.data.event_resolution import resolve_event
-from saif1.exceptions import SessionNotFoundError
+from saif1.exceptions import FirstLapTimesUnavailableError, SessionNotFoundError
 
 logger = logging.getLogger(__name__)
+
+# Values of the `lap1_times_source` a loaded session is stamped with (and
+# persistence.py writes into provenance):
+#   "ergast"         - the Race's lap-1 lap times were filled from Ergast/Jolpica
+#   "unavailable"    - that fill failed or was partial; lap-1 times are missing
+#   "not_applicable" - FastF1 only attempts the fill for Race sessions
+#                      (Sprints never get it, and never have)
+LAP1_SOURCE_ERGAST = "ergast"
+LAP1_SOURCE_UNAVAILABLE = "unavailable"
+LAP1_SOURCE_NOT_APPLICABLE = "not_applicable"
+
+# FastF1 (core.Session._add_first_lap_time_from_ergast) swallows every failure
+# of that fill - a network error, an empty response, a per-driver failure -
+# and reports it only as a WARNING on its own logger. These are its messages;
+# matching them is how a silent failure becomes a detectable one.
+_LAP1_FILL_FAILURE_MARKERS = (
+    "Failed to add first lap time from Ergast",
+    "Cannot load lap times for first lap from Ergast",
+)
+
+
+class _FirstLapFillWatcher(logging.Handler):
+    """Collects FastF1's own warnings about the first-lap fill."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.WARNING)
+        self.failures: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        message = record.getMessage()
+        if any(marker in message for marker in _LAP1_FILL_FAILURE_MARKERS):
+            self.failures.append(message)
+
+
+def _lap1_times_source(session: Session, watcher: _FirstLapFillWatcher) -> str:
+    """Decide the state from BOTH signals: FastF1's failure warnings, and
+    the data itself (a Race in which no driver has any lap-1 lap time did not
+    get the fill, whatever was or was not logged)."""
+    if session.name != "Race":
+        return LAP1_SOURCE_NOT_APPLICABLE
+    if watcher.failures:
+        return LAP1_SOURCE_UNAVAILABLE
+    laps = session.laps
+    if laps is None or laps.empty:
+        return LAP1_SOURCE_UNAVAILABLE
+    first_laps = laps[laps["LapNumber"] == 1]
+    if first_laps.empty or first_laps["LapTime"].notna().sum() == 0:
+        return LAP1_SOURCE_UNAVAILABLE
+    return LAP1_SOURCE_ERGAST
 
 
 def load_session(
@@ -34,6 +83,7 @@ def load_session(
     telemetry: bool = False,
     weather: bool = True,
     messages: bool = True,
+    allow_missing_lap1_times: bool = False,
 ) -> Session:
     """Load a completed F1 session via FastF1.
 
@@ -45,6 +95,14 @@ def load_session(
             Phase 1 analytical functions, which work off lap-level data.
         weather: Whether to load weather data.
         messages: Whether to load race control messages (flags, penalties).
+        allow_missing_lap1_times: FastF1 adds each Race driver's lap-1 lap
+            time from Ergast/Jolpica with a network call whose failure it
+            only logs as a warning. By default a Race for which that fill
+            did not succeed raises FirstLapTimesUnavailableError, so a file
+            silently missing data that another run would include can never
+            be persisted by accident. Pass True to load it anyway; the
+            session is stamped `lap1_times_source="unavailable"` so a
+            persisted file says which state it is in.
 
     Returns:
         A loaded fastf1.core.Session.
@@ -93,6 +151,9 @@ def load_session(
                 f"Underlying error: {exc}"
             ) from exc
 
+    watcher = _FirstLapFillWatcher()
+    fastf1_logger = logging.getLogger("fastf1")
+    fastf1_logger.addHandler(watcher)
     try:
         session.load(laps=laps, telemetry=telemetry, weather=weather, messages=messages)
     except Exception as exc:
@@ -102,6 +163,8 @@ def load_session(
             f"not have occurred yet, or FastF1/F1 timing data is "
             f"unavailable for it. Underlying error: {exc}"
         ) from exc
+    finally:
+        fastf1_logger.removeHandler(watcher)
 
     if not laps:
         return session
@@ -111,6 +174,20 @@ def load_session(
             f"Session {request.year} '{resolved_name}' ({request.session_type}) "
             "loaded but contains no lap data."
         )
+
+    source = _lap1_times_source(session, watcher)
+    session.lap1_times_source = source
+    if source == LAP1_SOURCE_UNAVAILABLE:
+        detail = "; ".join(watcher.failures) or "no lap-1 lap time present for any driver"
+        if not allow_missing_lap1_times:
+            raise FirstLapTimesUnavailableError(
+                f"{request.year} '{resolved_name}' ({request.session_type}): FastF1 could not add the "
+                f"first-lap times from Ergast/Jolpica ({detail}). The result would silently lack "
+                "lap-1 data that another run would include. Retry when the network is available, "
+                "or pass allow_missing_lap1_times=True (--allow-missing-lap1-times) to persist it "
+                'explicitly marked lap1_times_source="unavailable".'
+            )
+        logger.warning("%s %s: lap-1 times UNAVAILABLE (allowed explicitly): %s", request.year, resolved_name, detail)
 
     logger.info(
         "Loaded %s %s (%s): %d laps across %d drivers",

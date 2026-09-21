@@ -25,6 +25,7 @@ from typing import Any, Callable, Literal, Optional
 
 from saif1.aggregation import SeasonIndex, load_season_index, teammate_pace_head_to_head
 from saif1.analysis.pit_context import pit_stops_with_conditions
+from saif1.analysis.race_control import is_notable_message
 from saif1.config import VALID_SESSION_TYPES
 
 # Fixed, small set of "no data" reason codes - see docs/agent_tools.md
@@ -340,18 +341,22 @@ def get_race_control_messages(
     category: Optional[str] = None,
     start_lap: Optional[int] = None,
     end_lap: Optional[int] = None,
-    include_blue_flags: bool = False,
+    include_routine: bool = False,
 ) -> ToolResult:
     """The FIA's own race control messages for one session, in order:
     penalties, investigations, deleted laps, incidents, flags, Safety Car and
     DRS status. Official text, verbatim - never a summary.
 
-    Blue flags (29% of all persisted messages, one per driver shown a blue
-    flag, and rarely the answer to anything) are left out of the session-wide
-    list unless `include_blue_flags` is true, and a count of what was left
-    out is always returned so it is never a silent omission. Asking for a
-    `driver` includes that driver's blue flags: it is a small list and the
-    question is about them.
+    A session-wide call with no filter returns the NOTABLE messages
+    (analysis.race_control.is_notable_message: penalties, investigations and
+    incidents, deleted laps, Safety Car/VSC/red flag, chequered, restarts)
+    and reports what it left out - the routine traffic (blue flags, sector
+    yellow/clear, DRS, green lights, housekeeping text) - as counts by
+    category and flag in `omitted`, so nothing is hidden and everything is
+    retrievable. ANY filter (driver, category, start_lap, end_lap) returns
+    every message in scope, unabridged; `include_routine=True` forces the full
+    session-wide firehose. The unfiltered notable read was 7.9 KB on average
+    (18 KB at most), against 19 KB (44 KB) for everything.
 
     A driver filter matches the structured racing number AND the driver
     codes written in the message text ("CAR 55 (SAI)"), because penalties and
@@ -382,14 +387,22 @@ def get_race_control_messages(
     if end_lap is not None:
         messages = [m for m in messages if m["lap"] is not None and m["lap"] <= end_lap]
 
-    omitted = 0
-    if driver is None and not include_blue_flags:
-        kept = [m for m in messages if m["flag"] != "BLUE"]
-        omitted = len(messages) - len(kept)
+    filtered = any(value is not None for value in (driver, category, start_lap, end_lap))
+    omitted = {"count": 0, "by_category": {}, "by_flag": {}}
+    scope = "everything_in_scope"
+    if not filtered and not include_routine:
+        kept = []
+        for m in messages:
+            if is_notable_message(m):
+                kept.append(m)
+                continue
+            omitted["count"] += 1
+            omitted["by_category"][m["category"]] = omitted["by_category"].get(m["category"], 0) + 1
+            flag = m["flag"] or "none"
+            omitted["by_flag"][flag] = omitted["by_flag"].get(flag, 0) + 1
         messages = kept
-    return ToolResult(
-        status="ok", data={"messages": messages, "blue_flag_messages_omitted": omitted}
-    )
+        scope = "notable_only"
+    return ToolResult(status="ok", data={"messages": messages, "scope": scope, "omitted": omitted})
 
 
 def get_position_progression(
@@ -660,21 +673,22 @@ TOOLS: dict[str, ToolSpec] = {
         name="get_race_control_messages",
         description=(
             "The FIA's official race control messages for one session, verbatim: penalties, investigations, deleted laps, incidents, flags, Safety Car and DRS status. "
-            "Returns ONE object: messages (a list, in time order; each: time, lap, category, message, flag, scope, sector, status, racing_number, drivers - drivers is the list of driver codes the message is about) and blue_flag_messages_omitted (an integer). "
-            "Blue-flag messages are left out of a session-wide call unless include_blue_flags is true (the count omitted is always returned); a call with a driver includes that driver's blue flags. "
+            "Returns ONE object: messages (a list, in time order; each: time, lap, category, message, flag, scope, sector, status, racing_number, drivers - drivers is the list of driver codes the message is about), "
+            "scope ('notable_only' or 'everything_in_scope') and omitted (an object: count, by_category, by_flag - each of the last two an object of counts). "
+            "With NO filter you get the notable messages only (penalties, investigations and incidents, deleted laps, Safety Car/VSC/red flag, chequered, restarts); the routine rest (blue flags, sector yellow/clear flags, DRS, green lights, housekeeping text) is counted in omitted, never hidden. "
+            "ANY filter - driver, category, start_lap, end_lap - returns every message in scope, unabridged (omitted is then zero); include_routine=true returns everything session-wide. "
             "The driver filter also matches codes written in the message text, so a penalty for 'CAR 55 (SAI)' is found. category is one of Flag, SafetyCar, Drs, CarEvent, Other. start_lap and end_lap are inclusive. "
-            "Not a bare list - to count messages use a derived value with path ['messages']. The messages are official text and say what happened, not why. "
-            "An unfiltered session-wide call is large (about 14 KB on average, 27 KB at most, blue flags already excluded): prefer category, driver or a lap range."
+            "Not a bare list - to count messages use a derived value with path ['messages']. The messages are official text and say what happened, not why."
         ),
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
             "session_type": {"type": "str", "required": True, "description": "e.g. 'R' or 'S'"},
-            "driver": {"type": "str", "required": False, "description": "3-letter driver code; omit for every driver"},
-            "category": {"type": "str", "required": False, "description": "Flag, SafetyCar, Drs, CarEvent or Other; omit for every category"},
-            "start_lap": {"type": "int", "required": False, "description": "First lap to include (inclusive)"},
+            "driver": {"type": "str", "required": False, "description": "3-letter driver code; returns every message about that driver"},
+            "category": {"type": "str", "required": False, "description": "Flag, SafetyCar, Drs, CarEvent or Other; returns every message of that category"},
+            "start_lap": {"type": "int", "required": False, "description": "First lap to include (inclusive); returns every message from that lap"},
             "end_lap": {"type": "int", "required": False, "description": "Last lap to include (inclusive)"},
-            "include_blue_flags": {"type": "bool", "required": False, "description": "Include blue-flag messages in a session-wide call (default false)"},
+            "include_routine": {"type": "bool", "required": False, "description": "Return every message session-wide, routine ones included (default false)"},
         },
         func=get_race_control_messages,
     ),

@@ -89,3 +89,31 @@ def extract_race_control_messages(messages: pd.DataFrame | None, roster: list[di
             }
         )
     return records
+
+
+# What a session-wide read of the messages keeps by default ("notable"); every
+# other message is omitted from that read - counted, never hidden - and is
+# always retrievable with a filter or include_routine. The rule is fixed and
+# reads only fields already persisted:
+#   - the SafetyCar and CarEvent categories, and the RED / CHEQUERED /
+#     BLACK AND WHITE flags (Safety Car, VSC, red flag, chequered);
+#   - any message whose text names a penalty, an investigation or an incident
+#     and its outcome, a deleted lap, a warning, a restart or a resumption.
+# What it leaves out is routine traffic: blue flags (29% of all messages),
+# sector yellow/double-yellow/clear flags, DRS enable/disable, green lights,
+# "track clear", and housekeeping text (pit exit open/closed, risk of rain).
+_NOTABLE_FLAGS = {"RED", "CHEQUERED", "BLACK AND WHITE"}
+_NOTABLE_CATEGORIES = {"SafetyCar", "CarEvent"}
+_NOTABLE_TEXT = (
+    "PENALTY", "INVESTIGATION", "NOTED", "REVIEWED", "DELETED", "SAFETY CAR",
+    "RED FLAG", "CHEQUERED", "RESUME", "RESTART", "WARNING",
+)
+
+
+def is_notable_message(message: dict) -> bool:
+    """True for a record from `extract_race_control_messages` that a
+    session-wide read keeps by default (see the rule above)."""
+    if message["category"] in _NOTABLE_CATEGORIES or message["flag"] in _NOTABLE_FLAGS:
+        return True
+    text = message["message"]
+    return any(marker in text for marker in _NOTABLE_TEXT)

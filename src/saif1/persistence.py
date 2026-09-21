@@ -50,7 +50,11 @@ logger = logging.getLogger(__name__)
 # and race_control_messages. No existing number's computation changed - the
 # methodology version is bumped anyway so the aggregation layer's
 # mixed-version refusal makes a partial regeneration impossible to load.
-SCHEMA_VERSION = "1.2"
+#
+# schema 1.3 (Milestone 3 review): provenance.lap1_times_source records
+# whether FastF1's Ergast fill of lap-1 lap times succeeded (see
+# data/loader.py). No computation changed, so methodology stays 1.6.0.
+SCHEMA_VERSION = "1.3"
 METHODOLOGY_VERSION = "1.6.0"
 
 # If unrecognized-compound laps make up at least this fraction of either
@@ -65,13 +69,16 @@ def _to_int_or_none(value) -> int | None:
     return int(value) if pd.notna(value) else None
 
 
-def _build_provenance(request: SessionRequest, round_number: int) -> dict:
+def _build_provenance(request: SessionRequest, round_number: int, lap1_times_source: str) -> dict:
     return {
         "data_source": "FastF1",
         "fastf1_version": fastf1.__version__,
         "saif1_methodology_version": METHODOLOGY_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "session_identifier": f"{request.year}-{round_number:02d}-{request.session_type}",
+        # "ergast" | "unavailable" | "not_applicable" (Sprints) | "unknown"
+        # (a session that did not come through data.loader.load_session).
+        "lap1_times_source": lap1_times_source,
     }
 
 
@@ -218,7 +225,9 @@ def build_session_result(session: Session, request: SessionRequest) -> dict:
 
     return {
         "schema_version": SCHEMA_VERSION,
-        "provenance": _build_provenance(request, round_number),
+        "provenance": _build_provenance(
+            request, round_number, getattr(session, "lap1_times_source", "unknown")
+        ),
         "session": session_meta,
         "drivers": drivers,
         "race_pace": _build_race_pace(laps, driver_codes),
