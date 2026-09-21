@@ -602,8 +602,24 @@ nothing else changed.
   already persisted. Deliberately not built yet: it's real work, and
   better informed by seeing what the agent phase actually needs from it
   than by guessing at the requirements now.
-- No agent, critic/validation layer, ML, or automated publishing exists
-  yet - see Roadmap.
+- No ML or automated publishing exists yet - see Roadmap. The agent and the
+  critic exist (see below).
+
+## Critic: measured limits
+
+A two-layer critic reviews answers that already passed the validator (design:
+`docs/critic.md`). Measured on `evals/critic_set.json` (25 flawed answers, 25
+good controls):
+
+- Mechanically decidable flaws: **8 of 8 caught, no false positives** (Layer 1,
+  deterministic).
+- Judgement-dependent and checkable flaws: **5 of 12 caught** on the clean
+  subset (7 of 15 including the entries the prompt was adjusted after seeing);
+  Layer 2 flagged 1 of 25 good controls.
+- Invalid reasoning behind a true conclusion: **not caught**.
+
+The critic is advisory metadata, not a guarantee. The checks were written
+against the same 50 entries, so generalisation to new answers is untested.
 
 ## Roadmap
 

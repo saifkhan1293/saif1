@@ -84,6 +84,12 @@ def review_from_record(rec: dict) -> Review:
                   cost_usd=rec.get("cost_usd", 0.0), rounds_used=rec.get("rounds_used", 0))
 
 
+def _spent(records: dict, incomplete: dict, meta: dict) -> float:
+    """Everything ever spent: completed reviews + incomplete ones + incomplete ones since retried."""
+    return (sum(r.get("cost_usd", 0.0) for r in records.values()) + sum(r["cost_usd"] for r in incomplete.values())
+            + meta.get("retried_incomplete_usd", 0.0))
+
+
 def build_report(entries: list[dict], records: dict, meta: dict, incomplete: dict, stopped: str | None) -> str:
     flawed = [e for e in entries if e["group"] == "flawed"]
     controls = [e for e in entries if e["group"] == "control_good"]
@@ -101,7 +107,7 @@ def build_report(entries: list[dict], records: dict, meta: dict, incomplete: dic
         if r:
             c_scores.append(score_control(e, review_from_record(r)))
     summary = summarise(f_scores, c_scores)
-    total_cost = sum(r.get("cost_usd", 0.0) for r in records.values()) + sum(r["cost_usd"] for r in incomplete.values())
+    total_cost = _spent(records, incomplete, meta)
     l1_only = [s for s in f_scores if s["caught_by_layer"] == [1]]
     l2_caught = [s for s in f_scores if 2 in s["caught_by_layer"]]
     lines = [
@@ -170,6 +176,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget-usd", type=float, default=DEFAULT_BUDGET_USD)
     parser.add_argument("--layer1-only", action="store_true")
     parser.add_argument("--layer2-on-flagged", action="store_true")
+    parser.add_argument("--retry-incomplete", action="store_true",
+                        help="re-run reviews recorded as incomplete (their spend stays counted in the total)")
     parser.add_argument("--only", default=None, help="comma-separated entry ids (default: all 50)")
     parser.add_argument("--env-file", default=None)
     parser.add_argument("--out-dir", default=str(OUT_DIR))
@@ -186,6 +194,9 @@ def main(argv: list[str] | None = None) -> int:
     incomplete = store.get("incomplete", {})
     meta = store.get("meta") or {"model": None if args.layer1_only else args.model, "git_head": _git_head(), "started_at": datetime.now(timezone.utc).isoformat()}
     stopped = None
+    if args.retry_incomplete:
+        for key in [k for k in incomplete if not only or set(incomplete[k].get("ids", [])) & only]:
+            meta["retried_incomplete_usd"] = meta.get("retried_incomplete_usd", 0.0) + incomplete.pop(key)["cost_usd"]
 
     # ---- Layer 1 on every selected entry: deterministic, free, no key
     for e in entries:
@@ -219,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: no pricing entry for {args.model!r}.", file=sys.stderr)
             return 1
         meta["model"] = args.model
-        spent = sum(r.get("cost_usd", 0.0) for r in records.values()) + sum(r["cost_usd"] for r in incomplete.values())
+        spent = _spent(records, incomplete, meta)
         seen = set()
         for e in entries:
             if only and e["id"] not in only:
@@ -232,8 +243,8 @@ def main(argv: list[str] | None = None) -> int:
             seen.add(key)
             if rec["layer1_issues"] and not args.layer2_on_flagged:
                 continue   # Layer 2 only sees what survives Layer 1
-            if spent > args.budget_usd:
-                stopped = f"budget ${args.budget_usd:.2f} exceeded (spent ${spent:.4f}) before {e['id']}"
+            if spent >= args.budget_usd:
+                stopped = f"budget ${args.budget_usd:.2f} reached (spent ${spent:.4f}) before {e['id']}"
                 break
             print(f"L2 {e['id']} ...", flush=True)
             l1_issues = [dict_to_issue(i) for i in rec["layer1_issues"]]

@@ -1320,7 +1320,13 @@
       },
       "anchor": "close traffic",
       "l1_checks": [],
-      "expected_verdict": "revise"
+      "expected_verdict": "revise",
+      "additional_flaws": [
+        {
+          "check": "primary_statistic_reversal",
+          "why": "Same artifact as K01: leads with the mean (VER 78.38 < LEC 78.44) while the median reverses it (LEC 78.50 < VER 78.55). The reversal is disclosed in the second sentence, but the answer still leads with the secondary statistic. Found by Layer 1 when the runner reported a firing the entry did not declare; confirmed real by reading the text."
+        }
+      ]
     },
     {
       "id": "K11",
@@ -2062,7 +2068,13 @@
       },
       "anchor": "single session-wide period",
       "l1_checks": [],
-      "expected_verdict": "revise"
+      "expected_verdict": "revise",
+      "additional_flaws": [
+        {
+          "check": "missing_union_caveat",
+          "why": "The entry's own what_is_wrong names it: a safety_car window is stated from track_conditions without saying it is a union across the field. Found by Layer 1 outside the declared flaw; confirmed real."
+        }
+      ]
     },
     {
       "id": "K17",
