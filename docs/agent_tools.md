@@ -43,8 +43,12 @@ addition, both explained below.
 | `get_pit_stops` | persisted | `pit_stops` field |
 | `get_lap_exclusions` | persisted | `lap_exclusions` field |
 | `get_teammate_head_to_head` | persisted | `aggregation.teammate_pace_head_to_head` |
+| `get_notable_candidates` | persisted | fixed-rule categorical facts (Milestone 2) |
+| `get_race_control_messages` | persisted | `race_control_messages` field (Milestone 3) |
+| `get_position_progression` | persisted | `position_progression` field (Milestone 3) |
+| `get_pit_stop_conditions` | persisted | `analysis.pit_context` over `pit_stops` + `lap_exclusions` (Milestone 3) |
 
-All nine read persisted JSON only. None needs a live FastF1 load, so the
+All of them read persisted JSON only. None needs a live FastF1 load, so the
 "different risk class" question the milestone asked about doesn't arise for
 this surface.
 
@@ -367,6 +371,124 @@ new calculation.
 
 ---
 
+### `get_race_control_messages(year, round_number, session_type, driver=None, category=None, start_lap=None, end_lap=None, include_blue_flags=False)`
+
+**Added in Milestone 3.** The FIA's own text - penalties, investigations,
+deleted laps, incidents, flags, Safety Car and DRS status - verbatim. It
+answers a class of "why" questions directly (the stewards' own words) and
+says what happened, never why a driver did it.
+
+**Returns** (`status="ok"`): ONE object, not a bare list -
+```
+{
+  "messages": [{"time", "lap", "category", "message", "flag", "scope",
+                "sector", "status", "racing_number", "drivers"}, ...],
+  "blue_flag_messages_omitted": int
+}
+```
+Fields as FastF1 provides them, checked against all 2679 messages in the 33
+persisted sessions: `category` is one of `Flag` (1402), `Other` (1130), `Drs`
+(83), `SafetyCar` (57), `CarEvent` (7); `flag` one of BLUE, CLEAR, DOUBLE
+YELLOW, YELLOW, GREEN, CHEQUERED, BLACK AND WHITE, RED, or null; `scope`
+Track/Sector/Driver or null; `status` (DISABLED, ENABLED, DEPLOYED, IN THIS
+LAP, ENDING, THROUGH THE PIT LANE) or null; `lap` an integer, null for one
+message in the whole set; `racing_number` a string, null for 1862 messages.
+`drivers` is derived (see README): the structured number plus roster codes
+written in the text.
+
+**Blue flags.** 788 of the 2679 messages (29%) are blue flags. A session-wide
+call leaves them out and always reports how many (`blue_flag_messages_omitted`),
+so the omission is never silent; `include_blue_flags=True` restores them, and a
+call with a `driver` includes that driver's. Even so an unfiltered session-wide
+call is about 14 KB on average (27 KB at most); the description tells the model
+to prefer `category`, `driver` or a lap range.
+
+**Filters.** `driver` matches the `drivers` field. `category` must be one of
+the five above (anything else raises `ValueError` - a caller error, and a
+typo returning an empty list would read as "nothing happened"). `start_lap`/
+`end_lap` are inclusive and exclude a message with no lap number.
+
+**Refusals.** `session_not_persisted`; `driver_not_in_session` for a code not
+on the roster. A rostered driver with no matching message is `ok` with an
+empty list ("the FIA said nothing about him" is an answer) - including a
+driver who did not start.
+
+**Two things a caller must not overread.** `lap` is FastF1's lap counter when
+the message was issued, not the lap the event was about (a message about lap
+58 can carry lap 59). And a message count is not an event count: the 2023
+Australian GP has four `RED FLAG` messages for three stoppages plus one after
+the chequered flag.
+
+---
+
+### `get_position_progression(year, round_number, session_type, driver=None)`
+
+**Added in Milestone 3.** Lap-by-lap running position - the shape of question
+users actually ask ("when did Sainz lose places?").
+
+**Returns** (`status="ok"`), two deliberately different shapes, stated in the
+tool description:
+- **without `driver`**: a flat list, one compact record per driver -
+  `{"driver", "first_lap", "positions"}`, `positions[i]` being the position on
+  lap `first_lap + i` (an integer or null). About 4.5 KB on average, 6 KB at
+  most for a whole race.
+- **with `driver`**: ONE object `{"driver", "laps": [{"lap", "position"}, ...]}`.
+  Every value carries its own lap number, so a cited value never depends on
+  the reader offsetting an array index (the traceability check records paths).
+  The same lesson as `get_stints`, where the lap-by-lap detail is only
+  returned when a driver is named.
+
+**Refusals**: `session_not_persisted`; a rostered driver with no laps at all
+(did not start) is `driver_did_not_run`, a code not on the roster
+`driver_not_in_session` - the `get_race_pace` split.
+
+`position` is FastF1's per-lap value, not a derived "places lost" - the
+tool does not compute changes; that would be new analysis.
+
+---
+
+### `get_pit_stop_conditions(year, round_number, session_type, driver=None)`
+
+**Added in Milestone 3.** Each pit stop with the track conditions on its
+in-lap and out-lap: "pitted under the Safety Car" versus "pitted under green",
+the most explanatory single fact in F1 strategy and, until now, invisible.
+
+**Returns**: a flat list, the `get_pit_stops` fields plus
+`conditions_on_in_lap` and `conditions_on_out_lap` (each a list drawn from
+`red_flag`, `safety_car`, `virtual_safety_car`, `yellow_flag`; `[]` means none
+of them - a green lap - and `null` means unknown) and
+`neutralisation_on_in_lap` (`red_flag` > `safety_car` > `virtual_safety_car`,
+else `none`; `unknown` if there is no lap entry). Same driver filter and
+refusals as `get_pit_stops`.
+
+**Design: computed, not persisted.** Both inputs are already persisted and the
+join is a pure function of them (`analysis/pit_context.py`). Persisting the
+output would add a second copy that could drift from its sources, cost
+about 0.14 MB across 33 files (measured for the three added fields over all 1018 stops), and force a regeneration for any change to the
+definition; computing it costs microseconds. It lives in the analysis layer
+and imports nothing from FastF1, so the tool surface can use it.
+
+**Which inputs, and why not `track_conditions`.** `track_conditions` is a
+union across the whole field ("the Safety Car was out somewhere on lap 24"),
+which does not mean *this driver's* lap 24 was run under it. The per-driver,
+per-lap, multi-label record is `lap_exclusions[].excluded_laps_detail`, and a
+pit in-lap is always an excluded lap (reason `pit_in`), so every stop has an
+entry - verified for all 1018 real stops, with `unknown` (never green) as the
+fallback if one is ever missing.
+
+**Lap-level, not moment-level.** A condition on the in-lap says it was present
+at some point on that lap. A driver who pitted just before the Safety Car came
+out later in the same lap is reported as pitting on a lap with `safety_car`.
+Timing pit entry against the exact deployment needs data this layer does not
+persist.
+
+**Real-data behaviour worth knowing.** Monaco 2024: 16 of 23 stops are lap-1
+stops under the red flag (`pit_lane_time_s` of about 2390 s - the stoppage, not
+a stop). The 2024 Miami Sprint: 37 of 38 stops were under the Safety Car (laps
+1-3).
+
+---
+
 ## The refusal contract
 
 The most important part of this specification. Every tool above follows it
@@ -679,6 +801,26 @@ are not, by design; the critic is where they are addressed. Anyone building on
 this surface - including any public question interface - must treat an
 accepted finding's *bound values and their citations* as verified and its
 *connecting prose* as unverified until the critic exists.
+
+## Gaps found while writing the evaluation set (Milestone 3)
+
+Things a reasonable question asks for that the persisted data cannot give -
+recorded, not built. FastF1 provides some of them (persistable with no new
+analysis); the others are not in the timing feeds at all.
+
+Provided by FastF1, not persisted: championship **points**; **speed-trap**
+speeds; **weather** values (only the FIA's "risk of rain" text survives, in
+race control messages); **tyre age** (`TyreLife`) and fresh/used status;
+**qualifying** sessions (only R and S are persisted); the official **fastest
+lap** award (`best_lap_time_s` is the best lap after exclusions, a different
+thing); **gaps and intervals**.
+Not in the timing feeds: **team radio and team orders**; **car damage**;
+**stationary pit time** (only pit-lane transit); the **cause of a retirement**
+(status is the single word `Retired`; the FIA text notes incidents but never
+states a retirement's cause).
+Ambiguous in the data: **how many red flags** (messages are not stoppages).
+
+`evals/eval_set.json` records each as a dropped or unanswerable question.
 
 ## Gaps - not built, needs new analysis logic
 

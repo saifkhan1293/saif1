@@ -84,7 +84,9 @@ saif1/
 │   ├── pace.py              Race pace + driver comparison
 │   ├── stints.py            Tyre stint extraction
 │   ├── tyres.py              Degradation + compound performance
-│   └── strategy.py           Pit stops + position changes
+│   ├── strategy.py           Pit stops + position changes + lap-by-lap positions
+│   ├── race_control.py       FIA race control messages -> persisted records
+│   └── pit_context.py        Pit stops against track conditions (computed, not persisted)
 └── visualization/
     └── charts.py             Matplotlib chart functions
 ```
@@ -357,11 +359,11 @@ creating duplicates.
 
 ```jsonc
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.5.1",
+    "saif1_methodology_version": "1.6.0",
     "generated_at": "2026-08-17T18:04:00+00:00",
     "session_identifier": "2024-01-R"
   },
@@ -389,6 +391,29 @@ creating duplicates.
   "compound_performance": [ /* compound_performance() output - real, rankable compounds only */ ],
   "pit_stops": [ /* extract_pit_stops() output */ ],
   "position_changes": [ /* position_changes() output - drivers[] is canonical for grid/finish position, this must always agree with it */ ],
+  "position_progression": [
+    { "driver": "VER", "first_lap": 1, "positions": [3, 3, 3, "..."] }
+    // schema 1.2. Lap-by-lap running position; positions[i] is the position on
+    // lap first_lap + i (null where FastF1 has none, or a lap the driver has
+    // no row for). One array per driver instead of one {lap, position} object
+    // per lap: the object form measured +1.64 MB across the 33 sessions, this
+    // form +0.36 MB. Drivers with no laps (did not start) are omitted.
+  ],
+  "race_control_messages": [
+    {
+      "time": "2024-05-26T13:14:27", "lap": 1, "category": "Other",
+      "message": "TURN 8 INCIDENT INVOLVING CARS 10 (GAS) AND 31 (OCO) NOTED - CAUSING A COLLISION",
+      "flag": null, "scope": null, "sector": null, "status": null,
+      "racing_number": null, "drivers": ["GAS", "OCO"]
+    }
+    // schema 1.2. The FIA's own text, verbatim, in FastF1's order. `drivers`
+    // is the one derived field: the roster codes this message is about - the
+    // structured racing number, plus any "(XXX)" code in the text that is on
+    // the roster ("(PIT)" is not). 863 of the 1680 driver-naming messages in the
+    // 33 persisted sessions have no racing number (penalties, deleted laps),
+    // so the text is the only way to find them. `time` is timezone-naive, on
+    // the same clock as session.session_date (Monaco lights-out 13:00).
+  ],
   "lap_exclusions": [
     {
       "driver": "VER",
@@ -621,3 +646,48 @@ laps, missing drivers, duplicate rows, DNF-like drivers with fewer laps
 than race distance, ambiguous/invalid event names, and cross-checking the
 exclusion-accounting classifier against the real filtering functions it's
 meant to describe.
+
+
+## Regeneration is not bit-reproducible: the first-lap Ergast call
+
+Found while regenerating all 33 persisted files for schema 1.2 (Milestone 3).
+FastF1 does not get the first lap's lap time from the F1 timing feed; it adds
+it from Ergast/Jolpica with a live network call that fails *softly* (a logged
+warning, no exception - `soft_exceptions` in `fastf1.core`). The original
+2024 Hungarian Grand Prix file was persisted on a run where that call did not
+succeed, so its 20 first stints lacked the lap-1 lap time; regenerated, all
+20 gained exactly one leading value in `stints[].lap_times_s` (for example ALB
+stint 1: 5 lap times before, 6 now, the new first being 93.24 s). Nothing
+else in the file changed - `race_pace`, `lap_exclusions`, `pit_stops` and
+every other section were identical, because lap 1 is excluded from every pace
+policy. In the other 32 sessions every pre-existing value was identical after
+regeneration (compared key by key, not byte by byte); only the two version
+fields, `generated_at` and the two new sections differ.
+
+The regeneration script therefore checks every pre-existing key of every file
+against the old copy and accepts exactly this one difference, in this one
+file; anything else aborts before a single file is written (all 33 are built
+in memory first, so a failure cannot leave a mixed-version directory).
+Consequence to keep in mind: a persisted file's first-lap time depends on an
+external service being reachable at generation time. The value is present in
+32 of 33 sessions from the first run and in 33 of 33 now.
+
+## Evaluation set
+
+`evals/eval_set.json` is a fixed set of questions with known answers that
+every future change is scored against - written before question mode exists,
+as its specification. Three categories: *answerable* (the persisted data
+genuinely answers it), *false premise* (assumes something untrue or
+unestablished; a correct answer rejects the premise and states what really
+happened) and *unanswerable from this data* (a correct answer declines and
+says why, from a fixed vocabulary of reasons). Every ground truth is a
+`{name, value, source}` triple whose `value` was **read** from the persisted
+JSON by `saif1.evaluation.resolve_source`; `tests/test_evaluation.py`
+re-reads all of them on every run, so a persisted file that drifts from the
+set fails the suite. Criteria are facts, not wording: `saif1.evaluation.
+score_answer` takes an answer object (`status`, bound `values`, `decline_reason`)
+and returns `pass`, `fail` or `needs_human` - the last when every mechanical
+check passed but a criterion (for example "states that the Safety Car window
+is a field-wide union") cannot be checked by code. The set also records the
+questions that were dropped because the data cannot support a ground truth
+(`dropped_questions`), which is itself the list of the data's gaps.

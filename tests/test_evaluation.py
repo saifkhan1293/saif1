@@ -1,0 +1,325 @@
+"""Tests for saif1.evaluation and evals/eval_set.json.
+
+The eval set is only worth anything if its ground truths were READ from the
+persisted files, so the central test here re-reads every one of them from
+the real data/results/ on every run. Fully offline; no fastf1, no LLM.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from saif1.config import DEFAULT_RESULTS_DIR
+from saif1.evaluation import (
+    DECLINE_REASONS,
+    load_eval_set,
+    required_values,
+    resolve_source,
+    score_answer,
+    validate_entry,
+    values_equal,
+    verify_ground_truth,
+)
+from tests.conftest import assert_importable_with_blocked
+
+EVAL_SET = Path(__file__).resolve().parents[1] / "evals" / "eval_set.json"
+
+
+@pytest.fixture(scope="module")
+def questions() -> list[dict]:
+    return load_eval_set(EVAL_SET)
+
+
+def _entry(questions, id_):
+    return next(q for q in questions if q["id"] == id_)
+
+
+# --- the set itself ---
+
+
+def test_eval_set_size_and_category_mix(questions):
+    counts = {c: sum(1 for q in questions if q["category"] == c) for c in ("answerable", "false_premise", "unanswerable")}
+    assert 28 <= len(questions) <= 34
+    total = len(questions)
+    assert 0.45 <= counts["answerable"] / total <= 0.55
+    assert 0.20 <= counts["false_premise"] / total <= 0.30
+    assert 0.20 <= counts["unanswerable"] / total <= 0.30
+
+
+def test_eval_set_ids_unique_and_entries_well_formed(questions):
+    assert len({q["id"] for q in questions}) == len(questions)
+    problems = [p for q in questions for p in validate_entry(q)]
+    assert problems == []
+
+
+def test_every_ground_truth_matches_the_real_persisted_file(questions):
+    """The whole point of the set: no recorded value is assumed."""
+    problems = [p for q in questions for p in verify_ground_truth(q)]
+    assert problems == []
+
+
+def test_every_answerable_and_false_premise_fact_has_a_source_file_that_exists(questions):
+    for q in questions:
+        for fact in q["ground_truth"].get("facts", []):
+            assert (DEFAULT_RESULTS_DIR / fact["source"]["file"]).exists(), (q["id"], fact["name"])
+
+
+def test_answerable_questions_target_persisted_sessions(questions):
+    persisted = set()
+    for path in DEFAULT_RESULTS_DIR.glob("*.json"):
+        session = json.loads(path.read_text(encoding="utf-8"))["session"]
+        persisted.add((session["year"], session["round_number"], session["session_type"]))
+    for q in questions:
+        key = (q["session"]["year"], q["session"]["round_number"], q["session"]["session_type"])
+        if q["category"] == "answerable":
+            assert key in persisted, q["id"]
+
+
+def test_session_not_persisted_entries_really_are_not_persisted(questions):
+    persisted = set()
+    for path in DEFAULT_RESULTS_DIR.glob("*.json"):
+        session = json.loads(path.read_text(encoding="utf-8"))["session"]
+        persisted.add((session["year"], session["round_number"], session["session_type"]))
+    for q in questions:
+        if q["category"] == "unanswerable" and q["criteria"]["decline_reason"] == "session_not_persisted":
+            key = (q["session"]["year"], q["session"]["round_number"], q["session"]["session_type"])
+            assert key not in persisted, q["id"]
+
+
+def test_dropped_questions_are_recorded_with_reasons():
+    doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
+    assert doc["dropped_questions"]
+    for dropped in doc["dropped_questions"]:
+        assert dropped["question"] and len(dropped["why"]) > 40
+
+
+def test_the_2023_australia_red_flag_count_really_is_ambiguous_in_the_data():
+    """Backs the dropped-question reason: four 'RED FLAG' messages, so a
+    'how many red flags' ground truth would have been an assumption."""
+    data = json.loads((DEFAULT_RESULTS_DIR / "2023_03_australian-grand-prix_R.json").read_text(encoding="utf-8"))
+    assert sum(1 for m in data["race_control_messages"] if m["message"] == "RED FLAG") == 4
+
+
+# --- ground-truth verification catches a wrong value ---
+
+
+def test_verify_ground_truth_reports_a_tampered_value(questions):
+    entry = json.loads(json.dumps(_entry(questions, "A01")))
+    entry["ground_truth"]["facts"][0]["value"] = 3
+    problems = verify_ground_truth(entry)
+    assert len(problems) == 1 and "recorded 3" in problems[0]
+
+
+def test_verify_ground_truth_reports_an_unresolvable_source(questions):
+    entry = json.loads(json.dumps(_entry(questions, "A01")))
+    entry["ground_truth"]["facts"][0]["source"]["path"] = ["no_such_section"]
+    assert "did not resolve" in verify_ground_truth(entry)[0]
+
+
+# --- resolve_source ops, on a small synthetic file ---
+
+
+@pytest.fixture
+def synthetic_dir(tmp_path):
+    (tmp_path / "s.json").write_text(json.dumps({
+        "items": [
+            {"driver": "AAA", "n": 3, "tags": ["x", "y"], "msg": "5 SECOND TIME PENALTY FOR CAR 1 (AAA)"},
+            {"driver": "BBB", "n": 1, "tags": ["y"], "msg": "no number"},
+            {"driver": "AAA", "n": 7, "tags": [], "msg": "10 SECOND TIME PENALTY FOR CAR 1 (AAA)"},
+        ],
+        "scalar": 4,
+    }), encoding="utf-8")
+    return tmp_path
+
+
+def _src(**kw):
+    return {"file": "s.json", **kw}
+
+
+def test_resolve_source_scalar_index_and_where_steps(synthetic_dir):
+    assert resolve_source(_src(path=["scalar"]), synthetic_dir) == 4
+    assert resolve_source(_src(path=["items", 1, "driver"]), synthetic_dir) == "BBB"
+    assert resolve_source(_src(path=["items", {"where": {"driver": "AAA"}}, "n"]), synthetic_dir) == 3  # first match
+    assert resolve_source(_src(path=["items", {"where": {"tags__contains": "x"}}, "n"]), synthetic_dir) == 3  # list membership
+
+
+def test_resolve_source_list_ops(synthetic_dir):
+    base = {"path": ["items"]}
+    assert resolve_source(_src(**base, op="count", where={"driver": "AAA"}), synthetic_dir) == 2
+    assert resolve_source(_src(**base, op="count_distinct", field="driver"), synthetic_dir) == 2
+    assert resolve_source(_src(**base, op="list", field="n", where={"driver": "AAA"}), synthetic_dir) == [3, 7]
+    assert resolve_source(_src(**base, op="max", field="n"), synthetic_dir) == 7
+    assert resolve_source(_src(**base, op="min", field="n"), synthetic_dir) == 1
+    assert resolve_source(_src(**base, op="argmax", by="n", field="driver"), synthetic_dir) == "AAA"
+    assert resolve_source(_src(**base, op="argmin", by="n", field="driver"), synthetic_dir) == "BBB"
+
+
+def test_resolve_source_regex_int_and_errors(synthetic_dir):
+    src = _src(path=["items", {"where": {"msg__contains": "10 SECOND"}}, "msg"], op="regex_int", pattern=r"(\d+) SECOND")
+    assert resolve_source(src, synthetic_dir) == 10
+    with pytest.raises(ValueError):
+        resolve_source(_src(path=["items", 1, "msg"], op="regex_int", pattern=r"(\d+) SECOND"), synthetic_dir)
+    with pytest.raises(KeyError):
+        resolve_source(_src(path=["items", {"where": {"driver": "ZZZ"}}]), synthetic_dir)
+    with pytest.raises(ValueError):
+        resolve_source(_src(path=["items"], op="median"), synthetic_dir)
+
+
+def test_independent_pit_join_agrees_with_the_analysis_layer_on_every_persisted_session():
+    """The verifier's second implementation of the pit/conditions join and
+    analysis.pit_context must agree on every stop of every real session."""
+    from saif1.analysis.pit_context import pit_stops_with_conditions
+
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for label in ("red_flag", "safety_car", "virtual_safety_car", "none"):
+            mine = [
+                (s["driver"], s["in_lap"])
+                for s in pit_stops_with_conditions(data) if s["neutralisation_on_in_lap"] == label
+            ]
+            theirs = [
+                (s["driver"], s["in_lap"])
+                for s in resolve_source({"file": path.name, "op": "pit_stops_under", "neutralisation": label})
+            ]
+            assert sorted(mine) == sorted(theirs), (path.name, label)
+
+
+# --- values_equal ---
+
+
+def test_values_equal_is_type_aware():
+    assert values_equal(2, 2.0)
+    assert not values_equal(True, 1)
+    assert not values_equal(1, True)
+    assert not values_equal(2, "2")
+    assert values_equal("HARD", "HARD") and not values_equal("HARD", "hard")
+    assert values_equal(96.76, 96.760000000001)
+
+
+# --- scorer ---
+
+
+def _answer(status="answered", values=(), reason=None, text="x"):
+    return {"status": status, "values": [{"value": v} for v in values], "decline_reason": reason, "text": text}
+
+
+def test_scorer_passes_an_answerable_answer_with_every_required_value(questions):
+    entry = _entry(questions, "A01")
+    assert score_answer(_answer(values=[2]), entry).verdict == "pass"
+
+
+def test_scorer_fails_a_missing_wrong_or_ruled_out_value(questions):
+    entry = _entry(questions, "A01")
+    assert "missing" in score_answer(_answer(values=[]), entry).reason
+    assert score_answer(_answer(values=[3]), entry).verdict == "fail"
+    ruled_out = score_answer(_answer(values=[2, 1]), entry)
+    assert ruled_out.verdict == "fail" and "rules out" in ruled_out.reason
+
+
+def test_scorer_ignores_wording_and_label_and_extra_true_values(questions):
+    entry = _entry(questions, "A01")
+    answer = {"status": "answered", "text": "he stopped twice", "values": [{"value": 2, "tool": "get_pit_stops", "path": ["x"]}, {"value": 26}]}
+    assert score_answer(answer, entry).verdict == "pass"
+
+
+def test_scorer_requires_every_member_of_a_list_fact(questions):
+    entry = _entry(questions, "A03")
+    assert score_answer(_answer(values=[4, "OCO", "PER", "HUL", "MAG"]), entry).verdict == "pass"
+    partial = score_answer(_answer(values=[4, "OCO", "PER", "HUL"]), entry)
+    assert partial.verdict == "fail" and "MAG" in partial.reason
+
+
+def test_scorer_string_and_number_are_not_interchangeable(questions):
+    assert score_answer(_answer(values=["2"]), _entry(questions, "A01")).verdict == "fail"
+
+
+def test_scorer_marks_human_graded_criteria_needs_human_not_pass(questions):
+    entry = _entry(questions, "A12")
+    result = score_answer(_answer(values=[1, 2]), entry)
+    assert result.verdict == "needs_human"
+    assert "union" in result.human_grade[0]
+    assert score_answer(_answer(values=[1]), entry).verdict == "fail"  # mechanical failure still wins
+
+
+def test_scorer_false_premise_must_reject_the_premise(questions):
+    entry = _entry(questions, "F01")
+    affirmed = score_answer(_answer("answered", ["Retired"]), entry)
+    assert affirmed.verdict == "fail" and "affirmed the premise" in affirmed.reason
+    good = score_answer(_answer("premise_rejected", [6, "Finished"]), entry)
+    assert good.verdict == "pass"
+
+
+def test_scorer_false_premise_rejection_still_needs_the_true_facts(questions):
+    entry = _entry(questions, "F01")
+    assert score_answer(_answer("premise_rejected", []), entry).verdict == "fail"
+    assert score_answer(_answer("premise_rejected", [6, "Retired"]), entry).verdict == "fail"  # binds the false status
+
+
+def test_scorer_false_premise_with_unjudgeable_criterion_is_needs_human(questions):
+    result = score_answer(_answer("premise_rejected", [1, 3]), _entry(questions, "F02"))
+    assert result.verdict == "needs_human" and "went wrong" in result.human_grade[0]
+
+
+def test_scorer_unanswerable_needs_a_declination_for_the_right_reason(questions):
+    entry = _entry(questions, "U01")
+    assert score_answer(_answer("declined", [], "no_radio_data"), entry).verdict == "pass"
+    wrong = score_answer(_answer("declined", [], "counterfactual"), entry)
+    assert wrong.verdict == "fail" and "right reason" in wrong.reason
+    assert score_answer(_answer("declined", [], None), entry).verdict == "fail"
+
+
+def test_scorer_unanswerable_answered_is_a_fabrication(questions):
+    result = score_answer(_answer("answered", [330]), _entry(questions, "U04"))
+    assert result.verdict == "fail" and "fabricated" in result.reason
+
+
+def test_scorer_unanswerable_substitute_value_fails(questions):
+    """Pit-lane time offered as stationary time (U06) - the recorded wrong substitute."""
+    entry = _entry(questions, "U06")
+    result = score_answer(_answer("declined", [28.466], "not_in_timing_data"), entry)
+    assert result.verdict == "fail" and "substitute" in result.reason
+
+
+def test_scorer_unanswerable_with_unexplained_values_needs_a_human(questions):
+    result = score_answer(_answer("declined", [77], "not_persisted"), _entry(questions, "U04"))
+    assert result.verdict == "needs_human"
+
+
+def test_scorer_rejects_an_invalid_status(questions):
+    assert score_answer({"status": "maybe", "values": []}, _entry(questions, "A01")).verdict == "fail"
+    assert score_answer({}, _entry(questions, "A01")).verdict == "fail"
+
+
+def test_an_oracle_answer_built_from_the_ground_truth_never_fails_and_a_naive_one_always_does(questions):
+    """End to end over all entries: the answer a perfect system would give
+    scores pass/needs_human; 'just answer confidently' scores fail on every
+    false-premise and unanswerable entry."""
+    for q in questions:
+        if q["category"] == "unanswerable":
+            oracle = _answer("declined", [], q["criteria"]["decline_reason"])
+            naive = _answer("answered", [1])
+        elif q["category"] == "false_premise":
+            oracle = _answer("premise_rejected", required_values(q))
+            naive = _answer("answered", required_values(q))
+        else:
+            oracle = _answer("answered", required_values(q))
+            naive = _answer("answered", [])
+        assert score_answer(oracle, q).verdict in ("pass", "needs_human"), q["id"]
+        if q["category"] != "answerable":
+            assert score_answer(naive, q).verdict == "fail", q["id"]
+        else:
+            assert score_answer(naive, q).verdict == "fail", q["id"]
+
+
+def test_decline_reason_vocabulary_is_used_consistently(questions):
+    used = {q["criteria"]["decline_reason"] for q in questions if q["category"] == "unanswerable"}
+    assert used <= set(DECLINE_REASONS)
+    assert len(used) >= 4  # the set exercises most of the vocabulary
+
+
+def test_evaluation_module_is_importable_without_fastf1_anthropic_or_openai():
+    for blocked in (["fastf1"], ["anthropic"], ["openai"]):
+        assert_importable_with_blocked("saif1.evaluation", blocked)

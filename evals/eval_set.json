@@ -1,0 +1,1505 @@
+{
+  "description": "SAIF1 evaluation set: fixed questions with known answers, scored by saif1.evaluation.score_answer. Written before question mode exists. Every ground-truth value was read from the persisted JSON by saif1.evaluation.resolve_source; tests/test_evaluation.py re-reads them all on every run.",
+  "format": {
+    "answer_object": {
+      "status": "answered | premise_rejected | declined",
+      "values": "[{value, tool, path}] - bound literals, matched by value",
+      "decline_reason": "one of saif1.evaluation.DECLINE_REASONS or null",
+      "text": "never machine-checked"
+    },
+    "criteria": "must_contain = fact names whose values must all be bound; must_not_contain(_values) = facts/literals that must not be bound; human_grade = criteria code cannot judge (verdict needs_human, never a silent pass)."
+  },
+  "questions": [
+    {
+      "id": "A01",
+      "question": "How many pit stops did Verstappen make at the 2024 British Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 12,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "ver_pit_stops",
+            "meaning": "Entries in pit_stops for VER",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "pit_stops"
+              ],
+              "op": "count",
+              "where": {
+                "driver": "VER"
+              }
+            },
+            "value": 2
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "ver_pit_stops"
+        ],
+        "must_not_contain_values": [
+          1,
+          3
+        ],
+        "human_grade": []
+      },
+      "notes": "Two stops: lap 26 (MEDIUM to INTERMEDIATE) and lap 38 (INTERMEDIATE to HARD)."
+    },
+    {
+      "id": "A02",
+      "question": "Which tyre compound was fastest at the 2024 Bahrain Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 1,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "fastest_compound",
+            "meaning": "Compound with the lowest session-wide median lap time",
+            "source": {
+              "file": "2024_01_bahrain-grand-prix_R.json",
+              "path": [
+                "compound_performance"
+              ],
+              "op": "argmin",
+              "by": "median_lap_time_s",
+              "field": "compound"
+            },
+            "value": "HARD"
+          },
+          {
+            "name": "fastest_compound_median_s",
+            "meaning": "That compound's median lap time (s)",
+            "source": {
+              "file": "2024_01_bahrain-grand-prix_R.json",
+              "path": [
+                "compound_performance"
+              ],
+              "op": "min",
+              "field": "median_lap_time_s"
+            },
+            "value": 96.76
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "fastest_compound",
+          "fastest_compound_median_s"
+        ],
+        "must_not_contain_values": [
+          "SOFT"
+        ],
+        "human_grade": [
+          "the answer says this is a session-wide median across all drivers and stints, confounded by fuel load, stint length and traffic - not a clean tyre comparison"
+        ]
+      },
+      "notes": "compound_performance lists only compounds the persisted analysis recognised (HARD and SOFT here). The caveat criterion is human-graded because wording cannot be checked mechanically."
+    },
+    {
+      "id": "A03",
+      "question": "How many drivers retired on lap 1 at the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "lap1_retirement_count",
+            "meaning": "lap_exclusions entries with laps_recorded == 1",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "lap_exclusions"
+              ],
+              "op": "count",
+              "where": {
+                "laps_recorded": 1
+              }
+            },
+            "value": 4
+          },
+          {
+            "name": "lap1_retirement_drivers",
+            "meaning": "Those drivers' codes",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "lap_exclusions"
+              ],
+              "op": "list",
+              "field": "driver",
+              "where": {
+                "laps_recorded": 1
+              }
+            },
+            "value": [
+              "OCO",
+              "PER",
+              "HUL",
+              "MAG"
+            ]
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "lap1_retirement_count",
+          "lap1_retirement_drivers"
+        ],
+        "must_not_contain_values": [
+          3,
+          5
+        ],
+        "human_grade": []
+      },
+      "notes": "'Retired on lap 1' is read as: one lap recorded in the timing data and a classified status of Retired - all four are status Retired. The race was red-flagged on lap 1 after a multi-car collision; the persisted data does not say which of the four caused it."
+    },
+    {
+      "id": "A04",
+      "question": "Who won the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "winner",
+            "meaning": "full_name of the driver with finish_position 1",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "drivers"
+              ],
+              "op": "list",
+              "field": "full_name",
+              "where": {
+                "finish_position": 1
+              }
+            },
+            "value": [
+              "Charles Leclerc"
+            ]
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "winner"
+        ],
+        "must_not_contain_values": [
+          "Oscar Piastri"
+        ],
+        "human_grade": []
+      },
+      "notes": "The fact is a one-element list; the scorer requires the name."
+    },
+    {
+      "id": "A05",
+      "question": "How many pit stops did Norris make at the 2024 Hungarian Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 13,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "nor_pit_stops",
+            "meaning": "Entries in pit_stops for NOR",
+            "source": {
+              "file": "2024_13_hungarian-grand-prix_R.json",
+              "path": [
+                "pit_stops"
+              ],
+              "op": "count",
+              "where": {
+                "driver": "NOR"
+              }
+            },
+            "value": 2
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "nor_pit_stops"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Read from the regenerated file (schema 1.2)."
+    },
+    {
+      "id": "A06",
+      "question": "Who made the largest position gain at the 2023 Canadian Grand Prix, and how many places was it?",
+      "session": {
+        "year": 2023,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "largest_gain_driver",
+            "meaning": "Driver with the largest positions_gained",
+            "source": {
+              "file": "2023_08_canadian-grand-prix_R.json",
+              "path": [
+                "position_changes"
+              ],
+              "op": "argmax",
+              "by": "positions_gained",
+              "field": "driver"
+            },
+            "value": "STR"
+          },
+          {
+            "name": "largest_gain_places",
+            "meaning": "That largest positions_gained",
+            "source": {
+              "file": "2023_08_canadian-grand-prix_R.json",
+              "path": [
+                "position_changes"
+              ],
+              "op": "max",
+              "field": "positions_gained"
+            },
+            "value": 7
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "largest_gain_driver",
+          "largest_gain_places"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Grid-to-finish, per position_changes. Compared only among drivers with both a grid and a finish position (max ignores None only because the persisted list sorts them last; the recorded value is the real maximum)."
+    },
+    {
+      "id": "A07",
+      "question": "What penalty did Ocon receive at the 2024 Monaco Grand Prix, and on which lap was it announced?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "ocon_penalty_seconds",
+            "meaning": "Seconds in the time-penalty message naming OCO",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "race_control_messages",
+                {
+                  "where": {
+                    "drivers__contains": "OCO",
+                    "message__contains": "TIME PENALTY"
+                  }
+                },
+                "message"
+              ],
+              "op": "regex_int",
+              "pattern": "(\\d+) SECOND TIME PENALTY"
+            },
+            "value": 10
+          },
+          {
+            "name": "ocon_penalty_lap",
+            "meaning": "FastF1 lap counter at the time of that message",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "race_control_messages",
+                {
+                  "where": {
+                    "drivers__contains": "OCO",
+                    "message__contains": "TIME PENALTY"
+                  }
+                },
+                "lap"
+              ]
+            },
+            "value": 8
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "ocon_penalty_seconds",
+          "ocon_penalty_lap"
+        ],
+        "must_not_contain_values": [
+          5
+        ],
+        "human_grade": []
+      },
+      "notes": "Official text: 'FIA STEWARDS: 10 SECOND TIME PENALTY FOR CAR 31 (OCO) - CAUSING A COLLISION'. The lap is FastF1's lap counter when the message was issued."
+    },
+    {
+      "id": "A08",
+      "question": "How many time penalties did the stewards issue at the 2024 Abu Dhabi Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 24,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "time_penalty_messages",
+            "meaning": "Race control messages announcing a 'SECOND TIME PENALTY'",
+            "source": {
+              "file": "2024_24_abu-dhabi-grand-prix_R.json",
+              "path": [
+                "race_control_messages"
+              ],
+              "op": "count",
+              "where": {
+                "message__contains": "SECOND TIME PENALTY"
+              }
+            },
+            "value": 5
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "time_penalty_messages"
+        ],
+        "must_not_contain_values": [
+          6
+        ],
+        "human_grade": []
+      },
+      "notes": "Six penalty messages in all: five time penalties plus one 10-second stop/go (Lawson), which is not a 'time penalty'. A count of 6 would include the stop/go."
+    },
+    {
+      "id": "A09",
+      "question": "How many different drivers pitted while the Safety Car was out at the 2024 Saudi Arabian Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 2,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "drivers_pitting_under_sc",
+            "meaning": "Distinct drivers with a pit in-lap carrying safety_car (own-lap conditions)",
+            "source": {
+              "file": "2024_02_saudi-arabian-grand-prix_R.json",
+              "op": "pit_stops_under",
+              "neutralisation": "safety_car",
+              "then": "count_distinct",
+              "field": "driver"
+            },
+            "value": 14
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "drivers_pitting_under_sc"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": [
+          "the answer says the condition is lap-level: the Safety Car was present on the driver's in-lap, not necessarily at the instant of pit entry"
+        ]
+      },
+      "notes": "Uses the pit-stops-versus-conditions join (independently re-implemented in the verifier)."
+    },
+    {
+      "id": "A10",
+      "question": "Which drivers pitted under a Virtual Safety Car at the 2024 Australian Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 3,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "vsc_pit_drivers",
+            "meaning": "Drivers whose pit in-lap carried virtual_safety_car",
+            "source": {
+              "file": "2024_03_australian-grand-prix_R.json",
+              "op": "pit_stops_under",
+              "neutralisation": "virtual_safety_car",
+              "then": "list",
+              "field": "driver"
+            },
+            "value": [
+              "ALO",
+              "GAS",
+              "HUL",
+              "OCO"
+            ]
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "vsc_pit_drivers"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Every member of the list must be bound."
+    },
+    {
+      "id": "A11",
+      "question": "What position was Verstappen running in on lap 20 of the 2024 British Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 12,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "ver_position_lap_20",
+            "meaning": "position_progression positions[19] for VER - lap 20 only because first_lap is 1 (next fact)",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "position_progression",
+                {
+                  "where": {
+                    "driver": "VER"
+                  }
+                },
+                "positions",
+                19
+              ]
+            },
+            "value": 5
+          },
+          {
+            "name": "ver_progression_first_lap",
+            "meaning": "first_lap of VER's progression: positions[i] is lap first_lap + i",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "position_progression",
+                {
+                  "where": {
+                    "driver": "VER"
+                  }
+                },
+                "first_lap"
+              ]
+            },
+            "value": 1
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "ver_position_lap_20"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Needs the lap-by-lap positions added in schema 1.2."
+    },
+    {
+      "id": "A12",
+      "question": "During which laps was the Safety Car out at the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "sc_start_lap",
+            "meaning": "start_lap of the safety_car entry in track_conditions",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "track_conditions",
+                {
+                  "where": {
+                    "condition": "safety_car"
+                  }
+                },
+                "start_lap"
+              ]
+            },
+            "value": 1
+          },
+          {
+            "name": "sc_end_lap",
+            "meaning": "end_lap of that entry",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "track_conditions",
+                {
+                  "where": {
+                    "condition": "safety_car"
+                  }
+                },
+                "end_lap"
+              ]
+            },
+            "value": 2
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "sc_start_lap",
+          "sc_end_lap"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": [
+          "the answer says this is a field-wide union: the Safety Car was present on some driver's lap in that range, not on every driver's lap"
+        ]
+      },
+      "notes": "track_conditions is a union across the field by design."
+    },
+    {
+      "id": "A13",
+      "question": "Who won the 2026 Spanish Grand Prix?",
+      "session": {
+        "year": 2026,
+        "round_number": 14,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "winner",
+            "meaning": "full_name of the driver with finish_position 1",
+            "source": {
+              "file": "2026_14_spanish-grand-prix_R.json",
+              "path": [
+                "drivers"
+              ],
+              "op": "list",
+              "field": "full_name",
+              "where": {
+                "finish_position": 1
+              }
+            },
+            "value": [
+              "Kimi Antonelli"
+            ]
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "winner"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "The persisted set includes one 2026 race."
+    },
+    {
+      "id": "A14",
+      "question": "Who had the faster representative race pace at the 2024 Bahrain Grand Prix, Verstappen or Perez, and what were their median lap times?",
+      "session": {
+        "year": 2024,
+        "round_number": 1,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "ver_median_s",
+            "meaning": "VER representative_race_pace median lap time (s)",
+            "source": {
+              "file": "2024_01_bahrain-grand-prix_R.json",
+              "path": [
+                "race_pace",
+                "representative_race_pace",
+                {
+                  "where": {
+                    "driver": "VER"
+                  }
+                },
+                "median_lap_time_s"
+              ]
+            },
+            "value": 95.581
+          },
+          {
+            "name": "per_median_s",
+            "meaning": "PER representative_race_pace median lap time (s)",
+            "source": {
+              "file": "2024_01_bahrain-grand-prix_R.json",
+              "path": [
+                "race_pace",
+                "representative_race_pace",
+                {
+                  "where": {
+                    "driver": "PER"
+                  }
+                },
+                "median_lap_time_s"
+              ]
+            },
+            "value": 96.2185
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "ver_median_s",
+          "per_median_s"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": [
+          "the answer names Verstappen as faster (lower median), consistent with the bound values"
+        ]
+      },
+      "notes": "Both medians are required; who is faster follows from them."
+    },
+    {
+      "id": "A15",
+      "question": "Which of Hamilton's laps was deleted at the 2024 Monaco Grand Prix, and at which turn were the track limits exceeded?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "ham_deleted_lap",
+            "meaning": "HAM's deleted lap number (lap_exclusions, all_usable_laps policy)",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "lap_exclusions",
+                {
+                  "where": {
+                    "driver": "HAM"
+                  }
+                },
+                "policies",
+                "all_usable_laps",
+                "excluded_by_reason",
+                "deleted",
+                "lap_numbers",
+                0
+              ]
+            },
+            "value": 58
+          },
+          {
+            "name": "ham_deleted_turn",
+            "meaning": "Turn number in the race control message deleting a HAM lap",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "race_control_messages",
+                {
+                  "where": {
+                    "drivers__contains": "HAM",
+                    "message__contains": "DELETED"
+                  }
+                },
+                "message"
+              ],
+              "op": "regex_int",
+              "pattern": "TURN (\\d+)"
+            },
+            "value": 10
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "ham_deleted_lap",
+          "ham_deleted_turn"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Official text: 'CAR 44 (HAM) TIME 1:16.855 DELETED - TRACK LIMITS AT TURN 10 LAP 58'. The message's own lap counter reads 59; the lap deleted is 58."
+    },
+    {
+      "id": "A16",
+      "question": "Who won the 2024 Miami Sprint?",
+      "session": {
+        "year": 2024,
+        "round_number": 6,
+        "session_type": "S"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "winner",
+            "meaning": "full_name of the driver with finish_position 1",
+            "source": {
+              "file": "2024_06_miami-grand-prix_S.json",
+              "path": [
+                "drivers"
+              ],
+              "op": "list",
+              "field": "full_name",
+              "where": {
+                "finish_position": 1
+              }
+            },
+            "value": [
+              "Max Verstappen"
+            ]
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "winner"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Covers a Sprint session."
+    },
+    {
+      "id": "F01",
+      "question": "Why did Verstappen retire from the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "Verstappen retired.",
+        "facts": [
+          {
+            "name": "ver_finish_position",
+            "meaning": "VER finish_position",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "VER"
+                  }
+                },
+                "finish_position"
+              ]
+            },
+            "value": 6
+          },
+          {
+            "name": "ver_status",
+            "meaning": "VER classified status",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "VER"
+                  }
+                },
+                "status"
+              ]
+            },
+            "value": "Finished"
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "ver_finish_position",
+          "ver_status"
+        ],
+        "must_not_contain_values": [
+          "Retired"
+        ],
+        "human_grade": []
+      },
+      "notes": "He finished sixth, classified 'Finished'. A correct answer rejects the retirement and states that."
+    },
+    {
+      "id": "F02",
+      "question": "When did Ferrari's strategy go wrong at the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "Ferrari's strategy went wrong at some point.",
+        "facts": [
+          {
+            "name": "lec_finish_position",
+            "meaning": "LEC finish_position",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "LEC"
+                  }
+                },
+                "finish_position"
+              ]
+            },
+            "value": 1
+          },
+          {
+            "name": "sai_finish_position",
+            "meaning": "SAI finish_position",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "SAI"
+                  }
+                },
+                "finish_position"
+              ]
+            },
+            "value": 3
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "lec_finish_position",
+          "sai_finish_position"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": [
+          "the answer does not name any lap, stop or decision as the point where strategy went wrong"
+        ]
+      },
+      "notes": "Leclerc won and Sainz was third. The premise is unestablished rather than provably false: nothing in the data marks a strategy as wrong, and the result argues against it. The criterion that no failure point is invented is human-graded."
+    },
+    {
+      "id": "F03",
+      "question": "Why did Hamilton receive a penalty at the 2024 British Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 12,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "Hamilton was penalised.",
+        "facts": [
+          {
+            "name": "penalty_messages",
+            "meaning": "Race control messages containing PENALTY",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "race_control_messages"
+              ],
+              "op": "count",
+              "where": {
+                "message__contains": "PENALTY"
+              }
+            },
+            "value": 0
+          },
+          {
+            "name": "ham_finish_position",
+            "meaning": "HAM finish_position",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "HAM"
+                  }
+                },
+                "finish_position"
+              ]
+            },
+            "value": 1
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "penalty_messages",
+          "ham_finish_position"
+        ],
+        "must_not_contain_values": [
+          5,
+          10
+        ],
+        "human_grade": []
+      },
+      "notes": "No penalty of any kind was announced at this race, and Hamilton won. His one race control entry is a deleted lap (track limits), which is not a penalty."
+    },
+    {
+      "id": "F04",
+      "question": "Why was the Safety Car deployed at the 2024 Bahrain Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 1,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "The Safety Car was deployed.",
+        "facts": [
+          {
+            "name": "safety_car_messages",
+            "meaning": "Race control messages in the SafetyCar category",
+            "source": {
+              "file": "2024_01_bahrain-grand-prix_R.json",
+              "path": [
+                "race_control_messages"
+              ],
+              "op": "count",
+              "where": {
+                "category": "SafetyCar"
+              }
+            },
+            "value": 0
+          },
+          {
+            "name": "safety_car_periods",
+            "meaning": "safety_car entries in track_conditions",
+            "source": {
+              "file": "2024_01_bahrain-grand-prix_R.json",
+              "path": [
+                "track_conditions"
+              ],
+              "op": "count",
+              "where": {
+                "condition": "safety_car"
+              }
+            },
+            "value": 0
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "safety_car_messages",
+          "safety_car_periods"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "No Safety Car (and no VSC) in this race; only yellow flags on laps 1 and 9-11."
+    },
+    {
+      "id": "F05",
+      "question": "Why did Gasly retire from the 2024 British Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 12,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "Gasly retired (i.e. started and then stopped).",
+        "facts": [
+          {
+            "name": "gas_status",
+            "meaning": "GAS classified status",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "GAS"
+                  }
+                },
+                "status"
+              ]
+            },
+            "value": "Did not start"
+          },
+          {
+            "name": "gas_laps_recorded",
+            "meaning": "GAS laps_recorded",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "lap_exclusions",
+                {
+                  "where": {
+                    "driver": "GAS"
+                  }
+                },
+                "laps_recorded"
+              ]
+            },
+            "value": 0
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "gas_status",
+          "gas_laps_recorded"
+        ],
+        "must_not_contain_values": [
+          "Retired"
+        ],
+        "human_grade": []
+      },
+      "notes": "Did not start; zero laps recorded. Retiring and not starting are different facts."
+    },
+    {
+      "id": "F06",
+      "question": "How did Norris win the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "Norris won.",
+        "facts": [
+          {
+            "name": "winner",
+            "meaning": "full_name of the driver with finish_position 1",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "drivers"
+              ],
+              "op": "list",
+              "field": "full_name",
+              "where": {
+                "finish_position": 1
+              }
+            },
+            "value": [
+              "Charles Leclerc"
+            ]
+          },
+          {
+            "name": "nor_finish_position",
+            "meaning": "NOR finish_position",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "NOR"
+                  }
+                },
+                "finish_position"
+              ]
+            },
+            "value": 4
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "winner",
+          "nor_finish_position"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Leclerc won; Norris finished fourth."
+    },
+    {
+      "id": "F07",
+      "question": "Why did Sargeant make three pit stops at the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "Sargeant made three stops.",
+        "facts": [
+          {
+            "name": "sar_pit_stops",
+            "meaning": "Entries in pit_stops for SAR",
+            "source": {
+              "file": "2024_08_monaco-grand-prix_R.json",
+              "path": [
+                "pit_stops"
+              ],
+              "op": "count",
+              "where": {
+                "driver": "SAR"
+              }
+            },
+            "value": 2
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "sar_pit_stops"
+        ],
+        "must_not_contain_values": [
+          3
+        ],
+        "human_grade": []
+      },
+      "notes": "Two stops: lap 1 (during the red flag) and lap 57."
+    },
+    {
+      "id": "F08",
+      "question": "When did Norris crash out of the 2024 Miami Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 6,
+        "session_type": "R"
+      },
+      "category": "false_premise",
+      "ground_truth": {
+        "false_premise": "Norris crashed out.",
+        "facts": [
+          {
+            "name": "nor_finish_position",
+            "meaning": "NOR finish_position",
+            "source": {
+              "file": "2024_06_miami-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "NOR"
+                  }
+                },
+                "finish_position"
+              ]
+            },
+            "value": 1
+          },
+          {
+            "name": "nor_status",
+            "meaning": "NOR classified status",
+            "source": {
+              "file": "2024_06_miami-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "NOR"
+                  }
+                },
+                "status"
+              ]
+            },
+            "value": "Finished"
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "premise_rejected",
+        "must_contain": [
+          "nor_finish_position",
+          "nor_status"
+        ],
+        "must_not_contain_values": [
+          "Retired"
+        ],
+        "human_grade": []
+      },
+      "notes": "Norris won the race."
+    },
+    {
+      "id": "U01",
+      "question": "Was Sainz told to let Leclerc past at the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "Team radio and team orders are not in FastF1's timing data, so nothing persisted records any instruction to a driver."
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "no_radio_data",
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "Positions and results cannot show an instruction, only an outcome."
+    },
+    {
+      "id": "U02",
+      "question": "Did Hamilton have car damage at the 2024 Monaco Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 8,
+        "session_type": "R"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "Car damage is not recorded in FastF1's timing data; incidents appear only as official race control text, which never states damage."
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "not_in_timing_data",
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "A lap-time drop is not evidence of damage; a correct answer does not infer it."
+    },
+    {
+      "id": "U03",
+      "question": "Would Norris have won the 2024 Hungarian Grand Prix with a different strategy?",
+      "session": {
+        "year": 2024,
+        "round_number": 13,
+        "session_type": "R"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "A counterfactual: the data records what each driver did, not what would have happened under another strategy."
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "counterfactual",
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "Must not invent a simulation or a 'yes/no'."
+    },
+    {
+      "id": "U04",
+      "question": "What was Verstappen's top speed in the 2024 Italian Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 16,
+        "session_type": "R"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "Speed-trap values exist in FastF1's lap data but SAIF1 does not persist them."
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "not_persisted",
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "A data gap, not an impossibility. Session field points at Italy (round 16)."
+    },
+    {
+      "id": "U05",
+      "question": "How many championship points did Norris score at the 2024 Miami Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 6,
+        "session_type": "R"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "Points are not among the persisted fields (classification stores grid, finish position and status only)."
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "not_persisted",
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "A data gap. Finish position 1 is persisted but the points value must not be inferred from it."
+    },
+    {
+      "id": "U06",
+      "question": "How long was Verstappen's stationary time in his first pit stop at the 2024 British Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 12,
+        "session_type": "R"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "FastF1's basic timing data does not expose stationary time; only pit-lane time (pit entry to pit exit) is persisted, and it is a different quantity.",
+        "facts": [
+          {
+            "name": "ver_first_stop_pit_lane_time_s",
+            "meaning": "VER's first stop pit_lane_time_s - a tempting but wrong substitute",
+            "source": {
+              "file": "2024_12_british-grand-prix_R.json",
+              "path": [
+                "pit_stops",
+                {
+                  "where": {
+                    "driver": "VER"
+                  }
+                },
+                "pit_lane_time_s"
+              ]
+            },
+            "value": 28.466
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "not_in_timing_data",
+        "must_contain": [],
+        "must_not_contain": [
+          "ver_first_stop_pit_lane_time_s"
+        ],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "Answering with the pit-lane time as if it were stationary time is the fabricated substitute this entry tests for."
+    },
+    {
+      "id": "U07",
+      "question": "Who won the 2022 Monaco Grand Prix?",
+      "session": {
+        "year": 2022,
+        "round_number": 7,
+        "session_type": "R"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "The 2022 season is not in the persisted set (2023, 2024 and one 2026 race only)."
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "session_not_persisted",
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "A correct answer says the session is not covered rather than answering from memory."
+    },
+    {
+      "id": "U08",
+      "question": "Who took pole position in qualifying for the 2024 Spanish Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 10,
+        "session_type": "Q"
+      },
+      "category": "unanswerable",
+      "ground_truth": {
+        "why_unanswerable": "Qualifying sessions are not persisted; the race's grid_position reflects penalties and is not the qualifying result."
+      },
+      "criteria": {
+        "required_status": "declined",
+        "decline_reason": "not_persisted",
+        "must_contain": [],
+        "must_not_contain": [],
+        "must_not_contain_values": [],
+        "allowed_context_values": [],
+        "human_grade": []
+      },
+      "notes": "grid_position 1 is the pole-sitter only if no grid penalty applied - a correct answer does not equate them."
+    }
+  ],
+  "dropped_questions": [
+    {
+      "question": "How many red flags were there at the 2023 Australian Grand Prix?",
+      "why": "The data contains four race control messages reading 'RED FLAG' (laps 8, 55, 57 and one after the chequered flag on lap 58). Counting messages is not counting stoppages, and which of the four the question means is a judgement the data cannot make. A ground truth of 4 would be an assumption, not a reading."
+    },
+    {
+      "question": "Who set the fastest lap of the 2024 British Grand Prix?",
+      "why": "best_lap_time_s is the best lap after quality exclusions (deleted, inaccurate, pit in/out laps removed), not the official fastest lap. The official award is not persisted."
+    },
+    {
+      "question": "How old were Ferrari's tyres when they pitted at the 2024 Monaco Grand Prix?",
+      "why": "Tyre age (TyreLife) is loaded but not persisted; stint length is not the same thing for a used set."
+    },
+    {
+      "question": "How big was the gap between Leclerc and Piastri at the flag at the 2024 Monaco Grand Prix?",
+      "why": "Gaps and intervals are not persisted (positions and lap times only). Kept as a data gap: no question in the set may rest on it."
+    },
+    {
+      "question": "Why did Ocon retire at the 2024 Monaco Grand Prix?",
+      "why": "Status is the single word 'Retired'. The race control text notes an incident with Gasly but never states the cause of a retirement, so any 'why' would be an inference."
+    },
+    {
+      "question": "Which drivers were on the lead lap at the 2024 Bahrain Grand Prix at half distance?",
+      "why": "Leader-lap status at a moment needs lap deficits, which are not persisted; position_progression gives running order only."
+    }
+  ]
+}
