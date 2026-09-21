@@ -181,6 +181,9 @@ class QuestionRun:
     raw_submit_answer_input: dict[str, Any] = field(default_factory=dict)
     first_pass_raw_submit_answer_input: dict[str, Any] = field(default_factory=dict)
     first_pass_problems: list[str] = field(default_factory=list)
+    # Why the FINAL submission was rejected (empty when it was accepted, or
+    # when the model never submitted) - the reason behind a no_valid_answer.
+    final_problems: list[str] = field(default_factory=list)
     tokens_per_round: list[tuple[int, int]] = field(default_factory=list)
     tool_result_bytes: list[tuple[int, str, int]] = field(default_factory=list)
     scope_refusals: list[dict[str, Any]] = field(default_factory=list)
@@ -336,6 +339,7 @@ def answer_question(
     final_answer: Optional[dict[str, Any]] = None
     final_finding: Optional[Finding] = None
     final_rejected: list[RejectedFinding] = []
+    final_problems: list[str] = []
 
     for round_index in range(1, MAX_QUESTION_ROUNDS + 1):
         rounds = round_index
@@ -395,7 +399,7 @@ def answer_question(
         messages.append({"role": "user", "content": results})
 
         if not give_repair:
-            final_raw, final_rejected = submission, rejected
+            final_raw, final_rejected, final_problems = submission, rejected, list(problems)
             if not problems:
                 if submission["status"] == "declined":
                     final_answer = _declined(submission["decline_reason"])
@@ -414,6 +418,6 @@ def answer_question(
         cost_usd=_compute_cost(model, total_in, total_out, pricing_override=cost_per_mtok),
         rounds_used=rounds, final_stop_reason=stop_reason, model_called=True, repair_offered=repair_offered,
         raw_submit_answer_input=final_raw, first_pass_raw_submit_answer_input=first_raw,
-        first_pass_problems=first_problems, tokens_per_round=tokens_per_round, tool_result_bytes=sizes,
+        first_pass_problems=first_problems, final_problems=final_problems, tokens_per_round=tokens_per_round, tool_result_bytes=sizes,
         scope_refusals=refusals,
     )

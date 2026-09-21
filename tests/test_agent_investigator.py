@@ -1110,7 +1110,7 @@ def test_resolve_derived_value_path_reaches_named_sublist():
     ]
     raw_findings = [
         {
-            "claim_template": "{zero_lap_count} drivers had zero usable laps.",
+            "claim_template": "{zero_lap_count} drivers had unusable laps.",
             "supporting_values": {},
             "derived_values": [
                 {"label": "zero_lap_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": call_args}, "path": ["zero_usable_laps"], "value": 2}
@@ -1136,7 +1136,7 @@ def test_resolve_derived_value_rejects_unresolvable_path():
     ]
     raw_findings = [
         {
-            "claim_template": "{zero_lap_count} drivers had zero usable laps.",
+            "claim_template": "{zero_lap_count} drivers had unusable laps.",
             "supporting_values": {},
             "derived_values": [
                 {"label": "zero_lap_count", "op": "count", "of": {"tool": "get_notable_candidates", "arguments": call_args}, "path": ["does_not_exist"], "value": 2}
@@ -1538,3 +1538,42 @@ def test_investigator_importable_without_anthropic_but_fails_clearly_on_use():
     assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
     assert "IMPORT_OK" in result.stdout
     assert "CLEAR_ERROR_OK" in result.stdout
+
+
+# --- Milestone 4 review, Ruling 4: zero / none / no are typed numbers too ---
+
+
+def _absence_finding(template):
+    return _template_finding(template.replace("{laps}", "{finish}"), supporting={"finish": 1})
+
+
+def test_zero_none_and_no_as_a_quantity_are_rejected_as_unbound_numbers():
+    """The live injection test: "led zero laps" passed because zero was not a
+    number word. An absence is a number and must be bound (count 0), not typed."""
+    for text in (
+        "He led zero laps {laps}.",
+        "None of them retired {laps}.",
+        "There were no penalties {laps}.",
+        "No drivers pitted {laps}.",
+        "ZERO stops {laps}.",
+    ):
+        accepted, rejected = _validate([_absence_finding(text)], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+        assert accepted == [], text
+        assert "0.0 typed directly" in rejected[0].reason and "not bound to a slot" in rejected[0].reason, text
+
+
+def test_the_absence_words_are_matched_as_whole_words_only():
+    for text in ("The notable, nonetheless known result {laps}.", "Nobody objected {laps}.", "It was a nozzle issue {laps}."):
+        accepted, rejected = _validate([_absence_finding(text)], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+        assert rejected == [], text
+
+
+def test_an_absence_can_be_stated_by_binding_a_real_count_of_zero():
+    finding = _template_finding("{penalties} penalties were issued.", supporting={})
+    finding["derived_values"] = [{
+        "label": "penalties", "op": "count",
+        "of": {"tool": "get_session_summary", "arguments": _summary_log()[0].arguments},
+        "path": ["drivers"], "field": None, "value": len(_summary_log()[0].result["data"]["drivers"]),
+    }]
+    accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    assert rejected == [], rejected

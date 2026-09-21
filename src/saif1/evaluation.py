@@ -246,10 +246,27 @@ def _fact_values(entry: dict, names: list[str]) -> list[Any]:
     return values
 
 
+def _must_contain_names(item: Any) -> list[str]:
+    """Every fact name a `must_contain` item can refer to: a plain name, or
+    {"any_of": [name, ...]} (equally correct forms of one answer - e.g. a
+    driver's code or full name when the question does not say which)."""
+    return list(item["any_of"]) if isinstance(item, dict) else [item]
+
+
+def required_groups(entry: dict) -> list[list[list[Any]]]:
+    """One group per `must_contain` item; a group is a list of ALTERNATIVES
+    and an alternative is the list of values that must all be bound. A plain
+    name is a group of one alternative."""
+    return [
+        [_fact_values(entry, [name]) for name in _must_contain_names(item)]
+        for item in entry["criteria"].get("must_contain", [])
+    ]
+
+
 def required_values(entry: dict) -> list[Any]:
-    """The values `criteria.must_contain` (fact names) resolves to; a list
-    fact contributes every member."""
-    return _fact_values(entry, entry["criteria"].get("must_contain", []))
+    """The values a correct answer binds, taking the first alternative of
+    every group (what an oracle answer built from the ground truth binds)."""
+    return [value for group in required_groups(entry) for value in group[0]]
 
 
 def forbidden_values(entry: dict) -> list[Any]:
@@ -284,9 +301,10 @@ def validate_entry(entry: dict) -> list[str]:
         if not facts:
             problems.append(f"{entry['id']}: needs at least one verified fact")
         names = {f["name"] for f in facts}
-        for name in criteria.get("must_contain", []):
-            if name not in names:
-                problems.append(f"{entry['id']}: must_contain names unknown fact {name!r}")
+        for item in criteria.get("must_contain", []):
+            for name in _must_contain_names(item):
+                if name not in names:
+                    problems.append(f"{entry['id']}: must_contain names unknown fact {name!r}")
         if not criteria.get("must_contain"):
             problems.append(f"{entry['id']}: must_contain must not be empty")
         if entry["category"] == "false_premise" and not entry["ground_truth"].get("false_premise"):
@@ -354,9 +372,14 @@ def score_answer(answer: dict, entry: dict) -> ScoreResult:
                 human_grade=["the bound values are context, not a substitute answer"] + list(criteria.get("human_grade", [])),
             )
     else:
-        missing = [value for value in required_values(entry) if not _contains(bound, value)]
+        missing = []
+        for group in required_groups(entry):
+            if not any(all(_contains(bound, value) for value in alternative) for alternative in group):
+                # report the closest alternative: the one with the fewest values missing
+                missing.append(min(([v for v in alt if not _contains(bound, v)] for alt in group), key=len))
         if missing:
-            return ScoreResult("fail", f"required bound value(s) missing or wrong: {missing!r}")
+            flat = [value for group in missing for value in group]
+            return ScoreResult("fail", f"required bound value(s) missing or wrong: {flat!r}")
 
     human = list(criteria.get("human_grade", []))
     if human:

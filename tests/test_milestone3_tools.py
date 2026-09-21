@@ -151,36 +151,114 @@ def test_position_progression_winner_finishes_first_in_the_lap_by_lap_data():
 # --- get_pit_stop_conditions ---
 
 
+def _stops(*args, **kwargs):
+    return agent_tools.get_pit_stop_conditions(*args, **kwargs).data["stops"]
+
+
 def test_pit_stop_conditions_red_flag_stop_versus_green_stop():
-    stops = agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R", driver="SAR")
-    assert [s["neutralisation_on_in_lap"] for s in stops.data] == ["red_flag", "none"]
-    assert stops.data[0]["conditions_on_in_lap"] == ["red_flag", "safety_car", "yellow_flag"]
-    assert stops.data[1]["conditions_on_in_lap"] == [] and stops.data[1]["conditions_on_out_lap"] == []
-    assert stops.data[1]["in_lap"] == 57 and stops.data[1]["compound_after"] == "MEDIUM"
+    stops = _stops(YEAR, MONACO_ROUND, "R", driver="SAR")
+    assert [s["neutralisation_on_in_lap"] for s in stops] == ["red_flag", "none"]
+    assert stops[0]["conditions_on_in_lap"] == ["red_flag", "safety_car", "yellow_flag"]
+    assert stops[1]["conditions_on_in_lap"] == [] and stops[1]["conditions_on_out_lap"] == []
+    assert stops[1]["in_lap"] == 57 and stops[1]["compound_after"] == "MEDIUM"
 
 
 def test_pit_stop_conditions_miami_sprint_stops_under_the_safety_car():
-    stops = agent_tools.get_pit_stop_conditions(YEAR, 6, "S").data
+    stops = _stops(YEAR, 6, "S")
     assert len(stops) == 38
     assert sum(1 for s in stops if s["neutralisation_on_in_lap"] == "safety_car") == 37
 
 
 def test_pit_stop_conditions_no_neutralisation_in_a_clean_race():
-    stops = agent_tools.get_pit_stop_conditions(YEAR, BAHRAIN_ROUND, "R").data
+    stops = _stops(YEAR, BAHRAIN_ROUND, "R")
     assert stops and {s["neutralisation_on_in_lap"] for s in stops} == {"none"}
 
 
 def test_pit_stop_conditions_refusals_match_get_pit_stops():
     assert agent_tools.get_pit_stop_conditions(YEAR, BRITISH_ROUND, "R", driver="GAS").reason == "driver_did_not_run"
     assert agent_tools.get_pit_stop_conditions(YEAR, BRITISH_ROUND, "R", driver="ZZZ").reason == "driver_not_in_session"
-    assert agent_tools.get_pit_stop_conditions(YEAR, CANADIAN_ROUND, "R", driver="SAR").data == []
+    assert agent_tools.get_pit_stop_conditions(YEAR, CANADIAN_ROUND, "R", driver="SAR").data == {"stops": [], "drivers": []}
     assert agent_tools.get_pit_stop_conditions(2099, 1, "R").reason == "session_not_persisted"
 
 
 def test_pit_stop_conditions_carries_every_get_pit_stops_field_unchanged():
     plain = agent_tools.get_pit_stops(YEAR, MONACO_ROUND, "R").data
-    joined = agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R").data
+    joined = _stops(YEAR, MONACO_ROUND, "R")
     assert [{k: v for k, v in s.items() if k in plain[0]} for s in joined] == plain
+
+
+def test_condition_filter_returns_exactly_the_stops_asked_about():
+    saudi = _stops(YEAR, 2, "R", condition="safety_car")
+    assert saudi and all(s["neutralisation_on_in_lap"] == "safety_car" for s in saudi)
+    everything = _stops(YEAR, 2, "R")
+    assert len(saudi) == sum(1 for s in everything if s["neutralisation_on_in_lap"] == "safety_car")
+    vsc = agent_tools.get_pit_stop_conditions(YEAR, 3, "R", condition="virtual_safety_car").data
+    assert vsc["drivers"] == ["ALO", "GAS", "HUL", "OCO"]  # the eval set's A10 ground truth
+    red = _stops(YEAR, MONACO_ROUND, "R", condition="red_flag")
+    assert len(red) == 16 and all(s["in_lap"] == 1 for s in red)
+
+
+def test_green_condition_means_no_red_sc_vsc_or_yellow_on_the_in_lap():
+    green = _stops(YEAR, MONACO_ROUND, "R", condition="green")
+    assert len(green) == 6 and all(s["conditions_on_in_lap"] == [] for s in green)
+    assert {s["driver"] for s in green} >= {"SAR"}
+    yellow_only = [s for s in _stops(YEAR, BAHRAIN_ROUND, "R") if s["conditions_on_in_lap"] == ["yellow_flag"]]
+    assert not any(s in _stops(YEAR, BAHRAIN_ROUND, "R", condition="green") for s in yellow_only)
+
+
+def test_condition_filter_combines_with_driver_and_rejects_unknown_values():
+    assert [s["in_lap"] for s in _stops(YEAR, MONACO_ROUND, "R", driver="SAR", condition="green")] == [57]
+    assert _stops(YEAR, MONACO_ROUND, "R", driver="SAR", condition="safety_car") == []
+    with pytest.raises(ValueError):
+        agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R", condition="yellow_flag")
+
+
+def test_distinct_drivers_are_computed_in_the_tool_so_count_and_list_work_directly():
+    from saif1.agent.investigator import _compute_derived_value
+
+    data = agent_tools.get_pit_stop_conditions(YEAR, 2, "R", condition="safety_car").data
+    assert len(data["drivers"]) == len(set(data["drivers"])) == 14  # the eval set's A09 ground truth (14 distinct)
+    sprint = agent_tools.get_pit_stop_conditions(YEAR, 6, "S", condition="safety_car").data
+    assert len(sprint["stops"]) == 37 and len(sprint["drivers"]) < 37  # distinct drivers, not stops
+    assert _compute_derived_value("count", None, data["drivers"]) == (True, 14, "data")
+    ok, listed, _ = _compute_derived_value("list", None, data["drivers"])
+    assert ok and listed == data["drivers"]
+
+
+# --- race control: text_contains ---
+
+
+def test_text_contains_is_case_insensitive_and_returns_exactly_the_matching_messages():
+    data = agent_tools.get_race_control_messages(YEAR, 24, "R", text_contains="second time penalty").data
+    assert data["scope"] == "everything_in_scope" and data["omitted"]["count"] == 0
+    assert len(data["messages"]) == 5  # the eval set's A08 ground truth: a filterless count IS the answer
+    assert all("SECOND TIME PENALTY" in m["message"] for m in data["messages"])
+
+
+def test_text_contains_combines_with_the_other_filters():
+    both = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", driver="HAM", text_contains="deleted").data["messages"]
+    assert len(both) == 1 and "TRACK LIMITS AT TURN 10" in both[0]["message"]
+    assert agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", driver="OCO", text_contains="deleted").data["messages"] == []
+    window = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", text_contains="penalty", start_lap=9).data["messages"]
+    assert window == []  # the only penalty message is on lap 8
+
+
+def test_text_contains_returns_routine_messages_too_because_any_filter_is_unabridged():
+    blue = agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", text_contains="blue flag").data
+    assert len(blue["messages"]) == 65 and blue["omitted"]["count"] == 0
+
+
+def test_text_contains_must_be_a_real_string():
+    for bad in ("", "   "):
+        with pytest.raises(ValueError):
+            agent_tools.get_race_control_messages(YEAR, MONACO_ROUND, "R", text_contains=bad)
+
+
+def test_filters_shrink_what_the_model_has_to_read():
+    full = len(json.dumps(agent_tools.get_race_control_messages(YEAR, 24, "R", include_routine=True).data))
+    by_category = len(json.dumps(agent_tools.get_race_control_messages(YEAR, 24, "R", category="Other").data))
+    by_text = len(json.dumps(agent_tools.get_race_control_messages(YEAR, 24, "R", text_contains="time penalty").data))
+    assert by_text < 0.1 * by_category < 0.1 * full
 
 
 # --- descriptions, versions, module boundary ---
@@ -196,8 +274,13 @@ def test_new_tool_descriptions_name_their_return_keys_and_match_the_real_data():
         assert key in TOOLS["get_race_control_messages"].description
     for key in agent_tools.get_position_progression(YEAR, MONACO_ROUND, "R").data[0]:
         assert key in TOOLS["get_position_progression"].description
-    for key in agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R").data[0]:
+    conditions = agent_tools.get_pit_stop_conditions(YEAR, MONACO_ROUND, "R").data
+    for key in ("stops", "drivers"):
+        assert key in conditions and key in TOOLS["get_pit_stop_conditions"].description
+    for key in conditions["stops"][0]:
         assert key in TOOLS["get_pit_stop_conditions"].description
+    assert "condition" in TOOLS["get_pit_stop_conditions"].input_schema
+    assert "text_contains" in TOOLS["get_race_control_messages"].input_schema
 
 
 def test_every_persisted_file_carries_the_new_schema_and_one_methodology_version():

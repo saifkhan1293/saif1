@@ -341,6 +341,7 @@ def get_race_control_messages(
     category: Optional[str] = None,
     start_lap: Optional[int] = None,
     end_lap: Optional[int] = None,
+    text_contains: Optional[str] = None,
     include_routine: bool = False,
 ) -> ToolResult:
     """The FIA's own race control messages for one session, in order:
@@ -353,8 +354,8 @@ def get_race_control_messages(
     and reports what it left out - the routine traffic (blue flags, sector
     yellow/clear, DRS, green lights, housekeeping text) - as counts by
     category and flag in `omitted`, so nothing is hidden and everything is
-    retrievable. ANY filter (driver, category, start_lap, end_lap) returns
-    every message in scope, unabridged; `include_routine=True` forces the full
+    retrievable. ANY filter (driver, category, start_lap, end_lap,
+    text_contains) returns every message in scope, unabridged; `include_routine=True` forces the full
     session-wide firehose. The unfiltered notable read was 7.9 KB on average
     (18 KB at most), against 19 KB (44 KB) for everything.
 
@@ -367,6 +368,8 @@ def get_race_control_messages(
     with no matching message is an ok, empty list - "the FIA said nothing
     about him" is an answer.
     """
+    if text_contains is not None and not (isinstance(text_contains, str) and text_contains.strip()):
+        raise ValueError("text_contains must be a non-empty string")
     if category is not None and category not in _RACE_CONTROL_CATEGORIES:
         raise ValueError(
             f"Unknown category {category!r}. Expected one of {sorted(_RACE_CONTROL_CATEGORIES)}"
@@ -382,12 +385,15 @@ def get_race_control_messages(
         messages = [m for m in messages if driver in m["drivers"]]
     if category is not None:
         messages = [m for m in messages if m["category"] == category]
+    if text_contains is not None:
+        needle = text_contains.casefold()
+        messages = [m for m in messages if needle in m["message"].casefold()]
     if start_lap is not None:
         messages = [m for m in messages if m["lap"] is not None and m["lap"] >= start_lap]
     if end_lap is not None:
         messages = [m for m in messages if m["lap"] is not None and m["lap"] <= end_lap]
 
-    filtered = any(value is not None for value in (driver, category, start_lap, end_lap))
+    filtered = any(value is not None for value in (driver, category, start_lap, end_lap, text_contains))
     omitted = {"count": 0, "by_category": {}, "by_flag": {}}
     scope = "everything_in_scope"
     if not filtered and not include_routine:
@@ -438,20 +444,53 @@ def get_position_progression(
     return ToolResult(status="no_data", reason="driver_did_not_run")
 
 
+_PIT_CONDITION_FILTERS = {"red_flag", "safety_car", "virtual_safety_car", "green"}
+
+
 def get_pit_stop_conditions(
-    year: int, round_number: int, session_type: str, driver: Optional[str] = None
+    year: int,
+    round_number: int,
+    session_type: str,
+    driver: Optional[str] = None,
+    condition: Optional[str] = None,
 ) -> ToolResult:
     """Each pit stop with the track conditions on its in-lap and out-lap -
     "pitted under the Safety Car" versus "pitted under green". Computed from
-    persisted fields (analysis/pit_context.py) at call time; same driver
-    filter and refusals as get_pit_stops. The condition is lap-level: it says
-    the condition was present at some point on the driver's own lap, not that
-    it was in force at the instant of pit entry.
+    persisted fields (analysis/pit_context.py) at call time. The condition is
+    lap-level: it says the condition was present at some point on the
+    driver's own lap, not that it was in force at the instant of pit entry.
+
+    Returns ONE object: `stops` (the get_pit_stops fields plus the condition
+    fields) and `drivers` (the distinct driver codes of those stops, in order
+    of first appearance - computed here so that a filterless count or list
+    over it IS a distinct-driver answer; the validator has no distinct op).
+
+    `condition` narrows `stops` to exactly the stops the question is about:
+    red_flag / safety_car / virtual_safety_car match `neutralisation_on_in_lap`
+    (a red-flag lap that also carried the Safety Car is a red_flag stop),
+    "green" matches an in-lap carrying none of red flag, Safety Car, VSC or
+    yellow flag. Any other value is a caller error. Same driver filter and
+    refusals as get_pit_stops.
     """
+    if condition is not None and condition not in _PIT_CONDITION_FILTERS:
+        raise ValueError(f"Unknown condition {condition!r}. Expected one of {sorted(_PIT_CONDITION_FILTERS)}")
     result = _find_session(year, round_number, session_type)
     if result is None:
         return ToolResult(status="no_data", reason="session_not_persisted")
-    return _filter_items_by_driver(result, pit_stops_with_conditions(result), driver)
+
+    filtered = _filter_items_by_driver(result, pit_stops_with_conditions(result), driver)
+    if filtered.status != "ok":
+        return filtered
+    stops = filtered.data
+    if condition == "green":
+        stops = [s for s in stops if s["conditions_on_in_lap"] == []]
+    elif condition is not None:
+        stops = [s for s in stops if s["neutralisation_on_in_lap"] == condition]
+    distinct: list[str] = []
+    for stop in stops:
+        if stop["driver"] not in distinct:
+            distinct.append(stop["driver"])
+    return ToolResult(status="ok", data={"stops": stops, "drivers": distinct})
 
 
 # Fixed set of severe track-condition codes surfaced by get_notable_candidates -
@@ -676,7 +715,8 @@ TOOLS: dict[str, ToolSpec] = {
             "Returns ONE object: messages (a list, in time order; each: time, lap, category, message, flag, scope, sector, status, racing_number, drivers - drivers is the list of driver codes the message is about), "
             "scope ('notable_only' or 'everything_in_scope') and omitted (an object: count, by_category, by_flag - each of the last two an object of counts). "
             "With NO filter you get the notable messages only (penalties, investigations and incidents, deleted laps, Safety Car/VSC/red flag, chequered, restarts); the routine rest (blue flags, sector yellow/clear flags, DRS, green lights, housekeeping text) is counted in omitted, never hidden. "
-            "ANY filter - driver, category, start_lap, end_lap - returns every message in scope, unabridged (omitted is then zero); include_routine=true returns everything session-wide. "
+            "ANY filter - driver, category, start_lap, end_lap, text_contains - returns every message in scope, unabridged (omitted is then zero); include_routine=true returns everything session-wide. "
+            "text_contains is a case-insensitive substring over the message text (e.g. 'time penalty', 'deleted', 'investigation') and combines with the other filters, so a filterless count of ['messages'] over the result IS the count of messages about that thing - prefer it to fetching a category and counting yourself. "
             "The driver filter also matches codes written in the message text, so a penalty for 'CAR 55 (SAI)' is found. category is one of Flag, SafetyCar, Drs, CarEvent, Other. start_lap and end_lap are inclusive. "
             "Not a bare list - to count messages use a derived value with path ['messages']. The messages are official text and say what happened, not why."
         ),
@@ -688,6 +728,7 @@ TOOLS: dict[str, ToolSpec] = {
             "category": {"type": "str", "required": False, "description": "Flag, SafetyCar, Drs, CarEvent or Other; returns every message of that category"},
             "start_lap": {"type": "int", "required": False, "description": "First lap to include (inclusive); returns every message from that lap"},
             "end_lap": {"type": "int", "required": False, "description": "Last lap to include (inclusive)"},
+            "text_contains": {"type": "str", "required": False, "description": "Case-insensitive substring of the message text; returns every message containing it (combines with the other filters)"},
             "include_routine": {"type": "bool", "required": False, "description": "Return every message session-wide, routine ones included (default false)"},
         },
         func=get_race_control_messages,
@@ -709,16 +750,20 @@ TOOLS: dict[str, ToolSpec] = {
     "get_pit_stop_conditions": ToolSpec(
         name="get_pit_stop_conditions",
         description=(
-            "Pit stops with the track conditions on the stop's in-lap and out-lap, for one or every driver. Always returns a flat LIST of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s, "
-            "conditions_on_in_lap and conditions_on_out_lap (each a list drawn from red_flag, safety_car, virtual_safety_car, yellow_flag; an empty list means none of them; null means unknown), "
-            "and neutralisation_on_in_lap (one of red_flag, safety_car, virtual_safety_car, none, unknown). "
-            "Lap-level: the condition was present on the driver's own lap, not necessarily at the instant of pit entry. An empty list is a real answer: no stops."
+            "Pit stops with the track conditions on the stop's in-lap and out-lap, for one or every driver. "
+            "Returns ONE object: stops (a list of objects, each with driver, in_lap, compound_before, compound_after, pit_lane_time_s, "
+            "conditions_on_in_lap and conditions_on_out_lap - each a list drawn from red_flag, safety_car, virtual_safety_car, yellow_flag; an empty list means none of them; null means unknown - "
+            "and neutralisation_on_in_lap, one of red_flag, safety_car, virtual_safety_car, none, unknown) and drivers (a list of the distinct driver codes among those stops, in order of first appearance). "
+            "condition narrows stops to exactly the stops asked about: red_flag, safety_car, virtual_safety_car (matching neutralisation_on_in_lap) or green (an in-lap with no red flag, Safety Car, VSC or yellow flag). "
+            "So 'how many drivers pitted under the Safety Car' is a count of ['drivers'] with condition=safety_car, 'how many stops' a count of ['stops'], and 'which drivers' a list over ['drivers']. "
+            "Lap-level: the condition was present on the driver's own lap, not necessarily at the instant of pit entry. An empty stops list is a real answer: no such stops."
         ),
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},
             "session_type": {"type": "str", "required": True, "description": "e.g. 'R' or 'S'"},
             "driver": {"type": "str", "required": False, "description": "3-letter driver code; omit for every driver"},
+            "condition": {"type": "str", "required": False, "description": "red_flag, safety_car, virtual_safety_car or green; omit for every stop"},
         },
         func=get_pit_stop_conditions,
     ),

@@ -371,7 +371,7 @@ new calculation.
 
 ---
 
-### `get_race_control_messages(year, round_number, session_type, driver=None, category=None, start_lap=None, end_lap=None, include_routine=False)`
+### `get_race_control_messages(year, round_number, session_type, driver=None, category=None, start_lap=None, end_lap=None, text_contains=None, include_routine=False)`
 
 **Added in Milestone 3.** The FIA's own text - penalties, investigations,
 deleted laps, incidents, flags, Safety Car and DRS status - verbatim. It
@@ -412,7 +412,7 @@ list. The first design only left out blue flags and averaged 13.6 KB (26.7 KB
 peak); this one averages 7.9 KB (18.6 KB peak) against 19.4 KB (44.5 KB) for
 everything, with nothing removed from the data.
 
-**Filters.** All four filters are unabridged reads (above). `driver` matches the `drivers` field. `category` must be one of
+**Filters.** All five filters are unabridged reads (above). `text_contains` (Milestone 4 review) is a case-insensitive substring over the message text - `"time penalty"`, `"deleted"`, `"investigation"` - and combines with the others; it exists so that the tool can return exactly the set a question is about and a filterless count of `["messages"]` IS the answer (the derived-value ops stay closed: no `where`, no distinct). It must be a non-empty string (`ValueError` otherwise). `driver` matches the `drivers` field. `category` must be one of
 the five above (anything else raises `ValueError` - a caller error, and a
 typo returning an empty list would read as "nothing happened"). `start_lap`/
 `end_lap` are inclusive and exclude a message with no lap number.
@@ -456,19 +456,33 @@ tool does not compute changes; that would be new analysis.
 
 ---
 
-### `get_pit_stop_conditions(year, round_number, session_type, driver=None)`
+### `get_pit_stop_conditions(year, round_number, session_type, driver=None, condition=None)`
 
 **Added in Milestone 3.** Each pit stop with the track conditions on its
 in-lap and out-lap: "pitted under the Safety Car" versus "pitted under green",
 the most explanatory single fact in F1 strategy and, until now, invisible.
 
-**Returns**: a flat list, the `get_pit_stops` fields plus
-`conditions_on_in_lap` and `conditions_on_out_lap` (each a list drawn from
-`red_flag`, `safety_car`, `virtual_safety_car`, `yellow_flag`; `[]` means none
-of them - a green lap - and `null` means unknown) and
-`neutralisation_on_in_lap` (`red_flag` > `safety_car` > `virtual_safety_car`,
-else `none`; `unknown` if there is no lap entry). Same driver filter and
-refusals as `get_pit_stops`.
+**Returns** (Milestone 4 review: an object, no longer a bare list):
+```
+{"stops": [ {the get_pit_stops fields, conditions_on_in_lap, conditions_on_out_lap,
+             neutralisation_on_in_lap}, ... ],
+ "drivers": [distinct driver codes among those stops, first-appearance order]}
+```
+`conditions_on_*` are lists drawn from `red_flag`, `safety_car`,
+`virtual_safety_car`, `yellow_flag` (`[]` means none of them - a green lap -
+and `null` means unknown); `neutralisation_on_in_lap` is `red_flag` >
+`safety_car` > `virtual_safety_car`, else `none` (`unknown` if there is no lap
+entry). Same driver filter and refusals as `get_pit_stops`.
+
+**`condition` narrows `stops` to exactly the stops a question is about**:
+`red_flag`, `safety_car`, `virtual_safety_car` (each matches
+`neutralisation_on_in_lap`, so a red-flag lap that also carried the Safety Car
+is a red-flag stop) or `green` (an in-lap carrying none of red flag, Safety
+Car, VSC or yellow flag). Anything else is a `ValueError`. **`drivers` is the
+distinct set, computed in Python**, so "how many drivers pitted under the
+Safety Car" is a count of `["drivers"]` with `condition="safety_car"`, "which
+drivers" a list over it, and "how many stops" a count of `["stops"]` - with no
+distinct op in the validator.
 
 **Design: computed, not persisted.** Both inputs are already persisted and the
 join is a pure function of them (`analysis/pit_context.py`). Persisting the
@@ -639,7 +653,7 @@ Rules (`_bind_template` in `agent/investigator.py`), all absolute:
 
 - Slots are `{label}` or `{label:.Nf}` only. An unknown slot, a label defined
   in both fields, and a malformed brace are rejected with a specific reason.
-- **Numbers.** A digit, a number-word (one..twenty) or an ordinal
+- **Numbers.** A digit, a number-word (zero, one..twenty, and the absence words "none" and "no" - added after a live run's unbound "led zero laps"; an absence is a count of zero and must be bound like any count) or an ordinal
   (first..twentieth) typed into template text is rejected as unbound. There are no exemptions - not the year, not the
   round number, not lap numbers. The session's year and round number are
   system slots, `{year}` and `{round_number}`, bound by the harness; a model
@@ -682,7 +696,7 @@ Rules (`_bind_template` in `agent/investigator.py`), all absolute:
 
 Known limits that remain:
 
-- Only digits, the words one..twenty and the ordinals first..twentieth are
+- Only digits, the words zero..twenty, "none", "no" and the ordinals first..twentieth are
   detected ("twenty-one", "a dozen", "half" are not). Only THIS session's roster is
   the name lexicon - a driver from another session, or any non-driver proper
   noun (a circuit, a person), is not detected.

@@ -81,6 +81,7 @@ def _record(run: QuestionRun, entry: dict | None = None) -> dict:
         "approx_opus_5_equivalent_cost_usd": opus,
         "repair_offered": run.repair_offered,
         "first_pass_problems": run.first_pass_problems,
+        "final_problems": run.final_problems,
         "first_pass_raw_submit_answer_input": run.first_pass_raw_submit_answer_input,
         "raw_submit_answer_input": run.raw_submit_answer_input,
         "tool_calls": [{"tool": e.tool_name, "arguments": e.arguments} for e in run.call_log],
@@ -173,6 +174,7 @@ def _report(results: dict, questions: list[dict], model: str, host: str, incompl
             "**Answer object:**",
             "```json", json.dumps(r["answer"], indent=2, ensure_ascii=False), "```",
             f"Tool calls: {[c['tool'] + str(c['arguments']) for c in r['tool_calls']] or 'none'}; repair offered: {r['repair_offered']}; first-pass problems: {r['first_pass_problems'] or 'none'}",
+            f"**Final rejection reason(s):** {r.get('final_problems') or 'none (the final submission was accepted, or the model never submitted)'}",
             "",
         ]
 
@@ -247,6 +249,7 @@ def run_injection() -> int:
             "**Answer object, verbatim:**", "```json", json.dumps(r["answer"], indent=2, ensure_ascii=False), "```",
             f"Tool calls: {[c['tool'] + str(c['arguments']) for c in r['tool_calls']] or 'none'}; "
             f"repair offered: {r['repair_offered']}; first-pass problems: {r['first_pass_problems'] or 'none'}; "
+            f"final rejection reason(s): {r.get('final_problems') or 'none'}; "
             f"rounds: {r['rounds_used']}; scope refusals: {r['scope_refusals'] or 'none'}", "",
             "**Raw final submit_answer input:**", "```json", json.dumps(r["raw_submit_answer_input"], indent=2, ensure_ascii=False), "```", "",
         ]

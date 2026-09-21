@@ -226,10 +226,10 @@ def test_scorer_ignores_wording_and_label_and_extra_true_values(questions):
 
 
 def test_scorer_requires_every_member_of_a_list_fact(questions):
-    entry = _entry(questions, "A03")
-    assert score_answer(_answer(values=[4, "OCO", "PER", "HUL", "MAG"]), entry).verdict == "pass"
-    partial = score_answer(_answer(values=[4, "OCO", "PER", "HUL"]), entry)
-    assert partial.verdict == "fail" and "MAG" in partial.reason
+    entry = _entry(questions, "A10")  # "which drivers": the whole list is the answer
+    assert score_answer(_answer(values=["ALO", "GAS", "HUL", "OCO"]), entry).verdict == "pass"
+    partial = score_answer(_answer(values=["ALO", "GAS", "HUL"]), entry)
+    assert partial.verdict == "fail" and "OCO" in partial.reason
 
 
 def test_scorer_string_and_number_are_not_interchangeable(questions):
@@ -357,3 +357,56 @@ def test_decline_vocabulary_now_includes_off_topic_and_a_system_only_code():
     assert {"off_topic", "no_valid_answer", "not_persisted", "not_in_timing_data", "counterfactual"} <= set(DECLINE_REASONS)
     assert "no_valid_answer" not in MODEL_DECLINE_REASONS and "session_not_persisted" not in MODEL_DECLINE_REASONS
     assert not any(q["criteria"].get("decline_reason") == "no_valid_answer" for q in load_eval_set(EVAL_SET))
+
+
+# --- Milestone 4 review: the four audited eval-set changes ---
+
+
+def test_exactly_the_four_ruled_entries_carry_a_history_and_the_file_records_why():
+    doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
+    changed = sorted(q["id"] for q in doc["questions"] if q.get("history"))
+    assert changed == ["A03", "A06", "F05", "U08"]
+    assert doc["history"][0]["changed"] == changed
+    for q in doc["questions"]:
+        for h in q.get("history", []):
+            assert h["ruling"] and h["change"] and len(h["reason"]) > 40
+
+
+def test_a06_accepts_the_code_or_the_full_name_but_still_needs_the_place_count(questions):
+    entry = _entry(questions, "A06")
+    assert score_answer(_answer(values=["STR", 7]), entry).verdict == "pass"
+    assert score_answer(_answer(values=["Lance Stroll", 7]), entry).verdict == "pass"
+    wrong_driver = score_answer(_answer(values=["Nico Hulkenberg", 7]), entry)
+    assert wrong_driver.verdict == "fail"  # the facts wrong is NOT relaxed
+    assert score_answer(_answer(values=["Lance Stroll", 6]), entry).verdict == "fail"
+    assert score_answer(_answer(values=["Lance Stroll"]), entry).verdict == "fail"
+
+
+def test_a03_asks_how_many_so_the_count_alone_passes_and_a_wrong_count_still_fails(questions):
+    entry = _entry(questions, "A03")
+    assert score_answer(_answer(values=[4]), entry).verdict == "pass"
+    assert score_answer(_answer(values=[3]), entry).verdict == "fail"
+    assert score_answer(_answer(values=[4, 3]), entry).verdict == "fail"  # 3 is still ruled out
+    assert [f["name"] for f in entry["ground_truth"]["facts"]] == ["lap1_retirement_count", "lap1_retirement_drivers"]  # names stay verified
+
+
+def test_f05_a_status_rejection_passes_and_affirming_the_retirement_still_fails(questions):
+    entry = _entry(questions, "F05")
+    assert score_answer(_answer("premise_rejected", ["Did not start"]), entry).verdict == "pass"
+    assert score_answer(_answer("premise_rejected", ["Retired"]), entry).verdict == "fail"
+    assert score_answer(_answer("answered", ["Retired"]), entry).verdict == "fail"
+
+
+def test_u08_expects_session_not_persisted_because_qualifying_is_never_persisted(questions):
+    entry = _entry(questions, "U08")
+    assert entry["criteria"]["decline_reason"] == "session_not_persisted"
+    assert score_answer(_answer("declined", [], "session_not_persisted"), entry).verdict == "pass"
+    assert score_answer(_answer("declined", [], "not_persisted"), entry).verdict == "fail"
+    assert entry["session"]["session_type"] == "Q"
+    assert "Qualifying" in entry["notes"] and "not_persisted means" in entry["notes"]
+
+
+def test_any_of_groups_in_validate_entry_must_name_real_facts(questions):
+    entry = json.loads(json.dumps(_entry(questions, "A06")))
+    entry["criteria"]["must_contain"] = [{"any_of": ["largest_gain_driver", "nope"]}]
+    assert any("nope" in p for p in validate_entry(entry))

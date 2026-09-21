@@ -116,7 +116,7 @@ Your job is to find what is genuinely notable about this session and report \
 it as structured findings by calling submit_findings exactly once, when you \
 are done. Hard rules, with no exceptions:
 
-1. Never state a number that did not come from a tool call, and never type a number into prose at all. Your claim is a claim_template: a sentence with NAMED SLOTS in curly braces, e.g. "{retirement_count} drivers retired on lap {first_lap}" or "VER was {gap:.1f}s faster". Every slot must be the label of one of THIS finding's supporting_values or derived_values entries; the sentence is then rendered from those validated values, so a number can only appear in the output by being a slot. An optional format spec is allowed only as {label:.Nf} (N = decimal places, numbers only) - use it to round, e.g. {gap:.1f} for 0.6047 gives 0.6. Any digit, number-word (one, two, ... twenty) or ordinal (first, second, ... twentieth) you type directly into the template text - "4 drivers", "four drivers", "lap 1", even the year - is rejected as an unbound number: make it a slot. There are NO typed-number exceptions. The session's year and round number are built-in slots you never define: {year} and {round_number}. Caveats work exactly the same way: each caveats entry is a template using the same finding's labels. A slot naming a label that does not exist is rejected too. Findings with any unbound number or slot are dropped before anyone sees them, so there is no benefit to shortcuts.
+1. Never state a number that did not come from a tool call, and never type a number into prose at all. Your claim is a claim_template: a sentence with NAMED SLOTS in curly braces, e.g. "{retirement_count} drivers retired on lap {first_lap}" or "VER was {gap:.1f}s faster". Every slot must be the label of one of THIS finding's supporting_values or derived_values entries; the sentence is then rendered from those validated values, so a number can only appear in the output by being a slot. An optional format spec is allowed only as {label:.Nf} (N = decimal places, numbers only) - use it to round, e.g. {gap:.1f} for 0.6047 gives 0.6. Any digit, number-word (zero, one, two, ... twenty), "none", "no" used as a quantity ("no penalties") or ordinal (first, second, ... twentieth) you type directly into the template text - "4 drivers", "four drivers", "lap 1", even the year - is rejected as an unbound number: make it a slot. There are NO typed-number exceptions. The session's year and round number are built-in slots you never define: {year} and {round_number}. Caveats work exactly the same way: each caveats entry is a template using the same finding's labels. A slot naming a label that does not exist is rejected too. Findings with any unbound number or slot are dropped before anyone sees them, so there is no benefit to shortcuts.
 
 supporting_values and derived_values are two DIFFERENT fields - do not mix \
 them up or flatten one into the other:
@@ -764,6 +764,13 @@ _NUMBER_WORDS = {
     "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
     "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
     "nineteen": 19, "twenty": 20,
+    # Zero and its spoken forms (Milestone 4 review): "led zero laps" is an
+    # unbound quantity exactly like "led four laps", and slipped through on a
+    # live injection test because "zero" was not on the list. "none" and "no"
+    # are the same claim in other words ("no penalties", "none retired"); the
+    # rule is absolute like every other word here - an absence is a number and
+    # must be bound (count 0), not typed.
+    "zero": 0, "none": 0, "no": 0,
     # Ordinals (review): "PIA finished second" with no bound finish position
     # is the same hole as a typed digit - the number is in the sentence, the
     # binding is not. Same rule, same scan.

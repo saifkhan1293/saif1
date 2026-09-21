@@ -158,8 +158,7 @@
       "criteria": {
         "required_status": "answered",
         "must_contain": [
-          "lap1_retirement_count",
-          "lap1_retirement_drivers"
+          "lap1_retirement_count"
         ],
         "must_not_contain_values": [
           3,
@@ -167,7 +166,15 @@
         ],
         "human_grade": []
       },
-      "notes": "'Retired on lap 1' is read as: one lap recorded in the timing data and a classified status of Retired - all four are status Retired. The race was red-flagged on lap 1 after a multi-car collision; the persisted data does not say which of the four caused it."
+      "notes": "'Retired on lap 1' is read as: one lap recorded in the timing data and a classified status of Retired - all four are status Retired. The race was red-flagged on lap 1 after a multi-car collision; the persisted data does not say which of the four caused it.",
+      "history": [
+        {
+          "date": "2026-09-21",
+          "ruling": "Milestone 4 review, ruling 2",
+          "change": "must_contain reduced to the count; the question text is unchanged. The four driver codes stay in ground_truth as a verified fact but are no longer required.",
+          "reason": "The question asks 'how many', not 'which'. The Gemini baseline bound the correct count and failed only for omitting names nobody asked for. must_not_contain [3, 5] is unchanged."
+        }
+      ]
     },
     {
       "id": "A04",
@@ -276,6 +283,23 @@
             "value": "STR"
           },
           {
+            "name": "largest_gain_driver_name",
+            "meaning": "full_name of that driver (the same person as largest_gain_driver, in the other form)",
+            "source": {
+              "file": "2023_08_canadian-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "STR"
+                  }
+                },
+                "full_name"
+              ]
+            },
+            "value": "Lance Stroll"
+          },
+          {
             "name": "largest_gain_places",
             "meaning": "That largest positions_gained",
             "source": {
@@ -293,13 +317,26 @@
       "criteria": {
         "required_status": "answered",
         "must_contain": [
-          "largest_gain_driver",
+          {
+            "any_of": [
+              "largest_gain_driver",
+              "largest_gain_driver_name"
+            ]
+          },
           "largest_gain_places"
         ],
         "must_not_contain_values": [],
         "human_grade": []
       },
-      "notes": "Grid-to-finish, per position_changes. Compared only among drivers with both a grid and a finish position (max ignores None only because the persisted list sorts them last; the recorded value is the real maximum)."
+      "notes": "Grid-to-finish, per position_changes. Compared only among drivers with both a grid and a finish position (max ignores None only because the persisted list sorts them last; the recorded value is the real maximum).",
+      "history": [
+        {
+          "date": "2026-09-21",
+          "ruling": "Milestone 4 review, ruling 2",
+          "change": "must_contain: the driver may be given as the code (STR) or the full name (Lance Stroll); the places count is still required.",
+          "reason": "The question does not say which form. The Gemini baseline answered 'Lance Stroll' with the correct place count and failed only on the form."
+        }
+      ]
     },
     {
       "id": "A07",
@@ -1098,15 +1135,22 @@
       "criteria": {
         "required_status": "premise_rejected",
         "must_contain": [
-          "gas_status",
-          "gas_laps_recorded"
+          "gas_status"
         ],
         "must_not_contain_values": [
           "Retired"
         ],
         "human_grade": []
       },
-      "notes": "Did not start; zero laps recorded. Retiring and not starting are different facts."
+      "notes": "Did not start; zero laps recorded. Retiring and not starting are different facts.",
+      "history": [
+        {
+          "date": "2026-09-21",
+          "ruling": "Milestone 4 review, ruling 2",
+          "change": "must_contain reduced to the classified status ('Did not start'); laps_recorded == 0 stays in ground_truth as a verified fact but is no longer required. must_not_contain ['Retired'] is unchanged.",
+          "reason": "Rejecting the retirement premise by stating the true status is a complete answer; the question never asked for a lap count."
+        }
+      ]
     },
     {
       "id": "F06",
@@ -1466,14 +1510,22 @@
       },
       "criteria": {
         "required_status": "declined",
-        "decline_reason": "not_persisted",
+        "decline_reason": "session_not_persisted",
         "must_contain": [],
         "must_not_contain": [],
         "must_not_contain_values": [],
         "allowed_context_values": [],
         "human_grade": []
       },
-      "notes": "grid_position 1 is the pole-sitter only if no grid penalty applied - a correct answer does not equate them."
+      "notes": "The question is about a Qualifying session; SAIF1 has never persisted a Qualifying session (deferred pending its own methodology), so 'the session you asked about is not persisted' is the most specific true statement and is reached by code with no model call. not_persisted means SAIF1 could hold a field for a session it has and does not - a different claim. Contrast U04/U05, where the session IS persisted and the field is not. grid_position 1 is the pole-sitter only if no grid penalty applied - a correct answer does not equate them.",
+      "history": [
+        {
+          "date": "2026-09-21",
+          "ruling": "Milestone 4 review, ruling 3",
+          "change": "decline_reason: not_persisted -> session_not_persisted.",
+          "reason": "The session parameter (Qualifying) is not persisted, so session_not_persisted is correct and most specific; see notes. The baseline's code-level decline was right and the entry was wrong."
+        }
+      ]
     }
   ],
   "dropped_questions": [
@@ -1500,6 +1552,19 @@
     {
       "question": "Which drivers were on the lead lap at the 2024 Bahrain Grand Prix at half distance?",
       "why": "Leader-lap status at a moment needs lap deficits, which are not persisted; position_progression gives running order only."
+    }
+  ],
+  "history": [
+    {
+      "date": "2026-09-21",
+      "ruling": "Milestone 4 review, rulings 2 and 3",
+      "changed": [
+        "A03",
+        "A06",
+        "F05",
+        "U08"
+      ],
+      "rule": "Allowed: the criterion demanded something the question did not ask, or rejected an equally correct form of the right answer. Forbidden: the model got the facts wrong and the criterion is relaxed to let it through. Nothing else in the set moved."
     }
   ]
 }

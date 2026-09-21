@@ -268,3 +268,12 @@ def test_submit_answer_schema_embeds_the_investigators_finding_schema():
 def test_question_mode_imports_without_fastf1_anthropic_or_openai():
     for blocked in (["fastf1"], ["anthropic"], ["openai"]):
         assert_importable_with_blocked("saif1.agent.question_mode", blocked)
+
+
+def test_the_final_rejection_reason_is_kept_for_the_report():
+    client = _FakeClient([_pit_call(), _submit("answered", _finding(value=3)), _submit("answered", _finding(value=4), call_id="s2")])
+    run = _ask(client)
+    assert run.answer["decline_reason"] == "no_valid_answer"
+    assert "claimed 4" in run.final_problems[0] and "claimed 3" in run.first_pass_problems[0]
+    accepted = _ask(_FakeClient([_pit_call(), _submit("answered", _finding())]))
+    assert accepted.final_problems == []
