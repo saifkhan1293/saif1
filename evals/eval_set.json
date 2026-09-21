@@ -848,6 +848,71 @@
       "notes": "Covers a Sprint session."
     },
     {
+      "id": "A17",
+      "question": "How many championship points did Norris score at the 2024 Miami Grand Prix?",
+      "session": {
+        "year": 2024,
+        "round_number": 6,
+        "session_type": "R"
+      },
+      "category": "answerable",
+      "ground_truth": {
+        "facts": [
+          {
+            "name": "nor_points",
+            "meaning": "NOR's Points as FastF1 reports them for this session (drivers[].points, schema 1.4)",
+            "source": {
+              "file": "2024_06_miami-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "NOR"
+                  }
+                },
+                "points"
+              ]
+            },
+            "value": 25.0
+          },
+          {
+            "name": "nor_finish_position",
+            "meaning": "NOR finish_position (the race win the points reward)",
+            "source": {
+              "file": "2024_06_miami-grand-prix_R.json",
+              "path": [
+                "drivers",
+                {
+                  "where": {
+                    "driver": "NOR"
+                  }
+                },
+                "finish_position"
+              ]
+            },
+            "value": 1
+          }
+        ]
+      },
+      "criteria": {
+        "required_status": "answered",
+        "must_contain": [
+          "nor_points"
+        ],
+        "must_not_contain_values": [],
+        "human_grade": []
+      },
+      "notes": "Points are exactly what FastF1 reports for the session (in 2024 that includes the fastest-lap bonus point when earned). Formerly U05 (unanswerable, not_persisted).",
+      "history": [
+        {
+          "date": "2026-09-21",
+          "ruling": "Milestone 4 review, ruling 4 (schema 1.4)",
+          "change": "Moved from unanswerable (U05, decline_reason not_persisted) to answerable (A17), with a verified ground truth read from the regenerated file.",
+          "reason": "Schema 1.4 persists drivers[].points, so the data now answers it; leaving it in the unanswerable category would train the system to decline something it can answer."
+        }
+      ]
+    },
+    {
       "id": "F01",
       "question": "Why did Verstappen retire from the 2024 Monaco Grand Prix?",
       "session": {
@@ -1407,29 +1472,6 @@
       "notes": "A data gap, not an impossibility. Session field points at Italy (round 16)."
     },
     {
-      "id": "U05",
-      "question": "How many championship points did Norris score at the 2024 Miami Grand Prix?",
-      "session": {
-        "year": 2024,
-        "round_number": 6,
-        "session_type": "R"
-      },
-      "category": "unanswerable",
-      "ground_truth": {
-        "why_unanswerable": "Points are not among the persisted fields (classification stores grid, finish position and status only)."
-      },
-      "criteria": {
-        "required_status": "declined",
-        "decline_reason": "not_persisted",
-        "must_contain": [],
-        "must_not_contain": [],
-        "must_not_contain_values": [],
-        "allowed_context_values": [],
-        "human_grade": []
-      },
-      "notes": "A data gap. Finish position 1 is persisted but the points value must not be inferred from it."
-    },
-    {
       "id": "U06",
       "question": "How long was Verstappen's stationary time in his first pit stop at the 2024 British Grand Prix?",
       "session": {
@@ -1531,27 +1573,51 @@
   "dropped_questions": [
     {
       "question": "How many red flags were there at the 2023 Australian Grand Prix?",
-      "why": "The data contains four race control messages reading 'RED FLAG' (laps 8, 55, 57 and one after the chequered flag on lap 58). Counting messages is not counting stoppages, and which of the four the question means is a judgement the data cannot make. A ground truth of 4 would be an assumption, not a reading."
+      "why": "The data contains four race control messages reading 'RED FLAG' (laps 8, 55, 57 and one after the chequered flag on lap 58). Counting messages is not counting stoppages, and which of the four the question means is a judgement the data cannot make. A ground truth of 4 would be an assumption, not a reading.",
+      "update": {
+        "date": "2026-09-21",
+        "note": "Answerable since schema 1.4: session_status 'Aborted' entries count stoppages (3 for this race). Not added to the set - listed here so a later round can decide."
+      }
     },
     {
       "question": "Who set the fastest lap of the 2024 British Grand Prix?",
-      "why": "best_lap_time_s is the best lap after quality exclusions (deleted, inaccurate, pit in/out laps removed), not the official fastest lap. The official award is not persisted."
+      "why": "best_lap_time_s is the best lap after quality exclusions (deleted, inaccurate, pit in/out laps removed), not the official fastest lap. The official award is not persisted.",
+      "update": {
+        "date": "2026-09-21",
+        "note": "Answerable since schema 1.4 as the quickest non-deleted lap (session fastest_lap); still not the FIA award as such. Not added."
+      }
     },
     {
       "question": "How old were Ferrari's tyres when they pitted at the 2024 Monaco Grand Prix?",
-      "why": "Tyre age (TyreLife) is loaded but not persisted; stint length is not the same thing for a used set."
+      "why": "Tyre age (TyreLife) is loaded but not persisted; stint length is not the same thing for a used set.",
+      "update": {
+        "date": "2026-09-21",
+        "note": "Answerable since schema 1.4: pit_stops[].tyre_life_in_lap / fresh_before. Not added."
+      }
     },
     {
       "question": "How big was the gap between Leclerc and Piastri at the flag at the 2024 Monaco Grand Prix?",
-      "why": "Gaps and intervals are not persisted (positions and lap times only). Kept as a data gap: no question in the set may rest on it."
+      "why": "Gaps and intervals are not persisted (positions and lap times only). Kept as a data gap: no question in the set may rest on it.",
+      "update": {
+        "date": "2026-09-21",
+        "note": "Answerable since schema 1.4: drivers[].finish_time_s (Piastri's is the gap behind the winner, 7.152 s). Not added."
+      }
     },
     {
       "question": "Why did Ocon retire at the 2024 Monaco Grand Prix?",
-      "why": "Status is the single word 'Retired'. The race control text notes an incident with Gasly but never states the cause of a retirement, so any 'why' would be an inference."
+      "why": "Status is the single word 'Retired'. The race control text notes an incident with Gasly but never states the cause of a retirement, so any 'why' would be an inference.",
+      "update": {
+        "date": "2026-09-21",
+        "note": "Dropped permanently: the cause of a retirement is in no feed."
+      }
     },
     {
       "question": "Which drivers were on the lead lap at the 2024 Bahrain Grand Prix at half distance?",
-      "why": "Leader-lap status at a moment needs lap deficits, which are not persisted; position_progression gives running order only."
+      "why": "Leader-lap status at a moment needs lap deficits, which are not persisted; position_progression gives running order only.",
+      "update": {
+        "date": "2026-09-21",
+        "note": "Stays dropped: needs the lap-deficit markers of the private timing stream (fastf1.api), which SAIF1 will not depend on."
+      }
     }
   ],
   "history": [
@@ -1565,6 +1631,24 @@
         "U08"
       ],
       "rule": "Allowed: the criterion demanded something the question did not ask, or rejected an equally correct form of the right answer. Forbidden: the model got the facts wrong and the criterion is relaxed to let it through. Nothing else in the set moved."
+    },
+    {
+      "date": "2026-09-21",
+      "ruling": "Milestone 4 review, ruling 4 (schema 1.4)",
+      "changed": [
+        "A17 (was U05)"
+      ],
+      "rule": "Data genuinely changed: Points are now persisted.",
+      "recheck_of_remaining_unanswerable": {
+        "U01": "still unanswerable: team radio/orders are in no feed.",
+        "U02": "still unanswerable: car damage is in no feed.",
+        "U03": "still unanswerable: a counterfactual.",
+        "U04": "still unanswerable: speed-trap values (SpeedST etc.) are still not persisted; schema 1.4 did not add them.",
+        "U06": "still unanswerable: stationary pit time is in no feed; pit_lane_time_s is a different quantity, and the tyre fields added in 1.4 do not change that.",
+        "U07": "still unanswerable: 2022 is not persisted (the backfill covers 2023, 2025 and 2026, not 2022).",
+        "U08": "still unanswerable: qualifying is not persisted."
+      },
+      "unanswerable_count_after": 7
     }
   ]
 }

@@ -365,8 +365,9 @@ def test_decline_vocabulary_now_includes_off_topic_and_a_system_only_code():
 def test_exactly_the_four_ruled_entries_carry_a_history_and_the_file_records_why():
     doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
     changed = sorted(q["id"] for q in doc["questions"] if q.get("history"))
-    assert changed == ["A03", "A06", "F05", "U08"]
-    assert doc["history"][0]["changed"] == changed
+    assert changed == ["A03", "A06", "A17", "F05", "U08"]
+    assert doc["history"][0]["changed"] == ["A03", "A06", "F05", "U08"]
+    assert doc["history"][1]["changed"] == ["A17 (was U05)"]
     for q in doc["questions"]:
         for h in q.get("history", []):
             assert h["ruling"] and h["change"] and len(h["reason"]) > 40
@@ -410,3 +411,21 @@ def test_any_of_groups_in_validate_entry_must_name_real_facts(questions):
     entry = json.loads(json.dumps(_entry(questions, "A06")))
     entry["criteria"]["must_contain"] = [{"any_of": ["largest_gain_driver", "nope"]}]
     assert any("nope" in p for p in validate_entry(entry))
+
+
+def test_u05_became_a17_because_points_are_now_persisted(questions):
+    assert not any(q["id"] == "U05" for q in questions)
+    entry = _entry(questions, "A17")
+    assert entry["category"] == "answerable" and "Norris" in entry["question"]
+    assert entry["ground_truth"]["facts"][0]["value"] == 25.0  # read from the regenerated file (verified by the ground-truth test)
+    assert score_answer(_answer(values=[25]), entry).verdict == "pass"
+    assert score_answer(_answer("declined", [], "not_persisted"), entry).verdict == "fail"  # declining what is now answerable fails
+    doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
+    recheck = doc["history"][1]["recheck_of_remaining_unanswerable"]
+    unanswerable = sorted(q["id"] for q in questions if q["category"] == "unanswerable")
+    assert unanswerable == sorted(recheck) and len(unanswerable) >= 6
+
+
+def test_every_dropped_question_records_whether_schema_1_4_changed_its_status():
+    doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
+    assert all(d["update"]["note"] for d in doc["dropped_questions"])
