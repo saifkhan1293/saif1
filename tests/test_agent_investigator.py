@@ -1004,6 +1004,78 @@ def test_sibling_non_identifier_strings_need_no_sibling():
     assert rejected == []
 
 
+# --- a min/max beside a bound name must come from that driver's own row (Ruling 2) ---
+
+
+def _minmax_finding(args, name_driver, minmax_field="positions_gained", op="min", value=-18):
+    return _summary_finding(
+        args,
+        {
+            "the_name": _row_lit(_BRITISH_ROW, name_driver, "full_name", args, _BRITISH_NAMES[name_driver]),
+            "the_grid": _row_lit(_BRITISH_ROW, name_driver, "grid_position", args, _BRITISH_GRID[name_driver]),
+        },
+        "{the_name} started {the_grid} and changed by {change}.",
+    ) | {
+        "derived_values": [
+            {
+                "label": "change", "op": op,
+                "of": {"tool": "get_session_summary", "arguments": args},
+                "path": ["position_changes"], "field": minmax_field, "value": value,
+            }
+        ]
+    }
+
+
+_BRITISH_NAMES = {d["driver"]: d["full_name"] for d in _BRITISH_ROSTER}
+_BRITISH_GRID = {d["driver"]: d["grid_position"] for d in _BRITISH_ROSTER}
+
+
+def test_minmax_beside_a_name_is_accepted_when_it_is_in_that_drivers_own_row():
+    """Russell's -18: the session minimum AND his own position_changes
+    entry. Both true, so it validates, with the corroborating row recorded."""
+    log, args = _british_summary_log()
+    accepted, rejected = _validate_and_filter_findings(
+        [_minmax_finding(args, "RUS")], log, YEAR, 12, _BRITISH_ROSTER
+    )
+    assert rejected == [], rejected
+    record = accepted[0].derived_values["change"]
+    assert record["value"] == -18
+    assert record["corroborated_by_own_row"] == {"driver": "RUS", "field": "positions_gained"}
+
+
+def test_minmax_beside_the_wrong_drivers_name_is_rejected():
+    """Same construction attached to Hamilton: -18 is still the session
+    minimum, but it is not in HAMILTON's row, so it no longer validates."""
+    log, args = _british_summary_log()
+    accepted, rejected = _validate_and_filter_findings(
+        [_minmax_finding(args, "HAM")], log, YEAR, 12, _BRITISH_ROSTER
+    )
+    assert accepted == []
+    assert "not a field of any of their own rows" in rejected[0].reason
+    assert "'HAM'" in rejected[0].reason
+
+
+def test_minmax_needs_no_corroboration_when_no_driver_identifier_is_bound():
+    log, args = _british_summary_log()
+    finding = _template_finding("The largest loss was {change} places.", call_args=args)
+    finding["derived_values"] = [
+        {"label": "change", "op": "min", "of": {"tool": "get_session_summary", "arguments": args},
+         "path": ["position_changes"], "field": "positions_gained", "value": -18}
+    ]
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 12, _BRITISH_ROSTER)
+    assert rejected == []
+    assert "corroborated_by_own_row" not in accepted[0].derived_values["change"]
+
+
+def test_count_beside_a_name_is_not_subject_to_the_own_row_rule():
+    log, args = _british_summary_log()
+    finding = _minmax_finding(args, "HAM", op="count", value=len(agent_tools.get_session_summary(YEAR, 12, "R").data["position_changes"]))
+    finding["derived_values"][0].pop("field")
+    finding["claim_template"] = "{the_name} started {the_grid}; {change} drivers changed position."
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 12, _BRITISH_ROSTER)
+    assert rejected == [], rejected
+
+
 # --- derived_values 'path' into a dict-shaped result (Required 2) ---
 
 

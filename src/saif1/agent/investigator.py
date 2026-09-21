@@ -50,7 +50,7 @@ import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from saif1.agent.adapter import build_anthropic_tools, call_tool
 from saif1.aggregation import load_season_index
@@ -170,6 +170,13 @@ roster; a claim that someone won, started on pole, or retired must be \
 backed by THAT driver's own position/status, not another driver's. A name \
 bound without a same-row value is rejected. (Names inside a derived "list" \
 value are exempt - the list you pluck them from already says what they are.)
+
+A min or max derived value bound beside a driver's name must ALSO appear as \
+a field of that same driver's own row in a cited result (for a position \
+change, that driver's own position_changes entry) - not merely be the \
+session's extreme, which may belong to someone else. If it is not in the \
+named driver's own row, bind that driver's own value as a supporting_values \
+literal instead.
 
 2. Never assert a cause your tools cannot support. "VER was 0.4s faster than \
 PER on the medium compound" is a claim your tools can support. "Red Bull ran \
@@ -990,6 +997,84 @@ def _bind_identifier_siblings(
     return None
 
 
+def _iter_records(payload: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(payload, dict):
+        yield payload
+        for sub in payload.values():
+            yield from _iter_records(sub)
+    elif isinstance(payload, list):
+        for item in payload:
+            yield from _iter_records(item)
+
+
+def _check_minmax_beside_names(
+    resolved_supporting: dict[str, dict[str, Any]],
+    resolved_derived: dict[str, dict[str, Any]],
+    matched_entries: list[ToolCallLogEntry],
+    roster: list[dict[str, Any]],
+) -> Optional[str]:
+    """If a finding binds a driver identifier AND a min/max derived value,
+    that derived value must also appear as a field of that driver's OWN row
+    in a cited result. Added after review found "RUS_pos_change = -18" was
+    the minimum of positions_gained over ALL drivers, labelled as Russell's
+    - true only because Russell happened to hold the session minimum; the
+    same construction attached to any other named driver would have
+    validated identically. Now it has to come from Russell's row (his
+    position_changes entry, where positions_gained is -18), or it is
+    rejected.
+
+    Deterministic and checkable: no filters, no query language. A "driver's
+    own row" is any dict in a cited result whose `driver` field is that
+    driver's code (roster maps a full name to its code); some scalar field of
+    it must equal the derived value. With several drivers bound, the value
+    must appear in at least one of their rows - a documented limit: which of
+    them the sentence attributes it to is not something structure can see.
+    count and list are not subject to this (a count is not a per-driver
+    fact); only min/max, which pick one extreme member.
+    """
+    code_by_string: dict[str, str] = {}
+    for entry in roster:
+        if isinstance(entry.get("driver"), str):
+            code_by_string[entry["driver"]] = entry["driver"]
+            if isinstance(entry.get("full_name"), str):
+                code_by_string[entry["full_name"]] = entry["driver"]
+    bound_codes = sorted(
+        {
+            code_by_string[rec["value"]]
+            for rec in resolved_supporting.values()
+            if isinstance(rec["value"], str) and rec["value"] in code_by_string
+        }
+    )
+    if not bound_codes:
+        return None
+    for label, rec in resolved_derived.items():
+        if rec["derived_op"] not in ("min", "max"):
+            continue
+        corroboration = None
+        for entry in matched_entries:
+            for row in _iter_records(entry.result):
+                if row.get("driver") not in bound_codes:
+                    continue
+                for key, field_value in _scalar_fields(row).items():
+                    if field_value is not None and not isinstance(field_value, bool) and _values_equal(rec["value"], field_value):
+                        corroboration = {"driver": row["driver"], "field": key}
+                        break
+                if corroboration:
+                    break
+            if corroboration:
+                break
+        if corroboration is None:
+            return (
+                f"derived_values entry {label!r} ({rec['derived_op']}={rec['value']!r}) is bound "
+                f"beside driver identifier(s) {bound_codes} but that value is not a field of any "
+                "of their own rows in the cited results - a min/max attached to a named driver "
+                "must appear in that driver's own row (e.g. bind their own positions_gained "
+                "entry); otherwise it is the session's extreme, not necessarily theirs"
+            )
+        rec["corroborated_by_own_row"] = corroboration
+    return None
+
+
 def _bind_template(
     source: str,
     template: Any,
@@ -1161,6 +1246,8 @@ def _validate_and_filter_findings(
 
         if failure_reason is None:
             failure_reason = _bind_identifier_siblings(resolved_supporting, matched_entries, identifier_strings)
+        if failure_reason is None:
+            failure_reason = _check_minmax_beside_names(resolved_supporting, resolved_derived, matched_entries, roster)
 
         rendered_claim: str = ""
         rendered_caveats: list[str] = []
