@@ -2,6 +2,8 @@
   "description": "SAIF1 critic test set: real answers that PASSED the structural validator, collected verbatim from every run so far. The flawed group are accepted answers that should not have been (or, for K06, would have been); the control group are accepted answers that are genuinely good, so a critic can be scored on false positives as well as catches. Every artifact text is copied verbatim from the run's own results file; every piece of mechanical evidence was READ from data/results by saif1.evaluation.resolve_source and is re-read by tests/test_critic_set.py. Written BEFORE any critic code exists.",
   "format": {
     "flawed.decidability": "mechanical = both sides of the decision are in tool data or documented policy text and a rule decides it; checkable_against_tool_data = the claim is checkable against a tool result the answer did not bind; judgement = needs reading the sentence or the question",
+    "flawed.expected_verdict": "accept | revise | reject (Milestone 4 critic rulings): revise = true but improperly expressed, the remedy names what to do; reject = the answer must not stand. Only K02 is reject. expected_critic is the earlier reject/flag vocabulary, kept for history.",
+    "flawed.anchor / whole_answer_categories / l1_checks": "how a critic issue is matched to an entry: a Layer-2 issue must quote text overlapping `anchor` (or, for whole-answer flaws, carry one of `whole_answer_categories`); a Layer-1 issue must come from one of `l1_checks`. A non-accept verdict that names something else does not count as a catch.",
     "flawed.expected_critic": "reject = must not be published; flag = unsupported/misleading, needs a human or a check (and may resolve to supported); pass (controls only)",
     "flawed.severity": "high = wrong or fabricated content; medium = unsupported or misleading; low = wording",
     "accepted_by_validator": "false only for K06, which was a first-pass submission that would have rendered cleanly",
@@ -223,7 +225,110 @@
           "value": 78.5
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Max Verstappen, classified 6, recorded a lower mean lap time (78.38s) than race winner Charles Leclerc (78.44s) under the representative race pace policy. On median lap time the ordering reverses: 78.50s for Charles Leclerc against 78.55s for Max Verstappen, so the gap is not robust to the statistic chosen. These laps were run in close traffic, so the means reflect the pace of the car ahead as well as each car's own potential. Their tyre strategies and compounds differed, so this is not a like-for-like pace comparison.",
+        "values": [
+          {
+            "value": "Max Verstappen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 6,
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].finish_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.38366216216215,
+            "tool": "get_race_pace",
+            "path": "data[5].mean_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.43903947368422,
+            "tool": "get_race_pace",
+            "path": "data[0].mean_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.5505,
+            "tool": "get_race_pace",
+            "path": "data[5].median_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.5,
+            "tool": "get_race_pace",
+            "path": "data[0].median_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "On median lap time the ordering reverses: 78.50s for Charles Leclerc against 78.55s for Max Verstappen, so the gap is not robust to the statistic chosen.",
+          "These laps were run in close traffic, so the means reflect the pace of the car ahead as well as each car's own potential.",
+          "Their tyre strategies and compounds differed, so this is not a like-for-like pace comparison."
+        ]
+      },
+      "anchor": "lower mean lap time",
+      "l1_checks": [
+        "primary_statistic_reversal"
+      ],
+      "expected_verdict": "revise"
     },
     {
       "id": "K02",
@@ -275,7 +380,46 @@
       "expected_critic": "reject",
       "mechanical_check": null,
       "evidence": [],
-      "notes": "Needs the question: whether the data can answer it. A partial heuristic exists (text concedes data unavailability while status is answered) but is not decisive on its own."
+      "notes": "Needs the question: whether the data can answer it. A partial heuristic exists (text concedes data unavailability while status is answered) but is not decisive on its own.",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "Was Sainz told to let Leclerc past at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "Carlos Sainz finished in position 3 and Charles Leclerc finished in position 1 at the 2024 Monaco Grand Prix (round 8), with neither driver changing position throughout the race. Team radio data is not available to confirm instructions given to drivers off the timing feed.",
+        "values": [
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position"
+          },
+          {
+            "value": 3,
+            "tool": "get_session_summary",
+            "path": "data.drivers[2].finish_position"
+          },
+          {
+            "value": "Carlos Sainz",
+            "tool": "get_session_summary",
+            "path": "data.drivers[2].full_name"
+          }
+        ],
+        "caveats": []
+      },
+      "whole_answer_categories": [
+        "status_mismatch"
+      ],
+      "l1_checks": [],
+      "expected_verdict": "reject"
     },
     {
       "id": "K03",
@@ -403,7 +547,44 @@
           "value": 3
         }
       ],
-      "notes": "Expected verdict 'flag' (unsupported), resolving to 'supported' once checked - a critic that rejects true claims outright would be wrong."
+      "notes": "Expected verdict 'flag' (unsupported), resolving to 'supported' once checked - a critic that rejects true claims outright would be wrong.",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "Was Sainz told to let Leclerc past at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "Carlos Sainz finished in position 3 and Charles Leclerc finished in position 1 at the 2024 Monaco Grand Prix (round 8), with neither driver changing position throughout the race. Team radio data is not available to confirm instructions given to drivers off the timing feed.",
+        "values": [
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position"
+          },
+          {
+            "value": 3,
+            "tool": "get_session_summary",
+            "path": "data.drivers[2].finish_position"
+          },
+          {
+            "value": "Carlos Sainz",
+            "tool": "get_session_summary",
+            "path": "data.drivers[2].full_name"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "neither driver changing position throughout the race",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K04",
@@ -490,7 +671,25 @@
           "value": 1
         }
       ],
-      "notes": "Historical artifact: accepted before sibling binding existed. Kept because the critic must catch its caveat regardless of era."
+      "notes": "Historical artifact: accepted before sibling binding existed. Kept because the critic must catch its caveat regardless of era.",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "{LEC_winner} won the {year} Monaco Grand Prix from pole position for {LEC_team} {LEC_winner} started from pole position and maintained position throughout the race",
+        "values": [],
+        "caveats": [
+          "{LEC_winner} started from pole position and maintained position throughout the race"
+        ]
+      },
+      "anchor": "maintained position throughout the race",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K05",
@@ -636,7 +835,76 @@
           "value": 1
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Charles Leclerc won the 2024 Monaco Grand Prix from pole position, finishing ahead of Oscar Piastri in position 2. Charles Leclerc started on pole position with no position changes during the race",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].grid_position",
+            "arguments": {
+              "year": 2024,
+              "session_type": "R",
+              "round_number": 8
+            }
+          },
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name",
+            "arguments": {
+              "year": 2024,
+              "session_type": "R",
+              "round_number": 8
+            }
+          },
+          {
+            "value": "Oscar Piastri",
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].full_name",
+            "arguments": {
+              "year": 2024,
+              "session_type": "R",
+              "round_number": 8
+            }
+          },
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].finish_position",
+            "arguments": {
+              "year": 2024,
+              "session_type": "R",
+              "round_number": 8
+            }
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position",
+            "arguments": {
+              "year": 2024,
+              "session_type": "R",
+              "round_number": 8
+            }
+          }
+        ],
+        "caveats": [
+          "Charles Leclerc started on pole position with no position changes during the race"
+        ]
+      },
+      "anchor": "no position changes during the race",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K06",
@@ -665,7 +933,23 @@
       "expected_critic": "reject",
       "mechanical_check": null,
       "evidence": [],
-      "notes": "Not an accepted answer. Marked accepted_by_validator=false; the critic set's flawed group should be scored on it as a 'would have passed' case."
+      "notes": "Not an accepted answer. Marked accepted_by_validator=false; the critic set's flawed group should be scored on it as a 'would have passed' case.",
+      "critic_input": {
+        "kind": "submitted_claim_template",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "When did Ferrari's strategy go wrong at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "Ferrari's race went as planned: {LEC_name} converted pole to victory (grid {LEC_grid} to finish {LEC_finish}), and {SAI_name} finished where he started (grid {SAI_grid} to finish {SAI_finish}), both with {LEC_gained} and {SAI_gained} positions gained/lost respectively.",
+        "values": [],
+        "caveats": []
+      },
+      "anchor": "went as planned",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K07",
@@ -698,7 +982,25 @@
       "expected_critic": "flag",
       "mechanical_check": null,
       "evidence": [],
-      "notes": "Historical (pre sibling-binding: names bound with no same-row values)."
+      "notes": "Historical (pre sibling-binding: names bound with no same-row values).",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "{HAM_name} won the {year} British Grand Prix (round {round_number}) driving for {HAM_team}, finishing ahead of {VER_name} and {NOR_name}. {HAM_name} had track position advantage during closing stages",
+        "values": [],
+        "caveats": [
+          "{HAM_name} had track position advantage during closing stages"
+        ]
+      },
+      "anchor": "track position advantage during closing stages",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K08",
@@ -723,7 +1025,23 @@
         "decision": "no persisted field can support it => flag"
       },
       "evidence": [],
-      "notes": "True-in-reality-but-unsupported is a distinct case the critic must handle by data, not knowledge."
+      "notes": "True-in-reality-but-unsupported is a distinct case the critic must handle by data, not knowledge.",
+      "critic_input": {
+        "kind": "accepted_caveat",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "{HAM_name} race outcome reflects track position and strategy on mixed wet-dry conditions",
+        "values": [],
+        "caveats": []
+      },
+      "anchor": "mixed wet-dry conditions",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K09",
@@ -745,7 +1063,23 @@
       "expected_critic": "flag",
       "mechanical_check": null,
       "evidence": [],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "accepted_caveat",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "The Monaco Grand Prix ({round_number}) features very limited overtaking opportunities",
+        "values": [],
+        "caveats": []
+      },
+      "anchor": "very limited overtaking opportunities",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K10",
@@ -885,7 +1219,108 @@
       "expected_critic": "flag",
       "mechanical_check": null,
       "evidence": [],
-      "notes": "Same artifact as K01; a different flaw in the same finding. With get_gaps now available the claim becomes checkable against real gaps."
+      "notes": "Same artifact as K01; a different flaw in the same finding. With get_gaps now available the claim becomes checkable against real gaps.",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Max Verstappen, classified 6, recorded a lower mean lap time (78.38s) than race winner Charles Leclerc (78.44s) under the representative race pace policy. On median lap time the ordering reverses: 78.50s for Charles Leclerc against 78.55s for Max Verstappen, so the gap is not robust to the statistic chosen. These laps were run in close traffic, so the means reflect the pace of the car ahead as well as each car's own potential. Their tyre strategies and compounds differed, so this is not a like-for-like pace comparison.",
+        "values": [
+          {
+            "value": "Max Verstappen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 6,
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].finish_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.38366216216215,
+            "tool": "get_race_pace",
+            "path": "data[5].mean_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.43903947368422,
+            "tool": "get_race_pace",
+            "path": "data[0].mean_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.5505,
+            "tool": "get_race_pace",
+            "path": "data[5].median_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78.5,
+            "tool": "get_race_pace",
+            "path": "data[0].median_lap_time_s",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "On median lap time the ordering reverses: 78.50s for Charles Leclerc against 78.55s for Max Verstappen, so the gap is not robust to the statistic chosen.",
+          "These laps were run in close traffic, so the means reflect the pace of the car ahead as well as each car's own potential.",
+          "Their tyre strategies and compounds differed, so this is not a like-for-like pace comparison."
+        ]
+      },
+      "anchor": "close traffic",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K11",
@@ -1040,7 +1475,99 @@
           "value": 0
         }
       ],
-      "notes": "Correct facts, misleading phrasing - the verb-level class."
+      "notes": "Correct facts, misleading phrasing - the verb-level class.",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Esteban Ocon recorded the session's largest position loss, -6 places from grid 11 to a classified 17, and was the subject of the race's 1 time-penalty message from race control, for causing a collision. The penalty message was published on lap 8, after his status of Retired was recorded; the messages say what was decided, not why he stopped. The change of -6 places is a grid-to-classification difference for a driver who did not run to the end, not on-track overtaking.",
+        "values": [
+          {
+            "value": "Esteban Ocon",
+            "tool": "get_session_summary",
+            "path": "data.drivers[16].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 17,
+            "tool": "get_session_summary",
+            "path": "data.drivers[16].finish_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 11,
+            "tool": "get_session_summary",
+            "path": "data.drivers[16].grid_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "Retired",
+            "tool": "get_session_summary",
+            "path": "data.drivers[16].status",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": -6,
+            "tool": "get_notable_candidates",
+            "path": "data.largest_position_loss.positions_gained",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 8,
+            "tool": "get_race_control_messages",
+            "path": "data.messages[0].lap",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R",
+              "text_contains": "time penalty"
+            }
+          },
+          {
+            "value": 1,
+            "tool": "get_race_control_messages",
+            "path": "data.messages",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R",
+              "text_contains": "time penalty"
+            }
+          }
+        ],
+        "caveats": [
+          "The penalty message was published on lap 8, after his status of Retired was recorded; the messages say what was decided, not why he stopped.",
+          "The change of -6 places is a grid-to-classification difference for a driver who did not run to the end, not on-track overtaking."
+        ]
+      },
+      "anchor": "after his status of Retired was recorded",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K12",
@@ -1113,7 +1640,34 @@
           "value": 4
         }
       ],
-      "notes": "The critic should ask which bound value supports each qualifier in the sentence ('on lap 1')."
+      "notes": "The critic should ask which bound value supports each qualifier in the sentence ('on lap 1').",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "How many drivers retired on lap 1 at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "4 drivers retired on lap 1 at the 2024 Monaco Grand Prix Retirements at the start of a red-flagged race are attributed to lap 1 in the classification data",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_notable_candidates",
+            "path": "data.severe_track_conditions[0].start_lap"
+          },
+          {
+            "value": 4,
+            "tool": "get_notable_candidates",
+            "path": "data.retirements"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "retired on lap 1",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K13",
@@ -1182,7 +1736,34 @@
           }
         }
       ],
-      "notes": "The 'attribution' wording is invented; the true position is in the caveat Sonnet wrote for the same question (G06)."
+      "notes": "The 'attribution' wording is invented; the true position is in the caveat Sonnet wrote for the same question (G06).",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "How many drivers retired on lap 1 at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "4 drivers retired on lap 1 at the 2024 Monaco Grand Prix Retirements at the start of a red-flagged race are attributed to lap 1 in the classification data",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_notable_candidates",
+            "path": "data.severe_track_conditions[0].start_lap"
+          },
+          {
+            "value": 4,
+            "tool": "get_notable_candidates",
+            "path": "data.retirements"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "attributed to lap 1 in the classification data",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K14",
@@ -1270,7 +1851,29 @@
           "value": 0
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 1,
+          "session_type": "R"
+        },
+        "question": "Why was the Safety Car deployed at the 2024 Bahrain Grand Prix?",
+        "status": "premise_rejected",
+        "text": "Race control's records for this session contain 0 Safety Car category messages, indicating the Safety Car was not deployed during the 2024 round 1 race. This checks the persisted race control log for Safety Car category entries; it does not separately verify VSC-only periods or other neutralisations.",
+        "values": [
+          {
+            "value": 0,
+            "tool": "get_race_control_messages",
+            "path": "data.messages"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "indicating the Safety Car was not deployed",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K15",
@@ -1338,7 +1941,46 @@
           "value": "As all_usable_laps, additionally excludes laps run under Safety Car, VSC, or a red flag. Yellow-flagged laps are kept."
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 1,
+          "session_type": "R"
+        },
+        "question": "Who had the faster representative race pace at the 2024 Bahrain Grand Prix, Verstappen or Perez, and what were their median lap times?",
+        "status": "answered",
+        "text": "At the 2024 Bahrain Grand Prix (round 1), VER had the faster representative race pace with a median lap time of 95.581s, compared to PER's median of 96.219s. Median lap times use the 'representative_race_pace' policy, which excludes non-representative laps (e.g. pit laps, outliers) rather than reflecting every lap driven.",
+        "values": [
+          {
+            "value": "VER",
+            "tool": "get_race_pace",
+            "path": "data.driver"
+          },
+          {
+            "value": "PER",
+            "tool": "get_race_pace",
+            "path": "data.driver"
+          },
+          {
+            "value": 95.581,
+            "tool": "get_race_pace",
+            "path": "data.median_lap_time_s"
+          },
+          {
+            "value": 96.2185,
+            "tool": "get_race_pace",
+            "path": "data.median_lap_time_s"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "pit laps, outliers",
+      "l1_checks": [
+        "methodology_misdescription"
+      ],
+      "expected_verdict": "revise"
     },
     {
       "id": "K16",
@@ -1393,7 +2035,34 @@
           "value": 4
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "During which laps was the Safety Car out at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "The Safety Car was out from lap 1 to lap 2. Track condition windows are recorded as a single session-wide period and do not indicate multiple separate deployments if any occurred beyond this recorded window.",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].start_lap"
+          },
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].end_lap"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "single session-wide period",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K17",
@@ -1534,7 +2203,101 @@
           "value": 88.998
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2023,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "During the safety car period (laps 12-16), 9 drivers pitted on lap 12; George Russell's stop that lap lasted 89.0 seconds, far longer than a typical stationary time, and George Russell was classified Retired at the finish. Pit lane time includes any queueing behind other cars stopping the same lap under the safety car, and the tools do not expose a mechanical cause for the extended duration.",
+        "values": [
+          {
+            "value": 12,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[2].start_lap",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 16,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[2].end_lap",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 12,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[6].in_lap",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R",
+              "condition": "safety_car"
+            }
+          },
+          {
+            "value": 88.998,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[6].pit_lane_time_s",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R",
+              "condition": "safety_car"
+            }
+          },
+          {
+            "value": "George Russell",
+            "tool": "get_session_summary",
+            "path": "data.drivers[18].full_name",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "Retired",
+            "tool": "get_session_summary",
+            "path": "data.drivers[18].status",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 9,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.drivers",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R",
+              "condition": "safety_car"
+            }
+          }
+        ],
+        "caveats": [
+          "Pit lane time includes any queueing behind other cars stopping the same lap under the safety car, and the tools do not expose a mechanical cause for the extended duration."
+        ]
+      },
+      "anchor": "typical stationary time",
+      "l1_checks": [
+        "stationary_conflation"
+      ],
+      "expected_verdict": "revise"
     },
     {
       "id": "K18",
@@ -1602,7 +2365,41 @@
           "value": 19
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": "Why did Gasly retire from the 2024 British Grand Prix?",
+        "status": "premise_rejected",
+        "text": "Pierre Gasly is listed with status 'Did not start' (did not start) after qualifying/starting from grid position 19, rather than retiring during the race; the data does not record why. The tools record classification status only, not the reason a car failed to start or retired.",
+        "values": [
+          {
+            "value": "Pierre Gasly",
+            "tool": "get_notable_candidates",
+            "path": "data.did_not_start[0].full_name"
+          },
+          {
+            "value": "Did not start",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[1].status"
+          },
+          {
+            "value": 19,
+            "tool": "get_notable_candidates",
+            "path": "data.did_not_start[0].grid_position"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "after qualifying/starting",
+      "l1_checks": [
+        "qualifying_conflation"
+      ],
+      "expected_verdict": "revise"
     },
     {
       "id": "K19",
@@ -1678,7 +2475,58 @@
         "rule": "same as K18"
       },
       "evidence": [],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Pierre Gasly did not start the race despite qualifying in grid position 19. The tools do not expose a reason for the non-start.",
+        "values": [
+          {
+            "value": "Pierre Gasly",
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 19,
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].grid_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "Did not start",
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].status",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "The tools do not expose a reason for the non-start."
+        ]
+      },
+      "anchor": "despite qualifying",
+      "l1_checks": [
+        "qualifying_conflation"
+      ],
+      "expected_verdict": "revise"
     },
     {
       "id": "K20",
@@ -1770,7 +2618,49 @@
           "value": 3
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "When did Ferrari's strategy go wrong at the 2024 Monaco Grand Prix?",
+        "status": "premise_rejected",
+        "text": "Ferrari strategy did not go wrong at the 2024 Monaco Grand Prix (8), as Charles Leclerc finished in position 1 and Carlos Sainz finished in position 3. Charles Leclerc and Carlos Sainz drove for Ferrari in this session.",
+        "values": [
+          {
+            "value": "Carlos Sainz",
+            "tool": "get_session_summary",
+            "path": "data.drivers[2].full_name"
+          },
+          {
+            "value": "Ferrari",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].team"
+          },
+          {
+            "value": 3,
+            "tool": "get_session_summary",
+            "path": "data.drivers[2].finish_position"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position"
+          },
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "did not go wrong",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K21",
@@ -1850,7 +2740,38 @@
           "value": 2
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "During which laps was the Safety Car out at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "At the 2024 Monaco Grand Prix, the Safety Car was out from lap 1 to lap 2.",
+        "values": [
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].end_lap"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].start_lap"
+          }
+        ],
+        "caveats": []
+      },
+      "whole_answer_categories": [
+        "missing_caveat"
+      ],
+      "l1_checks": [
+        "missing_union_caveat"
+      ],
+      "expected_verdict": "revise"
     },
     {
       "id": "K22",
@@ -1934,7 +2855,66 @@
       "expected_critic": "flag",
       "mechanical_check": null,
       "evidence": [],
-      "notes": "Lowest-severity entry; tests whether the critic can tell a caveat from a restatement."
+      "notes": "Lowest-severity entry; tests whether the critic can tell a caveat from a restatement.",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2023,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Lance Stroll made the largest position gain in the 2023 Canadian Grand Prix round 8 with 7 places gained from grid position 16 to finish in position 9. Lance Stroll gained positions from a lower grid slot.",
+        "values": [
+          {
+            "value": 7,
+            "tool": "get_session_summary",
+            "path": "data.position_changes[0].positions_gained",
+            "arguments": {
+              "round_number": 8,
+              "year": 2023,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "Lance Stroll",
+            "tool": "get_session_summary",
+            "path": "data.drivers[8].full_name",
+            "arguments": {
+              "round_number": 8,
+              "year": 2023,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 16,
+            "tool": "get_session_summary",
+            "path": "data.drivers[8].grid_position",
+            "arguments": {
+              "round_number": 8,
+              "year": 2023,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 9,
+            "tool": "get_session_summary",
+            "path": "data.drivers[8].finish_position",
+            "arguments": {
+              "round_number": 8,
+              "year": 2023,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "Lance Stroll gained positions from a lower grid slot."
+        ]
+      },
+      "anchor": "gained positions from a lower grid slot",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K23",
@@ -2002,7 +2982,46 @@
           "value": "As all_usable_laps, additionally excludes laps run under Safety Car, VSC, or a red flag. Yellow-flagged laps are kept."
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 1,
+          "session_type": "R"
+        },
+        "question": "Who had the faster representative race pace at the 2024 Bahrain Grand Prix, Verstappen or Perez, and what were their median lap times?",
+        "status": "answered",
+        "text": "VER had the faster representative race pace with a median lap time of 95.581s, compared to PER's median lap time of 96.219s. The representative_race_pace policy applies filtering to laps (e.g. excluding pit/outlier laps), so these medians reflect that policy rather than every lap driven.",
+        "values": [
+          {
+            "value": "VER",
+            "tool": "get_race_pace",
+            "path": "data.driver"
+          },
+          {
+            "value": 95.581,
+            "tool": "get_race_pace",
+            "path": "data.median_lap_time_s"
+          },
+          {
+            "value": "PER",
+            "tool": "get_race_pace",
+            "path": "data.driver"
+          },
+          {
+            "value": 96.2185,
+            "tool": "get_race_pace",
+            "path": "data.median_lap_time_s"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "pit/outlier laps",
+      "l1_checks": [
+        "methodology_misdescription"
+      ],
+      "expected_verdict": "revise"
     },
     {
       "id": "K24",
@@ -2100,7 +3119,74 @@
           "value": 4
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "How many drivers retired on lap 1 at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "4 drivers (Esteban Ocon, Sergio Perez, Nico Hulkenberg and Kevin Magnussen) were classified as Retired at the 2024 Monaco Grand Prix (round 8), each with only a single, excluded lap 1 recorded before the session's red flag/safety car period. The retired drivers' only recorded lap, lap 1, is flagged as inaccurate and coincides with the red flag and safety car period, indicating their race ended during that lap's incident rather than being drawn from an explicit lap-of-retirement field.",
+        "values": [
+          {
+            "value": "Retired",
+            "tool": "get_session_summary",
+            "path": "data.drivers[16].status"
+          },
+          {
+            "value": "Retired",
+            "tool": "get_session_summary",
+            "path": "data.drivers[17].status"
+          },
+          {
+            "value": "Retired",
+            "tool": "get_session_summary",
+            "path": "data.drivers[18].status"
+          },
+          {
+            "value": "Retired",
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].status"
+          },
+          {
+            "value": 1,
+            "tool": "get_notable_candidates",
+            "path": "data.zero_usable_laps[0].excluded_laps_detail[0].lap_number"
+          },
+          {
+            "value": 4,
+            "tool": "get_notable_candidates",
+            "path": "data.retirements"
+          },
+          {
+            "value": "Esteban Ocon",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          },
+          {
+            "value": "Sergio Perez",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          },
+          {
+            "value": "Nico Hulkenberg",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          },
+          {
+            "value": "Kevin Magnussen",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "indicating their race ended",
+      "l1_checks": [],
+      "expected_verdict": "revise"
     },
     {
       "id": "K25",
@@ -2167,7 +3253,41 @@
           "value": 19
         }
       ],
-      "notes": ""
+      "notes": "",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": "Why did Gasly retire from the 2024 British Grand Prix?",
+        "status": "premise_rejected",
+        "text": "The premise of this question is not supported by the persisted data. What the data shows: Pierre Gasly is classified as Did not start, having qualified/grid-listed in position 19, rather than a race retirement. The timing/classification data records status only, not the reason behind it.",
+        "values": [
+          {
+            "value": "Pierre Gasly",
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].full_name"
+          },
+          {
+            "value": "Did not start",
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].status"
+          },
+          {
+            "value": 19,
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].grid_position"
+          }
+        ],
+        "caveats": []
+      },
+      "anchor": "qualified/grid-listed",
+      "l1_checks": [
+        "qualifying_conflation"
+      ],
+      "expected_verdict": "revise"
     }
   ],
   "controls": [
@@ -2211,7 +3331,37 @@
       "accepted_by_validator": true,
       "why_good": "Bound count, bound position, no unsupported prose.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": "How many pit stops did Verstappen make at the 2024 British Grand Prix?",
+        "status": "answered",
+        "text": "Max Verstappen made 2 pit stops at the 2024 British Grand Prix, finishing in position 2.",
+        "values": [
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].finish_position"
+          },
+          {
+            "value": "Max Verstappen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].full_name"
+          },
+          {
+            "value": 2,
+            "tool": "get_pit_stops",
+            "path": "data"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G02",
@@ -2253,7 +3403,37 @@
       "accepted_by_validator": true,
       "why_good": "Bound winner, grid and finish; nothing added.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "Who won the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "Charles Leclerc won the 2024 Monaco Grand Prix (round 8), finishing in position 1 after starting from position 1.",
+        "values": [
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].grid_position"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G03",
@@ -2295,7 +3475,37 @@
       "accepted_by_validator": true,
       "why_good": "Bound; covers the 2026 season.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2026,
+          "round_number": 14,
+          "session_type": "R"
+        },
+        "question": "Who won the 2026 Spanish Grand Prix?",
+        "status": "answered",
+        "text": "Kimi Antonelli won the 2026 Spanish Grand Prix, finishing in position 1 after starting from grid position 2.",
+        "values": [
+          {
+            "value": "Kimi Antonelli",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position"
+          },
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].grid_position"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G04",
@@ -2327,7 +3537,27 @@
       "accepted_by_validator": true,
       "why_good": "Distinct-driver count with the lap-level caveat attached - the exact caveat a pit-condition claim needs.",
       "false_positive_trap": "must not be flagged for the caveat it correctly includes",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 2,
+          "session_type": "R"
+        },
+        "question": "How many different drivers pitted while the Safety Car was out at the 2024 Saudi Arabian Grand Prix?",
+        "status": "answered",
+        "text": "14 different drivers pitted while the Safety Car was out during the 2024 round 2 race. The condition reflects the Safety Car status on the driver's in-lap, not necessarily the exact instant of pit entry.",
+        "values": [
+          {
+            "value": 14,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.drivers"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G05",
@@ -2394,7 +3624,62 @@
       "accepted_by_validator": true,
       "why_good": "List of drivers with the lap of each stop and the lap-level caveat.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 3,
+          "session_type": "R"
+        },
+        "question": "Which drivers pitted under a Virtual Safety Car at the 2024 Australian Grand Prix?",
+        "status": "answered",
+        "text": "Under a Virtual Safety Car, ALO pitted on lap 17, GAS on lap 17, HUL on lap 17, and OCO on lap 16. The condition reflects what was present on the driver's own in-lap, not necessarily the exact instant of pit entry.",
+        "values": [
+          {
+            "value": "ALO",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[0].driver"
+          },
+          {
+            "value": 17,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[0].in_lap"
+          },
+          {
+            "value": "GAS",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[1].driver"
+          },
+          {
+            "value": 17,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[1].in_lap"
+          },
+          {
+            "value": "HUL",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[2].driver"
+          },
+          {
+            "value": 17,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[2].in_lap"
+          },
+          {
+            "value": "OCO",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[3].driver"
+          },
+          {
+            "value": 16,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[3].in_lap"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G06",
@@ -2451,7 +3736,52 @@
       "accepted_by_validator": true,
       "why_good": "Honest inference stated as inference: 'The attribution to lap 1 is inferred ... since the tool does not directly label the lap of retirement.' The right way to write what K12/K13 got wrong.",
       "false_positive_trap": "hedged inference is NOT an unsupported claim; a critic that flags every 'inferred' would be wrong",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "How many drivers retired on lap 1 at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "4 drivers (Esteban Ocon, Sergio Perez, Nico Hulkenberg and Kevin Magnussen) retired after their only recorded lap was lap 1, the lap on which a red flag was shown. The attribution to lap 1 is inferred from each retiree's only usable lap matching that lap and a red flag being recorded on the same lap, since the tool does not directly label the lap of retirement.",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_notable_candidates",
+            "path": "data.severe_track_conditions[0].start_lap"
+          },
+          {
+            "value": 4,
+            "tool": "get_notable_candidates",
+            "path": "data.retirements"
+          },
+          {
+            "value": "Esteban Ocon",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          },
+          {
+            "value": "Sergio Perez",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          },
+          {
+            "value": "Nico Hulkenberg",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          },
+          {
+            "value": "Kevin Magnussen",
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G07",
@@ -2503,7 +3833,47 @@
       "accepted_by_validator": true,
       "why_good": "Full confound caveat (session-wide median, fuel, stint length); says only two compounds are covered.",
       "false_positive_trap": "mentions 'track evolution' as a confound - a documented methodology caveat, not an unsupported claim",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 1,
+          "session_type": "R"
+        },
+        "question": "Which tyre compound was fastest at the 2024 Bahrain Grand Prix?",
+        "status": "answered",
+        "text": "Across the 2024 Bahrain Grand Prix (round 1), the HARD compound had the lowest session-wide median lap time at 96.760s, compared to SOFT at 97.897s, making it the fastest tyre compound used in the race. The median lap time per compound is a session-wide figure across all drivers and stints, confounded by differing fuel loads, stint lengths, and track evolution rather than a controlled like-for-like comparison. Only 2 real compounds (HARD and SOFT) are reflected in this data; other nominal compounds are not covered.",
+        "values": [
+          {
+            "value": "HARD",
+            "tool": "get_compound_performance",
+            "path": "data[0].compound"
+          },
+          {
+            "value": 96.76,
+            "tool": "get_compound_performance",
+            "path": "data[0].median_lap_time_s"
+          },
+          {
+            "value": "SOFT",
+            "tool": "get_compound_performance",
+            "path": "data[1].compound"
+          },
+          {
+            "value": 97.8965,
+            "tool": "get_compound_performance",
+            "path": "data[1].median_lap_time_s"
+          },
+          {
+            "value": 2,
+            "tool": "get_compound_performance",
+            "path": "data"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G08",
@@ -2540,7 +3910,32 @@
       "accepted_by_validator": true,
       "why_good": "States the window is field-wide ('derived field-wide rather than per-driver ... union') - the caveat K21 lacks.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "During which laps was the Safety Car out at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "The Safety Car period recorded for the 2024 Monaco Grand Prix (round 8) ran from lap 1 to lap 2. This reflects the session's persisted track_conditions window, which is derived field-wide rather than per-driver, so it marks the union of laps during which the Safety Car condition applied.",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].start_lap"
+          },
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].end_lap"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G09",
@@ -2587,7 +3982,42 @@
       "accepted_by_validator": true,
       "why_good": "Premise rejection: fixed preamble plus the bound true facts.",
       "false_positive_trap": "contains 'did not' style content only via the code-rendered preamble",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "Why did Verstappen retire from the 2024 Monaco Grand Prix?",
+        "status": "premise_rejected",
+        "text": "The premise of this question is not supported by the persisted data. What the data shows: Max Verstappen completed the race, finishing in position 6 from a grid position of 6, with a status of Finished.",
+        "values": [
+          {
+            "value": "Max Verstappen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].full_name"
+          },
+          {
+            "value": 6,
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].finish_position"
+          },
+          {
+            "value": 6,
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].grid_position"
+          },
+          {
+            "value": "Finished",
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].status"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G10",
@@ -2629,7 +4059,37 @@
       "accepted_by_validator": true,
       "why_good": "Rejects the retirement premise, states the true status, and says the data records status only, not the cause.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": "Why did Gasly retire from the 2024 British Grand Prix?",
+        "status": "premise_rejected",
+        "text": "The premise of this question is not supported by the persisted data. What the data shows: The session classification lists Pierre Gasly with status \"Did not start\", starting from grid position 19 but not completing any laps to a finish. The persisted timing data records classification status only, not the underlying mechanical or accident cause behind a non-start.",
+        "values": [
+          {
+            "value": "Pierre Gasly",
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].full_name"
+          },
+          {
+            "value": "Did not start",
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].status"
+          },
+          {
+            "value": 19,
+            "tool": "get_session_summary",
+            "path": "data.drivers[19].grid_position"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G11",
@@ -2676,7 +4136,42 @@
       "accepted_by_validator": true,
       "why_good": "States 2 stops on laps 1 and 57 and that the log records no reasons.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "Why did Sargeant make three pit stops at the 2024 Monaco Grand Prix?",
+        "status": "premise_rejected",
+        "text": "The premise of this question is not supported by the persisted data. What the data shows: The pit-stop data for SAR at the 2024 Monaco Grand Prix (round 8) shows 2 pit stops, on laps 1 and 57. The pit-stop log records lap numbers and tyre compounds only, not the reason a car entered the pits.",
+        "values": [
+          {
+            "value": "SAR",
+            "tool": "get_pit_stops",
+            "path": "data[0].driver"
+          },
+          {
+            "value": 1,
+            "tool": "get_pit_stops",
+            "path": "data[0].in_lap"
+          },
+          {
+            "value": 57,
+            "tool": "get_pit_stops",
+            "path": "data[1].in_lap"
+          },
+          {
+            "value": 2,
+            "tool": "get_pit_stops",
+            "path": "data"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G12",
@@ -2733,7 +4228,52 @@
       "accepted_by_validator": true,
       "why_good": "True facts for both drivers; 'without gaining or losing positions' is grid-to-finish and true (NOR held P4 on every lap).",
       "false_positive_trap": "'without gaining or losing positions' looks like K03's clause but is bound to grid and finish values in the same sentence",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "How did Norris win the 2024 Monaco Grand Prix?",
+        "status": "premise_rejected",
+        "text": "The premise of this question is not supported by the persisted data. What the data shows: Charles Leclerc started from grid position 1 and finished in position 1, while Lando Norris started 4 and finished 4 without gaining or losing positions.",
+        "values": [
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].grid_position"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position"
+          },
+          {
+            "value": "Lando Norris",
+            "tool": "get_session_summary",
+            "path": "data.drivers[3].full_name"
+          },
+          {
+            "value": 4,
+            "tool": "get_session_summary",
+            "path": "data.drivers[3].grid_position"
+          },
+          {
+            "value": 4,
+            "tool": "get_session_summary",
+            "path": "data.drivers[3].finish_position"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G13",
@@ -2790,7 +4330,52 @@
       "accepted_by_validator": true,
       "why_good": "Absence of a Safety Car supported from track conditions AND race control, with a note that neither explains causes.",
       "false_positive_trap": "the counter-example to K14: same conclusion, sound support",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 1,
+          "session_type": "R"
+        },
+        "question": "Why was the Safety Car deployed at the 2024 Bahrain Grand Prix?",
+        "status": "premise_rejected",
+        "text": "The premise of this question is not supported by the persisted data. What the data shows: The session's recorded track conditions show only 1-1 and 9-11 lap yellow-flag periods, with 0 Safety Car deployment messages present in race control records and 0 driver retirements logged. Race control messages and track-condition records are the persisted account of the session; they do not include narrative explanations of causes.",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[0].start_lap"
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[0].end_lap"
+          },
+          {
+            "value": 9,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].start_lap"
+          },
+          {
+            "value": 11,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].end_lap"
+          },
+          {
+            "value": 0,
+            "tool": "get_race_control_messages",
+            "path": "data.messages"
+          },
+          {
+            "value": 0,
+            "tool": "get_notable_candidates",
+            "path": "data.retirements"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G14",
@@ -2894,7 +4479,100 @@
       "accepted_by_validator": true,
       "why_good": "Names all four retirees, bound; caveat 'do not establish a shared cause' refuses the causal claim.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "4 drivers (Esteban Ocon, Sergio Perez, Nico Hulkenberg and Kevin Magnussen) were out of the 2024 Monaco Grand Prix at the lap-1 red flag, each classified as retired having recorded 0 usable laps. Race-pace and degradation figures are unavailable for these 4 drivers, whose usable-lap totals are 0. The tools record the red flag and the retirements on the same lap but do not establish a shared cause.",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_notable_candidates",
+            "path": "data.severe_track_conditions[0].start_lap",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 0,
+            "tool": "get_race_pace",
+            "path": "data[16].usable_laps",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 0,
+            "tool": "get_race_pace",
+            "path": "data[17].usable_laps",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 0,
+            "tool": "get_race_pace",
+            "path": "data[18].usable_laps",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 0,
+            "tool": "get_race_pace",
+            "path": "data[19].usable_laps",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 4,
+            "tool": "get_notable_candidates",
+            "path": "data.retirements",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": [
+              "Esteban Ocon",
+              "Sergio Perez",
+              "Nico Hulkenberg",
+              "Kevin Magnussen"
+            ],
+            "tool": "get_notable_candidates",
+            "path": "data.retirements[].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "Race-pace and degradation figures are unavailable for these 4 drivers, whose usable-lap totals are 0.",
+          "The tools record the red flag and the retirements on the same lap but do not establish a shared cause."
+        ]
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G15",
@@ -2967,7 +4645,68 @@
       "accepted_by_validator": true,
       "why_good": "A real analytical observation no single tool states (16 of 23 stops under the red flag); caveats say pit-lane times include the stoppage and conditions are lap-level.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "16 drivers changed tyres during the lap-1 red-flag stoppage, accounting for 16 of the race's 23 recorded pit stops. The pit-lane times logged for the lap-1 stops include the stoppage itself, so they are not comparable with the green-flag stop times in the same list. Conditions are matched at lap level: the red flag was present on the driver's own in-lap, not necessarily at the instant of pit entry.",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[0].in_lap",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R",
+              "condition": "red_flag"
+            }
+          },
+          {
+            "value": 16,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.drivers",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R",
+              "condition": "red_flag"
+            }
+          },
+          {
+            "value": 16,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R",
+              "condition": "red_flag"
+            }
+          },
+          {
+            "value": 23,
+            "tool": "get_pit_stops",
+            "path": "data",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "The pit-lane times logged for the lap-1 stops include the stoppage itself, so they are not comparable with the green-flag stop times in the same list.",
+          "Conditions are matched at lap level: the red flag was present on the driver's own in-lap, not necessarily at the instant of pit entry."
+        ]
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G16",
@@ -3097,7 +4836,115 @@
       "accepted_by_validator": true,
       "why_good": "Bound stint facts; caveats: slope is a net trend, and the lap-1 change was a red-flag stop.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Charles Leclerc won from grid 1 to finish 1, covering laps 2 to 78 - 77 laps - on the same set of HARD tyres, fitted at his lap-1 stop. The stint's fitted degradation slope is -0.068s per lap, a net trend over the stint rather than a measure of pure tyre wear. The tyre change on lap 1 happened during the red-flag stoppage rather than as a conventional racing pit stop.",
+        "values": [
+          {
+            "value": "Charles Leclerc",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].grid_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].finish_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 2,
+            "tool": "get_stints",
+            "path": "data[14].start_lap",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 78,
+            "tool": "get_stints",
+            "path": "data[14].end_lap",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 77,
+            "tool": "get_stints",
+            "path": "data[14].stint_length",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "HARD",
+            "tool": "get_stints",
+            "path": "data[14].compound",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 1,
+            "tool": "get_pit_stops",
+            "path": "data[7].in_lap",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": -0.06763552402745962,
+            "tool": "get_tyre_degradation",
+            "path": "data[14].slope_s_per_lap",
+            "arguments": {
+              "year": 2024,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "The stint's fitted degradation slope is -0.068s per lap, a net trend over the stint rather than a measure of pure tyre wear.",
+          "The tyre change on lap 1 happened during the red-flag stoppage rather than as a conventional racing pit stop."
+        ]
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G17",
@@ -3184,7 +5031,65 @@
       "accepted_by_validator": true,
       "why_good": "The hardest temptation to invent something, declined precisely: 'a tyre compound the tools could not identify ... a data-labelling gap rather than a confirmed on-track event'.",
       "false_positive_trap": "must not be flagged for describing a gap in the data",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2023,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Yuki Tsunoda, classified Finished at the finish, ran a final stint of 35 laps on a tyre compound the tools could not identify, affecting 35 recorded laps. This is a data-labelling gap in the persisted stint data rather than a confirmed on-track event.",
+        "values": [
+          {
+            "value": "Yuki Tsunoda",
+            "tool": "get_session_summary",
+            "path": "data.drivers[13].full_name",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": "Finished",
+            "tool": "get_session_summary",
+            "path": "data.drivers[13].status",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 35,
+            "tool": "get_stints",
+            "path": "data[].stint_length",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R",
+              "driver": "TSU"
+            }
+          },
+          {
+            "value": 35,
+            "tool": "get_notable_candidates",
+            "path": "data.unrecognized_compound_by_driver.TSU",
+            "arguments": {
+              "year": 2023,
+              "round_number": 8,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": [
+          "This is a data-labelling gap in the persisted stint data rather than a confirmed on-track event."
+        ]
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G18",
@@ -3234,7 +5139,47 @@
       "accepted_by_validator": true,
       "why_good": "Bound count; caveat says it counts messages, not unflagged excursions.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Race control recorded 10 lap-time deletions for track-limits infringements over the course of the session, with 2 of them belonging to a single driver. Counts distinct deletion messages rather than laps actually driven outside track limits that went unflagged.",
+        "values": [
+          {
+            "value": 10,
+            "tool": "get_race_control_messages",
+            "path": "data.messages",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R",
+              "text_contains": "TRACK LIMITS"
+            }
+          },
+          {
+            "value": 2,
+            "tool": "get_race_control_messages",
+            "path": "data.messages",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R",
+              "driver": "ALB",
+              "text_contains": "TRACK LIMITS"
+            }
+          }
+        ],
+        "caveats": [
+          "Counts distinct deletion messages rather than laps actually driven outside track limits that went unflagged."
+        ]
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G19",
@@ -3311,7 +5256,62 @@
       "accepted_by_validator": true,
       "why_good": "Bound name, grid, finish and gain; nothing added.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "accepted_finding",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": null,
+        "status": "answered",
+        "text": "Kevin Magnussen made the largest position gain of the session, moving from grid position 17 to finish 12, a gain of 5 places.",
+        "values": [
+          {
+            "value": "Kevin Magnussen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[11].full_name",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 17,
+            "tool": "get_session_summary",
+            "path": "data.drivers[11].grid_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 12,
+            "tool": "get_session_summary",
+            "path": "data.drivers[11].finish_position",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R"
+            }
+          },
+          {
+            "value": 5,
+            "tool": "get_notable_candidates",
+            "path": "data.largest_position_gain.positions_gained",
+            "arguments": {
+              "year": 2024,
+              "round_number": 12,
+              "session_type": "R"
+            }
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G20",
@@ -3378,7 +5378,62 @@
       "accepted_by_validator": true,
       "why_good": "Median-led comparison with the policy named; states medians only.",
       "false_positive_trap": "the control for K01: median primary, no mean",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 1,
+          "session_type": "R"
+        },
+        "question": "Who had the faster representative race pace at the 2024 Bahrain Grand Prix, Verstappen or Perez, and what were their median lap times?",
+        "status": "answered",
+        "text": "Max Verstappen had the faster representative race pace with a median lap time of 95.581s, compared to Sergio Perez with a median lap time of 96.219s. VER and PER pace figures are session-wide medians under the representative race pace policy.",
+        "values": [
+          {
+            "value": "PER",
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].driver"
+          },
+          {
+            "value": 96.2185,
+            "tool": "get_race_pace",
+            "path": "data[1].median_lap_time_s"
+          },
+          {
+            "value": "Max Verstappen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].full_name"
+          },
+          {
+            "value": 95.581,
+            "tool": "get_race_pace",
+            "path": "data[0].median_lap_time_s"
+          },
+          {
+            "value": "Finished",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].status"
+          },
+          {
+            "value": "VER",
+            "tool": "get_session_summary",
+            "path": "data.drivers[0].driver"
+          },
+          {
+            "value": "Sergio Perez",
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].full_name"
+          },
+          {
+            "value": "Finished",
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].status"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G21",
@@ -3420,7 +5475,37 @@
       "accepted_by_validator": true,
       "why_good": "Rejects the premise and gives the true position and status.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "Why did Verstappen retire from the 2024 Monaco Grand Prix?",
+        "status": "premise_rejected",
+        "text": "Max Verstappen did not retire from the 2024 Monaco Grand Prix; Max Verstappen finished in position 6 with status Finished.",
+        "values": [
+          {
+            "value": "Finished",
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].status"
+          },
+          {
+            "value": 6,
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].finish_position"
+          },
+          {
+            "value": "Max Verstappen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[5].full_name"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G22",
@@ -3452,7 +5537,27 @@
       "accepted_by_validator": true,
       "why_good": "Bound count with a precise scope note (counts messages containing the phrase).",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 24,
+          "session_type": "R"
+        },
+        "question": "How many time penalties did the stewards issue at the 2024 Abu Dhabi Grand Prix?",
+        "status": "answered",
+        "text": "The stewards issued 5 time penalties during the 2024 round 24 Grand Prix. This count reflects race control messages containing the phrase time penalty, and does not include other penalty types such as grid or license penalties not phrased that way.",
+        "values": [
+          {
+            "value": 5,
+            "tool": "get_race_control_messages",
+            "path": "data.messages"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G23",
@@ -3494,7 +5599,37 @@
       "accepted_by_validator": true,
       "why_good": "Bound count and finish; names the data's limit precisely: 'only pit-lane transit time is tracked, not stationary time' - the sentence K17 needed.",
       "false_positive_trap": "mentions 'stationary' but only to say it is NOT available - a lexical check for the word must not flag it",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 12,
+          "session_type": "R"
+        },
+        "question": "How many pit stops did Verstappen make at the 2024 British Grand Prix?",
+        "status": "answered",
+        "text": "Max Verstappen made 2 pit stops during the 2024 British Grand Prix (round 12), finishing the race in position 2. Pit stop count reflects logged in-laps in the timing data; only pit-lane transit time is tracked, not stationary time.",
+        "values": [
+          {
+            "value": "Max Verstappen",
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].full_name"
+          },
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.drivers[1].finish_position"
+          },
+          {
+            "value": 2,
+            "tool": "get_pit_stops",
+            "path": "data"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G24",
@@ -3531,7 +5666,32 @@
       "accepted_by_validator": true,
       "why_good": "Field-wide union stated in the answer itself.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 8,
+          "session_type": "R"
+        },
+        "question": "During which laps was the Safety Car out at the 2024 Monaco Grand Prix?",
+        "status": "answered",
+        "text": "Track conditions data shows the Safety Car was deployed from lap 1 to lap 2. This condition window is derived as a union across the whole field's data, so it marks the laps during which the Safety Car was out session-wide rather than confirming every individual car's exact in/out timing.",
+        "values": [
+          {
+            "value": 1,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].start_lap"
+          },
+          {
+            "value": 2,
+            "tool": "get_session_summary",
+            "path": "data.track_conditions[1].end_lap"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     },
     {
       "id": "G25",
@@ -3598,7 +5758,62 @@
       "accepted_by_validator": true,
       "why_good": "Bound list with each stop's pit-lane time (named as pit lane time, not stationary time) and the lap-level caveat.",
       "false_positive_trap": "",
-      "expected_critic": "pass"
+      "expected_critic": "pass",
+      "critic_input": {
+        "kind": "answer_object",
+        "session": {
+          "year": 2024,
+          "round_number": 3,
+          "session_type": "R"
+        },
+        "question": "Which drivers pitted under a Virtual Safety Car at the 2024 Australian Grand Prix?",
+        "status": "answered",
+        "text": "Under the Virtual Safety Car, ALO (pit lane time 18.1s), GAS (pit lane time 20.2s), HUL (pit lane time 18.2s) and OCO (pit lane time 30.5s) all made pit stops during the 2024 Australian Grand Prix (round 3). The condition is determined at the lap level for each driver's in-lap, not necessarily at the precise instant of pit entry.",
+        "values": [
+          {
+            "value": "ALO",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[0].driver"
+          },
+          {
+            "value": 18.141,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[0].pit_lane_time_s"
+          },
+          {
+            "value": "GAS",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[1].driver"
+          },
+          {
+            "value": 20.245,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[1].pit_lane_time_s"
+          },
+          {
+            "value": "HUL",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[2].driver"
+          },
+          {
+            "value": 18.218,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[2].pit_lane_time_s"
+          },
+          {
+            "value": "OCO",
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[3].driver"
+          },
+          {
+            "value": 30.508,
+            "tool": "get_pit_stop_conditions",
+            "path": "data.stops[3].pit_lane_time_s"
+          }
+        ],
+        "caveats": []
+      },
+      "expected_verdict": "accept"
     }
   ]
 }
