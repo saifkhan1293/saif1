@@ -1043,3 +1043,47 @@ investigation may submit at most five findings - in the tool schema
 (`maxItems`), in the prompt, and in the loop, which rejects any finding beyond the
 fifth with a reason and lets the repair turn fix it. The same limits apply on the
 Gemini harness path (identical code), which never approached either.
+
+
+---
+
+## A second limit class: a claim that leads with the secondary statistic (Opus 5, Monaco 2024)
+
+Not a validator failure and not the qualitative-prose gap above: every number is
+real, bound and correctly pathed. The validator did its job precisely and the
+finding is still one an F1-literate reader would go after first.
+
+The verbatim accepted finding 5 from the first completed Claude run
+(`claude-opus-5`, Monaco 2024, code state `251c777` plus the truncation fix):
+
+> Max Verstappen, classified 6, recorded a lower mean lap time (78.38s) than
+> race winner Charles Leclerc (78.44s) under the representative race pace
+> policy.
+>
+> Caveats: "On median lap time the ordering reverses: 78.50s for Charles Leclerc
+> against 78.55s for Max Verstappen, so the gap is not robust to the statistic
+> chosen." / "These laps were run in close traffic, so the means reflect the
+> pace of the car ahead as well as each car's own potential." / "Their tyre
+> strategies and compounds differed, so this is not a like-for-like pace
+> comparison."
+
+SAIF1's own methodology (README, "Analytical methodology") designates the
+**median** as the representative statistic - far less sensitive to the outlier
+laps that survive filtering - and the mean as secondary. This finding leads with
+the statistic the project itself treats as less representative, on a 0.06 s
+difference, and the primary statistic says the opposite. The caveat discloses
+that, which is why it passed; disclosed cherry-picking is still cherry-picking.
+
+**The rule this establishes, for the Phase 3 critic:** a claim whose ordering or
+direction REVERSES under SAIF1's own primary statistic must not lead with the
+secondary one. Both figures are in the same tool result, so this is one of the
+few critic checks that can be decided mechanically rather than merely flagged -
+HIGH priority in the critic scope (README). Not built; the validator is
+unchanged.
+
+**A smaller wording note from the same run (finding 4).** "The penalty message
+was published on lap 8, after his status of Retired was recorded" - the facts are
+bound and correct, but "after his status was recorded" implies a causal or
+temporal oddity the data does not support (a classification status is an
+end-of-race value; it is not a moment). Correct facts, misleading phrasing: the
+same class as verb-level truth, for the critic.

@@ -647,6 +647,14 @@ nothing else changed.
     agent will state confidently and without qualification unless the
     deterministic layer hands it the caveat - the critic must not depend
     on the agent remembering to ask for it.
+  - **HIGH priority, mechanically decidable: a claim whose ordering or
+    direction reverses under SAIF1's own primary statistic must not lead with
+    the secondary one.** First live instance: an accepted Monaco 2024 finding
+    stating Verstappen's lower MEAN lap time than the winner's (78.38 s vs
+    78.44 s) while the MEDIAN - the project's designated representative
+    statistic - says the opposite; the caveat disclosed it, which is how it
+    passed. Both figures sit in the same tool result, so the critic can decide
+    this definitively. Verbatim in `docs/agent_tools.md`.
   - **Highest priority: an unanswerable question that receives a fluent
     answer.** Question mode's first live instance (eval U01, "Was Sainz told
     to let Leclerc past?" answered with two real finishing positions and an

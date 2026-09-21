@@ -1662,3 +1662,22 @@ def test_an_absence_can_be_stated_by_binding_a_real_count_of_zero():
     }]
     accepted, rejected = _validate([finding], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
     assert rejected == [], rejected
+
+
+def test_the_prompt_says_number_words_are_banned_even_in_non_quantity_uses_and_gives_the_real_rephrasings():
+    from saif1.agent.investigator import _SYSTEM_PROMPT
+
+    for needle in (
+        "that includes uses that are not quantities", "the rule looks at words, not meaning",
+        "on one set of {compound} tyres", "on the same set of {compound} tyres",
+        "The two ran different tyre strategies", "Their tyre strategies differed",
+        "no race-pace or degradation figures exist", "The tools do not expose race-pace or degradation figures",
+    ):
+        assert needle in _SYSTEM_PROMPT, needle
+    # and the validator was NOT touched: those very phrasings behave as documented
+    for bad in ("Tyres on one set {finish}.", "The two ran differently {finish}.", "No figures exist {finish}."):
+        accepted, rejected = _validate([_template_finding(bad, supporting={"finish": 1})], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+        assert accepted == [], bad
+    for good in ("Same set of tyres {finish}.", "Their strategies differed {finish}.", "The tools do not expose pace figures {finish}."):
+        accepted, rejected = _validate([_template_finding(good, supporting={"finish": 1})], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+        assert rejected == [], (good, rejected)
