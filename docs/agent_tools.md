@@ -172,7 +172,15 @@ time.
 optional.
 
 **Returns** (`status="ok"`): matching entries from the persisted `stints`
-list, unchanged.
+list. **`lap_times_s` (every lap time of the stint) is included only when
+`driver` is given**; the session-wide list omits it. A live run showed the
+model calls the unfiltered form whatever the description says, and each such
+call was 16-17 KB (over half of a round's tool payload) - so the affordance
+was changed at the source rather than by wording. The single-driver response
+is unchanged. Measured on real persisted data, the unfiltered payload went:
+Canada 2023 R8 17,245 B -> 5,898 B; British GP 2024 R12 16,244 B -> 7,285 B;
+Monaco 2024 R8 15,193 B -> 4,728 B; Bahrain 2024 R1 16,994 B -> 6,945 B
+(55-69% smaller).
 
 **Refusal behavior**: `no_data/session_not_persisted`. If `driver` was given
 and matches zero stints: `no_data/driver_not_in_session` or

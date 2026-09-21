@@ -239,8 +239,21 @@ def _get_driver_filtered_field(
 def get_stints(
     year: int, round_number: int, session_type: str, driver: Optional[str] = None
 ) -> ToolResult:
-    """Tyre stint history for one or every driver."""
-    return _get_driver_filtered_field(year, round_number, session_type, "stints", driver)
+    """Tyre stint history for one or every driver.
+
+    `lap_times_s` (every lap time of the stint) is returned ONLY when
+    `driver` is given. The session-wide overview needs compound, lap range
+    and stint length, not twenty drivers' lap-by-lap times - and a live run
+    showed the model calls the unfiltered form regardless of what the
+    description says (16-17 KB per call, over half of a round's tool
+    payload), so the affordance is fixed at the source rather than by
+    wording. The single-driver response is unchanged.
+    """
+    result = _get_driver_filtered_field(year, round_number, session_type, "stints", driver)
+    if driver is None and result.status == "ok":
+        overview = [{k: v for k, v in stint.items() if k != "lap_times_s"} for stint in result.data]
+        return ToolResult(status="ok", data=overview)
+    return result
 
 
 def get_tyre_degradation(
@@ -447,7 +460,7 @@ TOOLS: dict[str, ToolSpec] = {
     ),
     "get_stints": ToolSpec(
         name="get_stints",
-        description="Tyre stint history for one or every driver in a session. Always returns a flat LIST of stint objects (never a dict keyed by driver), each with driver, stint_number, compound, start_lap, end_lap, stint_length, lap_times_s (a per-lap list - makes the unfiltered result large; prefer passing driver).",
+        description="Tyre stint history for one or every driver in a session. Always returns a flat LIST of stint objects (never a dict keyed by driver), each with driver, stint_number, compound, start_lap, end_lap, stint_length; lap_times_s (every lap time of the stint) is included ONLY when driver is given - the session-wide list omits it.",
         input_schema={
             "year": {"type": "int", "required": True, "description": "Championship year"},
             "round_number": {"type": "int", "required": True, "description": "Schedule round number"},

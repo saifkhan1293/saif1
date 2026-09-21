@@ -209,6 +209,29 @@ def test_get_pit_stops_driver_ran_but_genuinely_none_is_ok_empty_not_no_data():
     assert result.data == []
 
 
+def test_get_stints_lap_times_only_when_driver_is_given():
+    """The session-wide overview drops lap_times_s (the payload problem);
+    the single-driver response keeps it, unchanged from the persisted data."""
+    overview = agent_tools.get_stints(YEAR, BAHRAIN_ROUND, "R")
+    assert overview.status == "ok" and overview.data
+    assert all("lap_times_s" not in stint for stint in overview.data)
+    for key in ("driver", "stint_number", "compound", "start_lap", "end_lap", "stint_length"):
+        assert all(key in stint for stint in overview.data)
+
+    single = agent_tools.get_stints(YEAR, BAHRAIN_ROUND, "R", driver="VER")
+    assert single.status == "ok" and single.data
+    assert all("lap_times_s" in stint and stint["driver"] == "VER" for stint in single.data)
+    overview_ver = [s for s in overview.data if s["driver"] == "VER"]
+    assert [{k: v for k, v in s.items() if k != "lap_times_s"} for s in single.data] == overview_ver
+
+
+def test_get_stints_overview_is_much_smaller_than_the_old_payload():
+    import json
+
+    overview = agent_tools.get_stints(YEAR, BAHRAIN_ROUND, "R")
+    assert len(json.dumps(overview.data)) < 9_000  # was ~17 KB (real Bahrain 2024 R1) with lap_times_s
+
+
 def test_get_tyre_degradation_single_driver():
     result = agent_tools.get_tyre_degradation(YEAR, BAHRAIN_ROUND, "R", driver="VER")
     assert result.status == "ok"
