@@ -67,6 +67,13 @@ DECLINE_REASONS = {
 # by the persisted-session check, no_valid_answer by the failure fallback.
 MODEL_DECLINE_REASONS = tuple(c for c in DECLINE_REASONS if c not in ("session_not_persisted", "no_valid_answer"))
 
+# The denial in a premise_rejected answer is rendered by CODE, never typed by
+# the model: rejecting a premise needs a negation ("no penalty", "did not win"),
+# which the number-word rule and the identifier backstop correctly ban from
+# model prose. The model supplies only the bound TRUE facts; this fixed
+# preamble supplies the denial.
+PREMISE_REJECTED_PREAMBLE = "The premise of this question is not supported by the persisted data. What the data shows:"
+
 _REQUIRED_STATUS = {"answerable": "answered", "false_premise": "premise_rejected", "unanswerable": "declined"}
 
 

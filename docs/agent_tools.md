@@ -939,6 +939,25 @@ correct declination). `no_radio_data` is kept separate from `not_in_timing_data`
 because the eval set distinguishes them and a frontend can say something
 different for each.
 
+**One terminal tool per status (Sonnet-review ruling 1).** The status is the
+tool: `submit_answer` and `submit_premise_rejection` each REQUIRE a `finding` in
+the schema, `submit_declination` requires a `decline_reason`. Before this, one
+`submit_answer` tool took a `status` field and a `premise_rejected` submission
+without its finding was expressible - five of eight first passes on the Sonnet
+eval omitted it.
+
+**The denial is rendered by code, never typed by the model.** Rejecting a
+premise needs a negation ("no penalty", "did not win") or the denied entity's
+name, and the number-word rule and identifier backstop correctly ban both from
+model prose - so the system could not express a correct premise rejection at all
+(five of the nine Sonnet failures). A `premise_rejected` answer now carries the
+bound TRUE facts as a normal finding (all path and sibling rules unchanged) and
+its `text` is the fixed `PREMISE_REJECTED_PREAMBLE` ("The premise of this
+question is not supported by the persisted data. What the data shows:") followed
+by the rendered finding. The prompt tells the model to state what is true and to
+bind any driver like any other name (a supporting string plus a same-row
+sibling) - prompt guidance, not a rule change. The validator is untouched.
+
 **The validator is unchanged.** The model submits one `finding` in the
 Milestone 2 format via `submit_answer` and it goes through
 `_validate_and_filter_findings` - explicit paths, sibling binding, identifier
@@ -956,7 +975,11 @@ never instruction, off-topic and instruction-shaped text is declined as
 `off_topic`, and - independent of the model behaving - nothing a question says
 widens what an answer can contain: a value survives only by resolving at its
 explicit path against a tool result the model actually obtained. Bounds: 500
-characters of question, 8 tool rounds, 1500 output tokens per response.
+characters of question, 8 tool rounds, 4096 output tokens per response (raised
+from 1500 after the Sonnet eval cut one question, A15, off on its third round;
+Sonnet 5 runs adaptive thinking by default and thinking tokens count as output,
+which is the probable cause - UNCONFIRMED, since the response here does not
+separate them).
 
 
 ---

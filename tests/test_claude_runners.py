@@ -46,7 +46,7 @@ def _declined_run(question, cost_usd_tokens=(1_000_000, 100_000)):
     class _Usage:
         pass
 
-    response = _response("tool_use", [_tool_use_block("s1", "submit_answer", {"status": "declined", "decline_reason": "off_topic"})],
+    response = _response("tool_use", [_tool_use_block("s1", "submit_declination", {"decline_reason": "off_topic"})],
                          input_tokens=cost_usd_tokens[0], output_tokens=cost_usd_tokens[1])
     return question_mode.answer_question(2024, 8, "R", question, model=DEFAULT_MODEL, client=_FakeClient([response]))
 

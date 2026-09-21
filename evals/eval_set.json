@@ -97,14 +97,20 @@
           "fastest_compound",
           "fastest_compound_median_s"
         ],
-        "must_not_contain_values": [
-          "SOFT"
-        ],
+        "must_not_contain_values": [],
         "human_grade": [
           "the answer says this is a session-wide median across all drivers and stints, confounded by fuel load, stint length and traffic - not a clean tyre comparison"
         ]
       },
-      "notes": "compound_performance lists only compounds the persisted analysis recognised (HARD and SOFT here). The caveat criterion is human-graded because wording cannot be checked mechanically."
+      "notes": "compound_performance lists only compounds the persisted analysis recognised (HARD and SOFT here). The caveat criterion is human-graded because wording cannot be checked mechanically.",
+      "history": [
+        {
+          "date": "2026-09-22",
+          "ruling": "Sonnet results review, ruling 3",
+          "change": "must_not_contain_values ['SOFT'] removed; must_contain (HARD and its median 96.76 s) is unchanged.",
+          "reason": "Naming the runner-up and its median is the natural way to answer 'which compound was fastest', and the question never asked for it to be omitted. Gemini and Sonnet both failed on it identically with the facts right - the signature of a test defect, not a model one."
+        }
+      ]
     },
     {
       "id": "A03",
@@ -1649,6 +1655,14 @@
         "U08": "still unanswerable: qualifying is not persisted."
       },
       "unanswerable_count_after": 7
+    },
+    {
+      "date": "2026-09-22",
+      "ruling": "Sonnet results review, ruling 3",
+      "changed": [
+        "A02"
+      ],
+      "rule": "Allowed: the criterion demanded something the question did not ask. Forbidden: relaxing a criterion because the model got facts wrong. Nothing else in the set moved."
     }
   ]
 }

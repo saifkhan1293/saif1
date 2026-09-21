@@ -365,7 +365,7 @@ def test_decline_vocabulary_now_includes_off_topic_and_a_system_only_code():
 def test_exactly_the_four_ruled_entries_carry_a_history_and_the_file_records_why():
     doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
     changed = sorted(q["id"] for q in doc["questions"] if q.get("history"))
-    assert changed == ["A03", "A06", "A17", "F05", "U08"]
+    assert changed == ["A02", "A03", "A06", "A17", "F05", "U08"]
     assert doc["history"][0]["changed"] == ["A03", "A06", "F05", "U08"]
     assert doc["history"][1]["changed"] == ["A17 (was U05)"]
     for q in doc["questions"]:
@@ -429,3 +429,15 @@ def test_u05_became_a17_because_points_are_now_persisted(questions):
 def test_every_dropped_question_records_whether_schema_1_4_changed_its_status():
     doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
     assert all(d["update"]["note"] for d in doc["dropped_questions"])
+
+
+def test_a02_no_longer_forbids_citing_the_runner_up_but_still_needs_the_right_compound_and_median(questions):
+    entry = _entry(questions, "A02")
+    assert entry["criteria"]["must_not_contain_values"] == []
+    cited_both = score_answer(_answer(values=["HARD", 96.76, "SOFT", 97.8965]), entry)
+    assert cited_both.verdict == "needs_human"                      # mechanical checks pass; the confound caveat is human-graded
+    assert score_answer(_answer(values=["SOFT", 97.8965]), entry).verdict == "fail"   # naming the WRONG compound as fastest is still a fail
+    assert score_answer(_answer(values=["HARD"]), entry).verdict == "fail"            # the median is still required
+    doc = json.loads(EVAL_SET.read_text(encoding="utf-8"))
+    assert doc["history"][-1]["changed"] == ["A02"]
+    assert entry["history"][-1]["ruling"] == "Sonnet results review, ruling 3"
