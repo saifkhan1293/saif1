@@ -378,8 +378,8 @@ def test_investigate_session_runs_unmodified_against_harness_client(monkeypatch)
     submit_input = {
         "findings": [
             {
-                "claim_template": "Verstappen made {VER_pit_stop_count} pit stops at the British GP.",
-                "supporting_values": {},
+                "claim_template": "{driver_code} made {VER_pit_stop_count} pit stops at the British GP.",
+                "supporting_values": {"driver_code": "VER"},
                 "derived_values": [
                     {
                         "label": "VER_pit_stop_count",

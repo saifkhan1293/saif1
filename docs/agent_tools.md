@@ -485,33 +485,55 @@ instead of just calling the tool with the filter it needs - is an empirical
 question the live ground-truth runs will answer. Revisit only if real runs
 show this rejecting findings that were otherwise sound, not in the abstract.
 
-## Claim templates: every number in a finding is a bound slot
+## Claim templates: every number and every name in a finding is a bound slot
 
 A finding's `claim` is a `claim_template` - a sentence with named slots,
 `"{retirement_count} drivers retired on lap {first_lap}"` - and each entry of
 `caveats` is a template too. Slots are the labels of that same finding's
 validated `supporting_values` / `derived_values`; the sentence is rendered
 deterministically from them, and an accepted finding carries both the
-rendered text (`claim`, `caveats`) and the templates. So every number in the
-output is already tied to a label, a tool call and a path - it can be shown
-as a citation.
+rendered text (`claim`, `caveats`) and the templates. Every number and name
+in the output is therefore tied to a label, a tool call and a path, and can
+be shown as a citation.
 
-Rules (`_bind_template` in `agent/investigator.py`): slots are `{label}` or
-`{label:.Nf}` only; a slot naming no label is rejected as unbound; a label
-defined in both fields is rejected; a digit or number-word (one..twenty)
-typed into template text is rejected as unbound. The year may be typed
-anywhere; the round number only as the phrase "round N" (a bare typed round
-number would let "lap 1" through in every round-1 session). Lap numbers are
-not exempt.
+Rules (`_bind_template` in `agent/investigator.py`), all absolute:
 
-This replaced an earlier value-matching check ("does this number exist
-somewhere in this finding, at the precision written?"), which is why the
-old rounding limit ("about 1s" matching 0.6047) no longer applies: rounding
-is now an explicit `:.Nf` on a named slot. Known limits that remain: number
-words above twenty are not detected; a typed number that is not a digit or a
-word one..twenty (e.g. "a dozen", "half") is not detected; slots bind a
-label to a value, but nothing checks that the surrounding words describe
-that value truthfully ("{gap:.1f}s slower" with a gap that means faster).
+- Slots are `{label}` or `{label:.Nf}` only. An unknown slot, a label defined
+  in both fields, and a malformed brace are rejected with a specific reason.
+- **Numbers.** A digit or number-word (one..twenty) typed into template text
+  is rejected as unbound. There are no exemptions - not the year, not the
+  round number, not lap numbers. The session's year and round number are
+  system slots, `{year}` and `{round_number}`, bound by the harness; a model
+  that defines those labels itself is rejected.
+- **Names.** Any driver code, driver full name, name part (>= 4 letters) or
+  team name of THAT session typed into template text is rejected, with the
+  identifier named. The lexicon is the session's own `drivers[]` roster from
+  the source result file - exact, no heuristics. Driver codes match
+  case-sensitively, whole word ("PER" is Perez; "per lap" is English);
+  names and teams match whole-word after ASCII folding; an all-caps team
+  ("RB") is treated like a code. Name parts are an extension beyond the
+  literal list (code / full name / team) because surnames are what a model
+  actually writes.
+- **Binding names and lists.** A string in `supporting_values` validates the
+  same way a number does ("Pierre Gasly" is a `full_name` in `drivers[]`;
+  the path is recorded). For several at once, the derived op `list` plucks
+  `field` from the list at `path` and the model's claimed list must equal it
+  exactly, in the source list's own order; it renders as "A", "A and B" or
+  "A, B and C". `list` is the only op added to count/min/max.
+
+Known limits that remain:
+
+- Only numbers written as digits or as the words one..twenty are detected
+  ("twenty-one", "a dozen", "half" are not). Only THIS session's roster is
+  the name lexicon - a driver from another session, or any non-driver proper
+  noun (a circuit, a person), is not detected.
+- Slots bind a label to a value, but nothing checks that the surrounding words
+  describe that value truthfully ("{gap:.1f}s slower" for a gap that means
+  faster).
+- **Templates verify that a claim's facts are true, not that a caveat is worth
+  reading.** A caveat like "retirement_count_applies_to_session_R", or filler
+  that restates nothing, passes: it has no unbound number or name. Whether a
+  caveat is substantive is the Phase 3 critic's job, not this validator's.
 
 ## Gaps - not built, needs new analysis logic
 

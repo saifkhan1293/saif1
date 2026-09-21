@@ -46,6 +46,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -787,8 +788,66 @@ def _render_slot_value(label: str, value: Any, decimals: Optional[str]) -> tuple
     return str(value), None
 
 
+def _fold(text: str) -> str:
+    """ASCII-fold and casefold, so "Hülkenberg" and "hulkenberg" compare equal."""
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").casefold()
+
+
+def _build_identifier_lexicon(roster: list[dict[str, Any]]) -> list[tuple[str, str, "re.Pattern[str]", bool]]:
+    """The exact set of driver/team identifiers of THIS session, taken from
+    its own drivers[] roster in the source result file - no heuristics, no
+    NLP, no external list. Entries are (identifier, kind, pattern, fold).
+
+    - driver codes ("PER") are matched case-sensitively, whole word only:
+      "PER" is Perez, but "per lap" is English, and folding would reject
+      the latter;
+    - full names and team names are matched whole-word after folding;
+      a team name that is all capitals ("RB") is treated like a code;
+    - EXTENSION beyond the ruling's literal list (abbreviation, full name,
+      team): each name part of length >= 4 ("Ocon", "Hulkenberg") is also a
+      lexicon entry, because the model's own habit (seen live) is to write
+      surnames - a backstop that only knew full names would miss the very
+      example it exists for. Flagged in the report; trivially removable.
+    """
+    entries: list[tuple[str, str, "re.Pattern[str]", bool]] = []
+    seen: set[tuple[str, bool]] = set()
+
+    def add(identifier: Any, kind: str, case_sensitive: bool) -> None:
+        if not isinstance(identifier, str) or not identifier.strip():
+            return
+        text = identifier.strip() if case_sensitive else _fold(identifier.strip())
+        if (text, case_sensitive) in seen:
+            return
+        seen.add((text, case_sensitive))
+        pattern = re.compile(rf"(?<![A-Za-z0-9]){re.escape(text)}(?![A-Za-z0-9])")
+        entries.append((identifier.strip(), kind, pattern, not case_sensitive))
+
+    for entry in roster:
+        add(entry.get("driver"), "driver code", True)
+        full_name = entry.get("full_name")
+        add(full_name, "driver full name", False)
+        if isinstance(full_name, str):
+            for part in full_name.split():
+                if len(part) >= 4:
+                    add(part, "driver name part", False)
+        team = entry.get("team")
+        add(team, "team name", isinstance(team, str) and team.isupper())
+    return entries
+
+
+def _find_typed_identifier(text: str, lexicon: list[tuple[str, str, "re.Pattern[str]", bool]]) -> Optional[tuple[str, str]]:
+    folded = _fold(text)
+    for identifier, kind, pattern, fold in lexicon:
+        if pattern.search(folded if fold else text):
+            return identifier, kind
+    return None
+
+
 def _bind_template(
-    source: str, template: Any, values: dict[str, Any]
+    source: str,
+    template: Any,
+    values: dict[str, Any],
+    lexicon: list[tuple[str, str, "re.Pattern[str]", bool]],
 ) -> tuple[Optional[str], Optional[str]]:
     """Render one claim_template/caveat template against this finding's own
     validated labels. Returns (rendered_sentence, failure_reason).
@@ -826,6 +885,19 @@ def _bind_template(
             "slot - put it in supporting_values/derived_values and write it as {label}"
         )
 
+    # The same rule as numbers, applied to the other kind of fact a claim can
+    # assert: an identifier of this session (driver code, name, team) typed
+    # into the text instead of bound to a validated slot is the model
+    # naming things from its own head.
+    typed_identifier = _find_typed_identifier(without_slots, lexicon)
+    if typed_identifier is not None:
+        identifier, kind = typed_identifier
+        return None, (
+            f"{kind} {identifier!r} typed directly into {source} {template!r} is not bound to a "
+            "slot - bind it via a supporting_values string copied from a result, or a list "
+            "derived value, and write it as {label}"
+        )
+
     unbound: list[str] = []
 
     def _substitute(match: "re.Match[str]") -> str:
@@ -852,7 +924,11 @@ def _bind_template(
 
 
 def _validate_and_filter_findings(
-    raw_findings: list[dict[str, Any]], call_log: list[ToolCallLogEntry], year: int, round_number: int
+    raw_findings: list[dict[str, Any]],
+    call_log: list[ToolCallLogEntry],
+    year: int,
+    round_number: int,
+    roster: list[dict[str, Any]],
 ) -> tuple[list[Finding], list[RejectedFinding]]:
     """The structural (code-level) enforcement this milestone exists to
     build: a finding survives only if every tool call it cites really
@@ -871,6 +947,7 @@ def _validate_and_filter_findings(
     """
     accepted: list[Finding] = []
     rejected: list[RejectedFinding] = []
+    lexicon = _build_identifier_lexicon(roster)
 
     for raw in raw_findings:
         claim_template = raw.get("claim_template")
@@ -960,7 +1037,7 @@ def _validate_and_filter_findings(
                 }
             )
             slot_values.update({"year": year, "round_number": round_number})
-            rendered, failure_reason = _bind_template("claim_template", claim_template, slot_values)
+            rendered, failure_reason = _bind_template("claim_template", claim_template, slot_values, lexicon)
             if failure_reason is None:
                 rendered_claim = rendered
                 if not isinstance(caveat_templates, list):
@@ -968,7 +1045,7 @@ def _validate_and_filter_findings(
                 else:
                     for index, caveat_template in enumerate(caveat_templates):
                         rendered, failure_reason = _bind_template(
-                            f"caveats[{index}]", caveat_template, slot_values
+                            f"caveats[{index}]", caveat_template, slot_values, lexicon
                         )
                         if failure_reason is not None:
                             break
@@ -1166,7 +1243,7 @@ def investigate_session(
 
         this_input = submit_block.input
         findings, rejected = _validate_and_filter_findings(
-            this_input.get("findings", []), call_log, year, round_number
+            this_input.get("findings", []), call_log, year, round_number, source_result["drivers"]
         )
         if first_pass_findings is None:
             first_pass_findings, first_pass_rejected, first_pass_raw_input = findings, rejected, this_input
