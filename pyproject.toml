@@ -14,6 +14,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4.0"]
+# The read-only HTTP API (saif1.api). Needs neither fastf1 nor an LLM SDK.
+api = ["fastapi>=0.104", "uvicorn>=0.24", "httpx>=0.25"]
 # Only saif1.agent.investigator (the actual LLM-calling module) needs this -
 # saif1.agent.tools and saif1.agent.adapter (the tool registry and its
 # schema converter) are framework-neutral and must stay importable without

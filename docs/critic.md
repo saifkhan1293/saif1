@@ -41,3 +41,22 @@ Notes a reader must not lose:
   safety net for the mechanical class and a partial reviewer for the rest; it
   does not replace the structural guarantees of the validator.
 - Not measured: Opus as the Layer 2 model; any held-out set.
+
+## Recorded limits (not built)
+
+- **Future Layer 1 candidate (mechanically decidable):** a position-loss claim
+  about a driver whose status is not Finished must say so in the same sentence.
+  First instance (2026 Italian GP finding): "Charles Leclerc started from grid
+  position 3 but was classified 22 with status Retired after 1 completed lap, the
+  race's largest position loss at -19 places." True by the data; the retirement
+  is stated, but the framing suggests a driver falling through the field, not a
+  car that stopped on lap 1 (the same class as K11).
+- **Unsupported qualitative addition, a documented Layer 2 miss (the class the
+  critic measures at 5 of 12):** the same run's finding 1 caveat, "the running
+  order was reshuffled by neutralisations as well as by on-track passing". The
+  data show a red flag on laps 2 to 3, not how it changed the order. Accepted by
+  the critic.
+- **Fixed in the renderer, not the prompt:** a negative bound value directly
+  after a loss word ("losing", "lost", "loss of", "dropped", "fell", "down")
+  renders as its magnitude ("losing 6 places"); the audit trail keeps the signed
+  value. Found by the critic on the same run ("losing -6 places").

@@ -681,6 +681,11 @@ against the same 50 entries, so generalisation to new answers is untested.
     tools returned and any connecting prose against the bound values, and
     treats a fluent answer to a question the data cannot answer as its first
     catch.
+- **Budgeting an Opus investigation: use the observed range, estimate from the
+  worst run.** Two real runs: Monaco 2024, about 8 rounds and 180k input tokens
+  (about $1.10-1.40); Italian GP 2026 (red flag), 11 rounds, 342k in / 16.7k out,
+  **$2.13**. Cost varies roughly 2x with race complexity. The critic adds about
+  $0.05 per Sonnet review.
 - **Noted for later - prompt caching (do not build yet).** The full message
   history is re-sent every round, so input grows from 9k to 36k tokens per
   round and dominates cost (the first real Claude run: about 170k input tokens

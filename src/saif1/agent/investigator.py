@@ -897,6 +897,19 @@ def _render_slot_value(label: str, value: Any, decimals: Optional[str]) -> tuple
     return str(value), None
 
 
+# A negative number that directly follows a word already meaning "loss" would
+# render a double negative ("losing -6 places" reads as gaining six). The renderer,
+# not the prompt, owns this: the bound value stays signed; only its rendering
+# after such a word is the magnitude. Adjacent words only - no reading of meaning.
+_LOSS_LEAD = re.compile(r"\b(?:los(?:e|es|ing|t)|loss(?:es)? of|drop(?:s|ped|ping)?|fell|fall(?:s|ing)?|down)(?:\s+by)?\s*$", re.IGNORECASE)
+
+
+def _magnitude_after_loss_word(template_before: str, value: Any) -> Any:
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value < 0 and _LOSS_LEAD.search(template_before):
+        return -value
+    return value
+
+
 def _fold(text: str) -> str:
     """ASCII-fold and casefold, so "Hülkenberg" and "hulkenberg" compare equal."""
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").casefold()
@@ -1201,7 +1214,7 @@ def _bind_template(
         if label not in values:
             unbound.append(label)
             return ""
-        rendered, reason = _render_slot_value(label, values[label], decimals)
+        rendered, reason = _render_slot_value(label, _magnitude_after_loss_word(template[:match.start()], values[label]), decimals)
         if reason is not None:
             unbound.append(reason)
             return ""

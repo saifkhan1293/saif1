@@ -1681,3 +1681,44 @@ def test_the_prompt_says_number_words_are_banned_even_in_non_quantity_uses_and_g
     for good in ("Same set of tyres {finish}.", "Their strategies differed {finish}.", "The tools do not expose pace figures {finish}."):
         accepted, rejected = _validate([_template_finding(good, supporting={"finish": 1})], _summary_log(), YEAR, BAHRAIN_ROUND, _NO_ROSTER)
         assert rejected == [], (good, rejected)
+
+
+# ---- sign handling: a negative value after a loss word must not render as a double negative
+
+def _rendered(template, value, decimals=""):
+    args = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
+    log = _summary_log(data={"positions_gained": value}, tool="get_session_summary", args=args)
+    finding = _template_finding(template, supporting={"change": value}, call_args=args, tool="get_session_summary")
+    accepted, rejected = _validate([finding], log, YEAR, BAHRAIN_ROUND, _NO_ROSTER)
+    assert rejected == [], rejected
+    return accepted[0]
+
+
+def test_negative_change_after_losing_renders_as_a_magnitude_not_a_double_negative():
+    f = _rendered("VER finished losing {change} places.", -6)
+    assert f.claim == "VER finished losing 6 places."
+    assert "-6" not in f.claim and "losing -" not in f.claim
+    assert f.supporting_values["change"]["value"] == -6          # the audit trail keeps the signed value
+
+
+@pytest.mark.parametrize("lead,expected", [
+    ("VER lost {change} places", "VER lost 6 places"),
+    ("a loss of {change} places", "a loss of 6 places"),
+    ("VER dropped by {change} places", "VER dropped by 6 places"),
+    ("VER fell {change} places", "VER fell 6 places"),
+])
+def test_other_loss_words_also_render_the_magnitude(lead, expected):
+    assert _rendered(lead + ".", -6).claim == expected + "."
+
+
+def test_a_signed_change_not_after_a_loss_word_keeps_its_sign():
+    assert _rendered("VER had a position change of {change}.", -6).claim == "VER had a position change of -6."
+
+
+def test_a_positive_value_after_losing_and_a_gain_are_untouched():
+    assert _rendered("VER finished losing {change} places.", 6).claim == "VER finished losing 6 places."
+    assert _rendered("VER finished gaining {change} places.", 6).claim == "VER finished gaining 6 places."
+
+
+def test_the_magnitude_rule_applies_with_a_decimal_format():
+    assert _rendered("VER finished losing {change:.1f} seconds.", -0.75).claim == "VER finished losing 0.8 seconds."
