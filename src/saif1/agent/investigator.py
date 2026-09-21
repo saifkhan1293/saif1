@@ -122,9 +122,9 @@ them up or flatten one into the other:
 - supporting_values: label -> a LITERAL value copied exactly from a cited \
 tool call's result, e.g. {"VER_median_lap_s": 91.234}.
 - derived_values: a LIST of objects, one per derived number, each shaped \
-EXACTLY as {"label": <str>, "op": "count"|"min"|"max", "of": {"tool": \
+EXACTLY as {"label": <str>, "op": "count"|"min"|"max"|"list", "of": {"tool": \
 <name>, "arguments": {...}}, "value": <your computed value>, "field": \
-<only for min/max over a list of objects, e.g. "pit_lane_time_s">, "path": \
+<for min/max over a list of objects, e.g. "pit_lane_time_s", and REQUIRED for "list" over a list of objects, e.g. "full_name">, "path": \
 <only if the cited call's result is a dict of named lists rather than a \
 bare list - e.g. ["zero_usable_laps"] to count get_notable_candidates' own \
 zero_usable_laps list, or ["retirements"] for its retirements list>}. Use \
@@ -138,6 +138,17 @@ derived_values entry, never as loose keys. get_notable_candidates and \
 get_session_summary return a DICT of several named lists, not one bare \
 list - use "path" to say which named list you mean; without a path there \
 is nothing to count.
+
+NAMES ARE FACTS TOO. Never type a driver's name, driver code, or a team \
+name into a template - the validator rejects any driver code, full name, \
+name part or team name of THIS session that appears as typed text. Bind them \
+instead: a supporting_values string copied from a result ({"GAS_name": \
+"Pierre Gasly"} - a full_name, team or driver code that really appears in a \
+cited result) used as {GAS_name}, or - for several at once - a derived value \
+with op "list": {"label": "retiree_names", "op": "list", "of": <the \
+get_notable_candidates call>, "path": ["retirements"], "field": "full_name", \
+"value": ["Esteban Ocon", ...]} where value is exactly the names in the \
+list's own order, then written as {retiree_names} (rendered "A, B and C").
 
 2. Never assert a cause your tools cannot support. "VER was 0.4s faster than \
 PER on the medium compound" is a claim your tools can support. "Red Bull ran \
@@ -214,9 +225,12 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                         "supporting_values": {
                             "type": "object",
                             "description": (
-                                "Literal values only - label -> a value copied EXACTLY from "
-                                "a cited tool call's result, e.g. {\"VER_median_lap_s\": "
-                                "91.234}. Never put \"op\"/\"of\"/\"value\" keys in here - a "
+                                "Literal values only - label -> a number OR a string copied "
+                                "EXACTLY from a cited tool call's result, e.g. "
+                                "{\"VER_median_lap_s\": 91.234} or {\"GAS_name\": \"Pierre "
+                                "Gasly\"} (a full_name, team or driver code that appears in the "
+                                "result). Names must be bound this way or with a list derived "
+                                "value - never typed into the template. Never put \"op\"/\"of\"/\"value\" keys in here - a "
                                 "derived (count/min/max) number belongs in the separate "
                                 "derived_values list below, not flattened into this object. "
                                 "Every value here must come from a call listed in tool_calls, "
@@ -238,7 +252,7 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                                 "type": "object",
                                 "properties": {
                                     "label": {"type": "string", "description": "A short name for this derived value, e.g. 'VER_pit_stop_count'."},
-                                    "op": {"type": "string", "enum": ["count", "min", "max"]},
+                                    "op": {"type": "string", "enum": ["count", "min", "max", "list"]},
                                     "of": {
                                         "type": "object",
                                         "description": "The single tool call (must also appear in tool_calls below) this is computed over.",
@@ -248,8 +262,8 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
                                         },
                                         "required": ["tool", "arguments"],
                                     },
-                                    "value": {"type": "number", "description": "Your computed value - checked independently, not taken on trust."},
-                                    "field": {"type": "string", "description": "Only for min/max over a list of objects, e.g. 'pit_lane_time_s'."},
+                                    "value": {"type": ["number", "array"], "description": "Your computed value - a number for count/min/max, or for op=list the array of values plucked from `field` in the list's own order. Checked independently, not taken on trust."},
+                                    "field": {"type": "string", "description": "For min/max over a list of objects (e.g. 'pit_lane_time_s'), and REQUIRED for op=list over a list of objects (e.g. 'full_name')."},
                                     "path": {
                                         "type": "array",
                                         "description": (
@@ -452,7 +466,11 @@ def _find_value_path(value: Any, payload: Any, path: str = "") -> Optional[str]:
 # agent away from the most ordinary way to describe a race. Anything
 # outside this set stays literal-match; extending it is a design
 # discussion, not a one-line addition.
-_DERIVED_OPS = {"count", "min", "max"}
+# "list" was added by review to close the string-shaped version of the number
+# hole (a model naming drivers from its own head): the validator plucks
+# `field` from the list itself and compares to the claimed list. Nothing
+# else is approved with it.
+_DERIVED_OPS = {"count", "min", "max", "list"}
 
 
 def _resolve_data_path(data: Any, path: Optional[list]) -> tuple[bool, Any, str]:
@@ -515,6 +533,16 @@ def _compute_derived_value(op: str, field: Optional[str], data: Any) -> tuple[bo
     """
     if not isinstance(data, list):
         return False, None, ""
+    if op == "list":
+        # Strict, unlike min/max: every item must yield a scalar, because a
+        # silently skipped item would make "the list of X" quietly wrong.
+        plucked = []
+        for item in data:
+            value = item.get(field) if (field is not None and isinstance(item, dict)) else (item if field is None else None)
+            if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                return False, None, ""
+            plucked.append(value)
+        return True, plucked, (f"data[].{field}" if field is not None else "data[]")
     if op == "count":
         return True, len(data), "data"
     if op in ("min", "max"):
@@ -645,10 +673,18 @@ def _resolve_derived_value(
     if not ok:
         return label, None, (
             f"derived_values entry {label!r}: op={op!r} could not be computed from "
-            f"{of!r}'s result at path {path_prefix!r} (not a list, or no numeric "
-            "values present)"
+            f"{of!r}'s result at path {path_prefix!r} (not a list, no numeric values "
+            "present, or - for op=list - an item without a string/number at `field`)"
         )
-    if not _values_equal(claimed_value, computed):
+    if op == "list":
+        matches = (
+            isinstance(claimed_value, list)
+            and len(claimed_value) == len(computed)
+            and all(_values_equal(c, m) for c, m in zip(claimed_value, computed))
+        )
+    else:
+        matches = _values_equal(claimed_value, computed)
+    if not matches:
         return label, None, (
             f"derived_values entry {label!r}: claimed {claimed_value!r} but "
             f"independently computing {op}(...) over the cited call's result gives "
@@ -715,8 +751,29 @@ _SYSTEM_SLOT_LABELS = ("year", "round_number")
 _SLOT_PATTERN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::\.(\d)f)?\}")
 
 
+class _JoinedList(list):
+    """A validated `list`-op result, marked so the renderer joins it. Only a
+    derived list-op value is ever wrapped in this; a plain list literal in
+    supporting_values is still unrenderable."""
+
+
+def _join_list(items: list) -> str:
+    """The one fixed rendering of a list slot: "A", "A and B", "A, B and C".
+    Order is the source list's own order, never the model's."""
+    texts = [str(item) for item in items]
+    if len(texts) == 1:
+        return texts[0]
+    return ", ".join(texts[:-1]) + " and " + texts[-1]
+
+
 def _render_slot_value(label: str, value: Any, decimals: Optional[str]) -> tuple[Optional[str], Optional[str]]:
     """Returns (rendered_text, failure_reason)."""
+    if isinstance(value, _JoinedList):
+        if decimals is not None:
+            return None, f"slot {{{label}:.{decimals}f}} applies a numeric format to a list value"
+        if not value:
+            return None, f"slot {{{label}}} is an empty list - nothing to render (use a count of 0 instead)"
+        return _join_list(value), None
     if isinstance(value, bool) or value is None or isinstance(value, (list, dict)):
         return None, f"slot {{{label}}} is bound to a value that cannot be rendered into a sentence ({value!r})"
     if decimals is not None:
@@ -896,7 +953,12 @@ def _validate_and_filter_findings(
                 )
         if failure_reason is None:
             slot_values = {label: rec["value"] for label, rec in resolved_supporting.items()}
-            slot_values.update({label: rec["value"] for label, rec in resolved_derived.items()})
+            slot_values.update(
+                {
+                    label: (_JoinedList(rec["value"]) if rec["derived_op"] == "list" else rec["value"])
+                    for label, rec in resolved_derived.items()
+                }
+            )
             slot_values.update({"year": year, "round_number": round_number})
             rendered, failure_reason = _bind_template("claim_template", claim_template, slot_values)
             if failure_reason is None:

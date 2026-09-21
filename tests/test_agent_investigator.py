@@ -541,6 +541,120 @@ def test_template_label_defined_in_both_fields_is_rejected():
     assert "both supporting_values and derived_values" in rejected[0].reason
 
 
+# --- names are facts too: string literals and the `list` op (Ruling 2a/2b) ---
+
+MONACO_ROUND = 8
+_MONACO_ARGS = {"year": YEAR, "round_number": MONACO_ROUND, "session_type": "R"}
+
+
+def _monaco_notable_log():
+    return [
+        ToolCallLogEntry(
+            tool_name="get_notable_candidates",
+            arguments=_MONACO_ARGS,
+            result={"status": "ok", "data": agent_tools.get_notable_candidates(YEAR, MONACO_ROUND, "R").data, "reason": None},
+        )
+    ]
+
+
+def _retiree_names_finding(claimed, template="{retiree_names} retired on the opening lap."):
+    return {
+        "claim_template": template,
+        "supporting_values": {},
+        "derived_values": [
+            {
+                "label": "retiree_names", "op": "list",
+                "of": {"tool": "get_notable_candidates", "arguments": _MONACO_ARGS},
+                "path": ["retirements"], "field": "full_name", "value": claimed,
+            }
+        ],
+        "tool_calls": [{"tool": "get_notable_candidates", "arguments": _MONACO_ARGS}],
+        "caveats": [],
+    }
+
+
+def test_string_literal_in_supporting_values_validates_with_recorded_path():
+    """2a: no new mechanism - "Pierre Gasly" validates because it is a
+    full_name in the real British GP roster, exactly as numbers validate."""
+    args = {"year": YEAR, "round_number": 12, "session_type": "R"}
+    summary = agent_tools.get_session_summary(YEAR, 12, "R").data
+    log = _summary_log(data=summary, args=args)
+    finding = _template_finding(
+        "{name} did not start the race.", supporting={"name": "Pierre Gasly"}, call_args=args
+    )
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 12)
+    assert rejected == []
+    assert accepted[0].claim == "Pierre Gasly did not start the race."
+    assert accepted[0].supporting_values["name"]["path"].startswith("data.drivers[")
+    assert accepted[0].supporting_values["name"]["path"].endswith(".full_name")
+
+
+def test_string_literal_not_in_any_result_is_rejected():
+    args = {"year": YEAR, "round_number": 12, "session_type": "R"}
+    log = _summary_log(data=agent_tools.get_session_summary(YEAR, 12, "R").data, args=args)
+    finding = _template_finding("{name} did not start.", supporting={"name": "Pierre Gasli"}, call_args=args)
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, 12)
+    assert accepted == []
+    assert "does not appear in the result" in rejected[0].reason
+
+
+def test_list_op_accepts_the_four_real_monaco_retirees_and_renders_them():
+    claimed = ["Esteban Ocon", "Sergio Perez", "Nico Hulkenberg", "Kevin Magnussen"]
+    accepted, rejected = _validate_and_filter_findings(
+        [_retiree_names_finding(claimed)], _monaco_notable_log(), YEAR, MONACO_ROUND
+    )
+    assert rejected == []
+    assert accepted[0].claim == "Esteban Ocon, Sergio Perez, Nico Hulkenberg and Kevin Magnussen retired on the opening lap."
+    record = accepted[0].derived_values["retiree_names"]
+    assert record["derived_op"] == "list"
+    assert record["value"] == claimed
+    assert record["path"] == "data.retirements[].full_name"
+
+
+def test_list_op_rejects_wrong_contents_wrong_order_and_wrong_length():
+    real = ["Esteban Ocon", "Sergio Perez", "Nico Hulkenberg", "Kevin Magnussen"]
+    for claimed in (
+        ["Esteban Ocon", "Sergio Perez", "Nico Hulkenberg", "Max Verstappen"],  # invented member
+        list(reversed(real)),  # same members, different order: the model does not choose the order
+        real[:3],  # dropped a member
+        real + ["Lando Norris"],  # extra member
+        "Esteban Ocon, Sergio Perez",  # a string, not a list
+    ):
+        accepted, rejected = _validate_and_filter_findings(
+            [_retiree_names_finding(claimed)], _monaco_notable_log(), YEAR, MONACO_ROUND
+        )
+        assert accepted == [], claimed
+        assert "independently computing" in rejected[0].reason
+
+
+def test_list_op_renders_one_two_and_three_items_deterministically():
+    from saif1.agent.investigator import _join_list
+
+    assert _join_list(["A"]) == "A"
+    assert _join_list(["A", "B"]) == "A and B"
+    assert _join_list(["A", "B", "C"]) == "A, B and C"
+
+
+def test_list_op_requires_a_field_on_a_list_of_objects_and_rejects_empty_lists():
+    finding = _retiree_names_finding(["x"])
+    del finding["derived_values"][0]["field"]
+    accepted, rejected = _validate_and_filter_findings([finding], _monaco_notable_log(), YEAR, MONACO_ROUND)
+    assert accepted == []
+    assert "could not be computed" in rejected[0].reason
+
+    empty_log = _summary_log(data={"retirements": []}, tool="get_notable_candidates", args=_MONACO_ARGS)
+    accepted, rejected = _validate_and_filter_findings([_retiree_names_finding([])], empty_log, YEAR, MONACO_ROUND)
+    assert accepted == []
+    assert "empty list" in rejected[0].reason
+
+
+def test_plain_list_literal_in_supporting_values_is_still_unrenderable():
+    finding = _template_finding("{names} retired.", supporting={"names": ["A", "B"]})
+    log = _summary_log(data={"names": ["A", "B"]})
+    accepted, rejected = _validate_and_filter_findings([finding], log, YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+
+
 # --- derived_values 'path' into a dict-shaped result (Required 2) ---
 
 
