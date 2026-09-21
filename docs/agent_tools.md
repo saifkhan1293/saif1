@@ -508,8 +508,8 @@ Rules (`_bind_template` in `agent/investigator.py`), all absolute:
 
 - Slots are `{label}` or `{label:.Nf}` only. An unknown slot, a label defined
   in both fields, and a malformed brace are rejected with a specific reason.
-- **Numbers.** A digit or number-word (one..twenty) typed into template text
-  is rejected as unbound. There are no exemptions - not the year, not the
+- **Numbers.** A digit, a number-word (one..twenty) or an ordinal
+  (first..twentieth) typed into template text is rejected as unbound. There are no exemptions - not the year, not the
   round number, not lap numbers. The session's year and round number are
   system slots, `{year}` and `{round_number}`, bound by the harness; a model
   that defines those labels itself is rejected.
@@ -522,17 +522,37 @@ Rules (`_bind_template` in `agent/investigator.py`), all absolute:
   ("RB") is treated like a code. Name parts are an extension beyond the
   literal list (code / full name / team) because surnames are what a model
   actually writes.
-- **Binding names and lists.** A string in `supporting_values` validates the
-  same way a number does ("Pierre Gasly" is a `full_name` in `drivers[]`;
-  the path is recorded). For several at once, the derived op `list` plucks
+- **Literals carry an explicit path.** A `supporting_values` entry is
+  `{value, of, path}`: the model names the cited call (`of`, omittable only
+  when the finding cites exactly one call) and the exact path into its data
+  (dict keys and integer indices), and the validator checks the result at that
+  path equals the value. The validator never searches for a value and there is
+  no fallback to searching - a first-match search recorded "RUS_grid = 1" as
+  sourced from Hamilton's row, a confident, inspectable, wrong citation. The
+  recorded path is therefore exact by construction.
+- **Binding names and lists.** A string in `supporting_values` is bound the
+  same way ("Pierre Gasly" at `["drivers", 19, "full_name"]`). Every bound
+  driver/team string must be accompanied by at least one non-name literal
+  whose path shares its parent (the same row of the same call): sibling
+  binding is a plain comparison of two explicit paths. The name's record
+  carries the sibling and the scalar fields of its whole row (the citation
+  a frontend shows). For several names at once, the derived op `list` plucks
   `field` from the list at `path` and the model's claimed list must equal it
   exactly, in the source list's own order; it renders as "A", "A and B" or
   "A, B and C". `list` is the only op added to count/min/max.
+- **Min/max beside a name.** If a finding binds a driver identifier and a
+  min/max derived value, that value must also be a scalar field of that
+  driver's own row (any dict in a cited result whose `driver` is his code -
+  for a position change, his own `position_changes` entry). "-18" as the
+  session minimum labelled as Russell's is rejected unless it is in Russell's
+  row. count and list are exempt. With several drivers bound the value need
+  appear in only one of their rows, so which of them the sentence attributes
+  it to is not something structure can see.
 
 Known limits that remain:
 
-- Only numbers written as digits or as the words one..twenty are detected
-  ("twenty-one", "a dozen", "half" are not). Only THIS session's roster is
+- Only digits, the words one..twenty and the ordinals first..twentieth are
+  detected ("twenty-one", "a dozen", "half" are not). Only THIS session's roster is
   the name lexicon - a driver from another session, or any non-driver proper
   noun (a circuit, a person), is not detected.
 - Slots bind a label to a value, but nothing checks that the surrounding words
@@ -608,7 +628,12 @@ panel (which shows the source record for every bound name) and the critic can
 see it. Sibling binding does not check that the sentence uses that position
 correctly; that remains the critic's job.
 
-**Also not guaranteed: unnumbered, unnamed prose.** The same run's accepted
+**Also not guaranteed: unnumbered, unnamed prose.** Later live runs added
+further accepted examples of the same kind, e.g. the British GP caveat
+`"{HAM_name} race outcome reflects track position and strategy on mixed
+wet-dry conditions"` and the Monaco caveat `"The Monaco Grand Prix
+({round_number}) features very limited overtaking opportunities"` - general
+claims no tool exposes, with no number or name to catch. The same run's accepted
 caveats included, in that finding, `"{LEC_winner} started from pole position
 and maintained position throughout the race"` (see above), and in the British
 GP finding:
