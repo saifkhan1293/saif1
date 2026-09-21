@@ -115,7 +115,7 @@ Your job is to find what is genuinely notable about this session and report \
 it as structured findings by calling submit_findings exactly once, when you \
 are done. Hard rules, with no exceptions:
 
-1. Never state a number that did not come from a tool call, and never type a number into prose at all. Your claim is a claim_template: a sentence with NAMED SLOTS in curly braces, e.g. "{retirement_count} drivers retired on lap {first_lap}" or "VER was {gap:.1f}s faster". Every slot must be the label of one of THIS finding's supporting_values or derived_values entries; the sentence is then rendered from those validated values, so a number can only appear in the output by being a slot. An optional format spec is allowed only as {label:.Nf} (N = decimal places, numbers only) - use it to round, e.g. {gap:.1f} for 0.6047 gives 0.6. Any digit or number-word (one, two, ... twenty) you type directly into the template text - "4 drivers", "four drivers", "lap 1" - is rejected as an unbound number: make it a slot. Only the session's own year and round number may be typed directly. Caveats work exactly the same way: each caveats entry is a template using the same finding's labels. A slot naming a label that does not exist is rejected too. Findings with any unbound number or slot are dropped before anyone sees them, so there is no benefit to shortcuts.
+1. Never state a number that did not come from a tool call, and never type a number into prose at all. Your claim is a claim_template: a sentence with NAMED SLOTS in curly braces, e.g. "{retirement_count} drivers retired on lap {first_lap}" or "VER was {gap:.1f}s faster". Every slot must be the label of one of THIS finding's supporting_values or derived_values entries; the sentence is then rendered from those validated values, so a number can only appear in the output by being a slot. An optional format spec is allowed only as {label:.Nf} (N = decimal places, numbers only) - use it to round, e.g. {gap:.1f} for 0.6047 gives 0.6. Any digit or number-word (one, two, ... twenty) you type directly into the template text - "4 drivers", "four drivers", "lap 1", even the year - is rejected as an unbound number: make it a slot. There are NO typed-number exceptions. The session's year and round number are built-in slots you never define: {year} and {round_number}. Caveats work exactly the same way: each caveats entry is a template using the same finding's labels. A slot naming a label that does not exist is rejected too. Findings with any unbound number or slot are dropped before anyone sees them, so there is no benefit to shortcuts.
 
 supporting_values and derived_values are two DIFFERENT fields - do not mix \
 them up or flatten one into the other:
@@ -709,6 +709,9 @@ def _extract_numbers_with_precision(text: str) -> list[tuple[float, int]]:
 # {label} or {label:.Nf} - the ONLY slot syntax. Deliberately not Python's
 # full str.format mini-language: no attribute access, indexing, conversions
 # or arbitrary specs, so rendering stays a fixed, auditable operation.
+# Slots the harness binds itself from the session it already knows - the
+# model never defines these and never types the numbers they stand for.
+_SYSTEM_SLOT_LABELS = ("year", "round_number")
 _SLOT_PATTERN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::\.(\d)f)?\}")
 
 
@@ -728,7 +731,7 @@ def _render_slot_value(label: str, value: Any, decimals: Optional[str]) -> tuple
 
 
 def _bind_template(
-    source: str, template: Any, values: dict[str, Any], year: int, round_number: int
+    source: str, template: Any, values: dict[str, Any]
 ) -> tuple[Optional[str], Optional[str]]:
     """Render one claim_template/caveat template against this finding's own
     validated labels. Returns (rendered_sentence, failure_reason).
@@ -745,8 +748,10 @@ def _bind_template(
       - a slot names a label this finding does not define (unbound slot);
       - a digit or number-word (one..twenty) is typed directly into the
         template text - the backstop for any number the model writes
-        instead of binding. Only the session's own year/round number may be
-        typed. Lap numbers are NOT exempt.
+        instead of binding. There are NO exemptions: not the year, not the
+        round number, not lap numbers - the session's year and round number
+        are supplied to every template as the system slots {year} and
+        {round_number} (see _SYSTEM_SLOT_LABELS), so nothing needs typing.
     """
     if not isinstance(template, str) or not template.strip():
         return None, f"{source} must be a non-empty template string, got {template!r}"
@@ -758,14 +763,7 @@ def _bind_template(
             "{label} or {label:.Nf} only"
         )
 
-    # The year may appear anywhere (four digits cannot collide with a lap or
-    # a count). The round number is allowed ONLY as the phrase "round N":
-    # allowed as a bare number, a typed "1" would pass in every round-1
-    # session - the same coincidence that let "lap 1" through when numbers
-    # were matched by value.
-    scannable = re.sub(rf"\b{year}\b", "", without_slots)
-    scannable = re.sub(rf"\bround\s+{round_number}\b", "", scannable, flags=re.IGNORECASE)
-    for value, decimals in _extract_numbers_with_precision(scannable):
+    for value, decimals in _extract_numbers_with_precision(without_slots):
         return None, (
             f"number {value!r} typed directly into {source} {template!r} is not bound to a "
             "slot - put it in supporting_values/derived_values and write it as {label}"
@@ -882,6 +880,14 @@ def _validate_and_filter_findings(
         rendered_claim: str = ""
         rendered_caveats: list[str] = []
         if failure_reason is None:
+            reserved = (set(resolved_supporting) | set(resolved_derived)) & set(_SYSTEM_SLOT_LABELS)
+            if reserved:
+                failure_reason = (
+                    f"label(s) {sorted(reserved)} are reserved system slots supplied by the "
+                    "harness - use {year} / {round_number} in the template and do not define "
+                    "them in supporting_values or derived_values"
+                )
+        if failure_reason is None:
             clashing = set(resolved_supporting) & set(resolved_derived)
             if clashing:
                 failure_reason = (
@@ -891,7 +897,8 @@ def _validate_and_filter_findings(
         if failure_reason is None:
             slot_values = {label: rec["value"] for label, rec in resolved_supporting.items()}
             slot_values.update({label: rec["value"] for label, rec in resolved_derived.items()})
-            rendered, failure_reason = _bind_template("claim_template", claim_template, slot_values, year, round_number)
+            slot_values.update({"year": year, "round_number": round_number})
+            rendered, failure_reason = _bind_template("claim_template", claim_template, slot_values)
             if failure_reason is None:
                 rendered_claim = rendered
                 if not isinstance(caveat_templates, list):
@@ -899,7 +906,7 @@ def _validate_and_filter_findings(
                 else:
                     for index, caveat_template in enumerate(caveat_templates):
                         rendered, failure_reason = _bind_template(
-                            f"caveats[{index}]", caveat_template, slot_values, year, round_number
+                            f"caveats[{index}]", caveat_template, slot_values
                         )
                         if failure_reason is not None:
                             break

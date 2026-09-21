@@ -461,22 +461,31 @@ def test_template_unbound_slot_is_rejected_naming_the_slot():
     assert "unbound slot" in rejected[0].reason and "no_such_label" in rejected[0].reason
 
 
-def test_template_bare_round_number_is_not_exempt_only_the_phrase_round_n():
-    """Typing the round number as a bare digit would let "lap 1" through in
-    every round-1 session, so only "round N" (and the year) are allowed."""
-    finding = _template_finding("He retired on lap 1.", supporting={"finish": 1})
-    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
-    assert accepted == []
-    assert "1.0" in rejected[0].reason
+def test_template_typed_year_and_round_number_are_rejected_like_any_number():
+    """Ruling 1: no typed-number exemptions of any kind. The year and the
+    round number are system slots, so nothing ever needs typing."""
+    for typed in (f"In {YEAR} Verstappen finished {{finish}}.", f"In round {BAHRAIN_ROUND} Verstappen finished {{finish}}.",
+                  "He retired on lap 1 and finished {finish}."):
+        finding = _template_finding(typed, supporting={"finish": 1})
+        accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
+        assert accepted == [], typed
+        assert "not bound to a slot" in rejected[0].reason
 
 
-def test_template_year_and_round_number_may_be_typed():
+def test_template_builtin_year_and_round_number_slots_render():
     finding = _template_finding(
-        f"In {YEAR}, round {BAHRAIN_ROUND}, Verstappen finished {{finish}}.", supporting={"finish": 1}
+        "In {year}, round {round_number}, Verstappen finished {finish}.", supporting={"finish": 1}
     )
     accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
     assert rejected == []
     assert accepted[0].claim == "In 2024, round 1, Verstappen finished 1."
+
+
+def test_template_model_may_not_define_the_reserved_system_slot_labels():
+    finding = _template_finding("Finished {year}.", supporting={"year": 1})
+    accepted, rejected = _validate_and_filter_findings([finding], _summary_log(), YEAR, BAHRAIN_ROUND)
+    assert accepted == []
+    assert "reserved system slots" in rejected[0].reason
 
 
 def test_template_caveats_get_the_same_treatment():
