@@ -199,12 +199,15 @@ def resolve_source(source: dict, results_dir: Path = DEFAULT_RESULTS_DIR) -> Any
     items = [item for item in node if _matches(item, source.get("where", {}))]
     if op == "count":
         return len(items)
+    def pluck(item):  # `field` is optional: without it the items themselves (a list of scalars)
+        return item[source["field"]] if "field" in source else item
+
     if op == "count_distinct":
-        return len({item[source["field"]] for item in items})
+        return len({pluck(item) for item in items})
     if op == "list":
-        return [item[source["field"]] for item in items]
+        return [pluck(item) for item in items]
     if op in ("min", "max"):
-        return (min if op == "min" else max)(item[source["field"]] for item in items)
+        return (min if op == "min" else max)(pluck(item) for item in items)
     if op in ("argmin", "argmax"):
         chosen = (min if op == "argmin" else max)(items, key=lambda item: item[source["by"]])
         return chosen[source["field"]]
