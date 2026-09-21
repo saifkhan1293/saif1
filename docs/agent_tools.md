@@ -1009,3 +1009,37 @@ lookup.
 
 **Not built, and why.** Lead-lap-at-half-distance needs the private stream.
 "Why did X retire" is in no feed. Both stay dropped.
+
+
+---
+
+## An incomplete run is an error, never an empty result (Milestone 4 review)
+
+The first real Claude run (`claude-opus-5`, three Monaco investigations, $3.29)
+ended every run on `stop_reason: "max_tokens"` with the `submit_findings` call
+cut off mid-JSON, and the loop reported all three as "no findings". That was the
+real defect: a truncated submission and a genuine "nothing notable" are
+completely different outcomes and the loop reported them identically.
+
+The rule now, in both the investigator and question mode:
+
+- A response whose `stop_reason` is anything but `tool_use` (`max_tokens`,
+  `end_turn`, `refusal`, `pause_turn`, ...) without a completed submission, or
+  tool rounds that run out without one, raises `IncompleteRunError`. The
+  exception carries the partial run (tokens, real cost, call log, and
+  `incomplete_reason` such as `stop_reason:max_tokens` or
+  `max_rounds_exhausted`), so the spend is never lost and callers record the run
+  as incomplete - never as a failure, never as a result.
+- A genuine "no notable findings" is only ever the model SUBMITTING an empty
+  list. The loop never infers it.
+- A first submission with a repair turn that then fails to land is a result (the
+  first pass is kept) with `repair_incomplete_reason` recording why.
+- In question mode `no_valid_answer` now means only a submission that WAS
+  processed and rejected after its repair chance.
+
+Limits changed with it: output per response is 16,384 tokens (was 4,096; output
+is 7-10k against ~170k input, so the cap cost far more than it saved), and an
+investigation may submit at most five findings - in the tool schema
+(`maxItems`), in the prompt, and in the loop, which rejects any finding beyond the
+fifth with a reason and lets the repair turn fix it. The same limits apply on the
+Gemini harness path (identical code), which never approached either.

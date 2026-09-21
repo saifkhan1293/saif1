@@ -48,6 +48,7 @@ from saif1.agent.adapter import build_anthropic_tools, call_tool
 from saif1.agent.investigator import (
     DEFAULT_MODEL,
     Finding,
+    IncompleteRunError,
     MissingCredentialError,
     RejectedFinding,
     ToolCallLogEntry,
@@ -181,6 +182,8 @@ class QuestionRun:
     raw_submit_answer_input: dict[str, Any] = field(default_factory=dict)
     first_pass_raw_submit_answer_input: dict[str, Any] = field(default_factory=dict)
     first_pass_problems: list[str] = field(default_factory=list)
+    # Set only on the partial run attached to an IncompleteRunError.
+    incomplete_reason: Optional[str] = None
     # Why the FINAL submission was rejected (empty when it was accepted, or
     # when the model never submitted) - the reason behind a no_valid_answer.
     final_problems: list[str] = field(default_factory=list)
@@ -277,6 +280,7 @@ def answer_question(
     client: Optional[Any] = None,
     api_key: Optional[str] = None,
     cost_per_mtok: Optional[dict[str, float]] = None,
+    max_tokens: int = MAX_ANSWER_TOKENS,
 ) -> QuestionRun:
     """Answer one free-text question about one persisted session.
 
@@ -340,17 +344,21 @@ def answer_question(
     final_finding: Optional[Finding] = None
     final_rejected: list[RejectedFinding] = []
     final_problems: list[str] = []
+    unfinished_reason: Optional[str] = None
 
     for round_index in range(1, MAX_QUESTION_ROUNDS + 1):
         rounds = round_index
         response = client.messages.create(
-            model=model, max_tokens=MAX_ANSWER_TOKENS, system=_QUESTION_SYSTEM_PROMPT, tools=tools, messages=messages
+            model=model, max_tokens=max_tokens, system=_QUESTION_SYSTEM_PROMPT, tools=tools, messages=messages
         )
         total_in += response.usage.input_tokens
         total_out += response.usage.output_tokens
         tokens_per_round.append((response.usage.input_tokens, response.usage.output_tokens))
         stop_reason = response.stop_reason
         if response.stop_reason != "tool_use":
+            # Cut off (max_tokens), stopped or refused without submitting: an
+            # ERROR, never an empty answer - see IncompleteRunError.
+            unfinished_reason = f"stop_reason:{response.stop_reason}"
             break
 
         messages.append({"role": "assistant", "content": response.content})
@@ -407,17 +415,26 @@ def answer_question(
                     final_finding = finding
                     final_answer = _answer_from_finding(submission["status"], finding)
             break
+    else:
+        unfinished_reason = "max_rounds_exhausted"
 
+    # `no_valid_answer` is for a submission that was PROCESSED and rejected
+    # after its repair chance. If the loop instead ended without a completed
+    # submission (cut off, stopped, out of rounds) nothing was decided: raise.
+    incomplete = unfinished_reason if final_answer is None else None
     if final_answer is None:
         final_answer = _declined("no_valid_answer")
         final_raw = final_raw or first_raw
 
-    return QuestionRun(
+    run = QuestionRun(
         answer=final_answer, question=question, finding=final_finding, rejected=final_rejected, call_log=call_log,
         model=model, input_tokens=total_in, output_tokens=total_out,
         cost_usd=_compute_cost(model, total_in, total_out, pricing_override=cost_per_mtok),
         rounds_used=rounds, final_stop_reason=stop_reason, model_called=True, repair_offered=repair_offered,
         raw_submit_answer_input=final_raw, first_pass_raw_submit_answer_input=first_raw,
         first_pass_problems=first_problems, final_problems=final_problems, tokens_per_round=tokens_per_round, tool_result_bytes=sizes,
-        scope_refusals=refusals,
+        scope_refusals=refusals, incomplete_reason=incomplete,
     )
+    if incomplete is not None:
+        raise IncompleteRunError(incomplete, run)
+    return run

@@ -11,6 +11,7 @@ import json
 import pytest
 
 from saif1.agent import question_mode as qm
+from saif1.agent.investigator import IncompleteRunError
 from saif1.agent.question_mode import (
     MAX_QUESTION_CHARS,
     MAX_QUESTION_ROUNDS,
@@ -209,10 +210,11 @@ def test_question_length_and_type_are_bounded():
     _ask(_FakeClient([_submit("declined", reason="off_topic")]), "x" * MAX_QUESTION_CHARS)  # the limit itself is fine
 
 
-def test_tool_rounds_are_bounded_and_running_out_is_no_valid_answer():
+def test_tool_rounds_are_bounded_and_running_out_is_an_incomplete_run_error():
     client = _FakeClient([_pit_call(f"c{i}") for i in range(MAX_QUESTION_ROUNDS)])
-    run = _ask(client)
-    assert run.rounds_used == MAX_QUESTION_ROUNDS and run.answer["decline_reason"] == "no_valid_answer"
+    with pytest.raises(IncompleteRunError) as excinfo:
+        _ask(client)
+    assert excinfo.value.reason == "max_rounds_exhausted" and excinfo.value.run.rounds_used == MAX_QUESTION_ROUNDS
     assert len(client.messages.calls) == MAX_QUESTION_ROUNDS
 
 
@@ -222,10 +224,34 @@ def test_output_per_response_is_bounded():
     assert client.messages.calls[0]["max_tokens"] == qm.MAX_ANSWER_TOKENS
 
 
-def test_a_model_that_stops_without_submitting_is_no_valid_answer():
-    run = _ask(_FakeClient([_response("end_turn", [])]))
-    assert run.answer["decline_reason"] == "no_valid_answer" and run.final_stop_reason == "end_turn"
-    assert validate_answer_object(run.answer) == []
+def test_a_model_that_stops_without_submitting_is_an_error_not_a_declination():
+    with pytest.raises(IncompleteRunError) as excinfo:
+        _ask(_FakeClient([_response("end_turn", [])]))
+    assert excinfo.value.reason == "stop_reason:end_turn"
+    assert excinfo.value.run.incomplete_reason == "stop_reason:end_turn"
+
+
+def test_a_truncated_answer_is_an_error_and_keeps_the_spend():
+    with pytest.raises(IncompleteRunError) as excinfo:
+        _ask(_FakeClient([_response("max_tokens", [], input_tokens=12000, output_tokens=1500)]))
+    run = excinfo.value.run
+    assert excinfo.value.reason == "stop_reason:max_tokens" and (run.input_tokens, run.output_tokens) == (12000, 1500)
+
+
+def test_a_truncated_repair_turn_is_an_error_but_a_processed_rejection_is_still_no_valid_answer():
+    bad = _submit("answered", _finding(value=3))
+    with pytest.raises(IncompleteRunError) as excinfo:
+        _ask(_FakeClient([_pit_call(), bad, _response("max_tokens", [])]))
+    assert excinfo.value.reason == "stop_reason:max_tokens"
+    # ...whereas a rejection that WAS processed after its repair chance stays a declination
+    run = _ask(_FakeClient([_pit_call(), _submit("answered", _finding(value=3)), _submit("answered", _finding(value=4), call_id="s2")]))
+    assert run.answer["decline_reason"] == "no_valid_answer" and run.incomplete_reason is None
+
+
+def test_the_answer_token_limit_is_a_parameter():
+    client = _FakeClient([_submit("declined", reason="off_topic")])
+    answer_question(*BRITISH, "hello", model="test-model", client=client, cost_per_mtok=FREE, max_tokens=4000)
+    assert client.messages.calls[0]["max_tokens"] == 4000
 
 
 def test_the_repair_turn_is_offered_once_only():

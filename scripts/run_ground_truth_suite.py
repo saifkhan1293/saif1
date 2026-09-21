@@ -54,6 +54,7 @@ from saif1.agent import tools as agent_tools  # noqa: E402
 from saif1.agent.investigator import (  # noqa: E402
     DEFAULT_MODEL,
     PRICING_PER_MTOK,
+    IncompleteRunError,
     InvestigationRun,
     investigate_session,
     save_findings,
@@ -163,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--budget-usd", type=float, default=DEFAULT_BUDGET_USD)
     parser.add_argument("--env-file", default=None)
+    parser.add_argument("--monaco-runs", type=int, default=MONACO_VARIANCE_RUNS, help="how many Monaco runs (default 3)")
+    parser.add_argument("--cases", default="monaco,british,canada", help="comma-separated subset of monaco,british,canada")
     parser.add_argument("--out-dir", default=str(OUT_DIR))
     args = parser.parse_args(argv)
 
@@ -186,9 +189,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     runs["_meta"] = meta
 
-    plan = [(f"{MONACO['label']} - run {i} of {MONACO_VARIANCE_RUNS}", MONACO) for i in range(1, MONACO_VARIANCE_RUNS + 1)]
-    plan += [(BRITISH["label"], BRITISH), (CANADA["label"], CANADA)]
-    spent = sum(r["cost_usd"] for k, r in runs.items() if not k.startswith("_"))
+    wanted = {c.strip() for c in args.cases.split(",")}
+    plan = []
+    if "monaco" in wanted:
+        plan += [(f"{MONACO['label']} - run {i} of {args.monaco_runs}", MONACO) for i in range(1, args.monaco_runs + 1)]
+    if "british" in wanted:
+        plan.append((BRITISH["label"], BRITISH))
+    if "canada" in wanted:
+        plan.append((CANADA["label"], CANADA))
+    spent = sum(r["cost_usd"] for k, r in runs.items() if not k.startswith("_")) + sum(r["cost_usd"] for r in runs.get("_incomplete", {}).values())
     stopped = None
     for label, case in plan:
         if label in runs:
@@ -198,10 +207,24 @@ def main(argv: list[str] | None = None) -> int:
             stopped = f"budget ${args.budget_usd:.2f} exceeded (spent ${spent:.4f}) before '{label}'"
             break
         print(f"running {label} ...", flush=True)
-        run = investigate_session(case["year"], case["round_number"], case["session_type"], model=args.model)
+        try:
+            run = investigate_session(case["year"], case["round_number"], case["session_type"], model=args.model)
+        except IncompleteRunError as exc:
+            part = exc.run
+            runs.setdefault("_incomplete", {})[label] = {
+                "reason": exc.reason, "rounds_used": part.rounds_used, "input_tokens": part.input_tokens,
+                "output_tokens": part.output_tokens, "cost_usd": part.cost_usd,
+                "tokens_per_round": [{"round": i, "in": a, "out": b} for i, (a, b) in enumerate(part.tokens_per_round, start=1)],
+                "tool_calls": [e.tool_name for e in part.call_log],
+            }
+            runs_file.write_text(json.dumps(runs, indent=2, ensure_ascii=False), encoding="utf-8")
+            spent += part.cost_usd
+            print(f"  INCOMPLETE ({exc.reason}) ${part.cost_usd:.4f} (running total ${spent:.4f})", flush=True)
+            continue
+        runs.get("_incomplete", {}).pop(label, None)
         runs[label] = record_of(run, case)
         runs_file.write_text(json.dumps(runs, indent=2, ensure_ascii=False), encoding="utf-8")
-        if label.endswith(f"run 1 of {MONACO_VARIANCE_RUNS}") or case is not MONACO:
+        if label.endswith(f"run 1 of {args.monaco_runs}") or case is not MONACO:
             save_findings(run, year=case["year"], round_number=case["round_number"], session_type=case["session_type"], output_dir=out_dir)
         spent += runs[label]["cost_usd"]
         print(f"  cost ${runs[label]['cost_usd']:.4f} (running total ${spent:.4f})", flush=True)
@@ -209,26 +232,29 @@ def main(argv: list[str] | None = None) -> int:
         print(f"STOPPED: {stopped}")
 
     done = {k: v for k, v in runs.items() if not k.startswith("_")}
-    total = sum(r["cost_usd"] for r in done.values())
+    incomplete = runs.get("_incomplete", {})
+    total = sum(r["cost_usd"] for r in done.values()) + sum(r["cost_usd"] for r in incomplete.values())
     lines = [
         "# SAIF1 Agent - ground-truth go/no-go on Claude", "",
         f"Generated: {datetime.now(timezone.utc).isoformat()}",
         f"Model: `{meta['model']}` | code state: `{meta['git_head']}`",
-        f"Status: **{'COMPLETE' if not stopped and len(done) == len(plan) else 'INCOMPLETE - ' + (stopped or 'runs missing')}**", "",
+        f"Status: **{'COMPLETE' if not stopped and not incomplete and len(done) == len(plan) else 'INCOMPLETE - ' + (stopped or ('runs cut off: ' + ', '.join(incomplete) if incomplete else 'runs missing'))}**", "",
         "## Real cost (API usage x pricing table)", "",
-        f"- Runs: {len(done)} of {len(plan)} | tokens {sum(r['input_tokens'] for r in done.values())} in / {sum(r['output_tokens'] for r in done.values())} out",
+        f"- Runs: {len(done)} of {len(plan)} completed, {len(incomplete)} INCOMPLETE (cut off; their spend is in the total) | tokens {sum(r['input_tokens'] for r in done.values())} in / {sum(r['output_tokens'] for r in done.values())} out (completed runs)",
         f"- **Total ${total:.4f}**; average per race ${total / max(len(done), 1):.4f}; linear extrapolation to 24 races ${total / max(len(done), 1) * 24:.2f} (a 5-run sample, not measured across 24 races)", "",
         "## Acceptance: first pass vs after repair", "",
         "| run | first-pass accepted | first-pass rejected | repair offered | final accepted | final rejected | cost |", "|---|---|---|---|---|---|---|",
     ]
     for label, r in done.items():
         lines.append(f"| {label} | {r['first_pass_accepted']} | {len(r['first_pass_rejected'])} | {r['repair_offered']} | {len(r['accepted'])} | {len(r['rejected'])} | ${r['cost_usd']:.4f} |")
+    for label, r in incomplete.items():
+        lines.append(f"\n**INCOMPLETE - {label}: {r['reason']}** after {r['rounds_used']} rounds, {r['input_tokens']} in / {r['output_tokens']} out, ${r['cost_usd']:.4f}; tokens per round {[(t['in'], t['out']) for t in r['tokens_per_round']]}; tools called {r['tool_calls']}")
     lines += ["", "---", ""]
     lines += [section(label, r) for label, r in done.items()]
     out = out_dir / f"ground_truth_report_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.md"
     out.write_text("\n".join(lines), encoding="utf-8")
     print(f"Report written to: {out}")
-    return 2 if stopped else 0
+    return 2 if (stopped or incomplete) else 0
 
 
 if __name__ == "__main__":

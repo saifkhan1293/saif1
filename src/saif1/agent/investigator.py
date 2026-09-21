@@ -106,6 +106,42 @@ PRICING_PER_MTOK: dict[str, dict[str, float]] = {
 # an exception.
 MAX_TOOL_ROUNDS = 20
 
+# Output budget per response. It was 4096 until the first real Claude run: three
+# Opus 5 investigations of Monaco each ended on stop_reason "max_tokens" with the
+# submit_findings call cut off mid-JSON, and the loop reported all three as "no
+# findings". Output is 7-10k tokens against ~170k input, so the cap was costing
+# far more than it saved.
+MAX_OUTPUT_TOKENS = 16384
+
+# An analyst picks what matters. An open brief invites a model to report
+# everything it noticed; five strong findings beat fifteen weak ones. Enforced
+# three ways: the tool schema (maxItems), the prompt, and - because a model can
+# ignore a schema - the loop, which rejects any finding beyond the fifth with a
+# reason and lets the repair turn fix it.
+MAX_FINDINGS = 5
+
+
+class IncompleteRunError(SAIF1Error):
+    """The loop ended WITHOUT the model submitting: the response was cut off
+    (stop_reason "max_tokens"), the model stopped or refused without calling
+    submit_findings, or the tool rounds ran out.
+
+    This is an error, never an empty result. A truncated submission and a
+    genuine "nothing notable" are completely different outcomes - the first
+    once cost $3.29 and three files saying "no findings" when the model had
+    produced findings and the harness had thrown them away. A genuine empty
+    result comes only from the model SUBMITTING an empty list.
+
+    `run` is the partial InvestigationRun (tokens, cost, call log, the reason in
+    `run.incomplete_reason`), so the spend is never lost and the caller can
+    record the run as incomplete.
+    """
+
+    def __init__(self, reason: str, run: "InvestigationRun") -> None:
+        super().__init__(f"investigation incomplete: {reason} (no submit_findings call was completed)")
+        self.reason = reason
+        self.run = run
+
 _SYSTEM_PROMPT = """You are investigating one Formula 1 session for SAIF1, an F1 analytics \
 project. You have tools that read that session's already-computed, persisted \
 analysis (pace, stints, tyre degradation, pit stops, exclusions, and \
@@ -192,7 +228,9 @@ always carries. An empty caveats list is only correct when none genuinely apply.
 
 4. If nothing about this session is notable, call submit_findings with an \
 empty findings list. Do not manufacture a finding just to have something to \
-report - an empty, honest result is a correct result.
+report - an empty, honest result is a correct result. Submit at most FIVE \
+findings: an analyst chooses what matters most, and a sixth finding is rejected. \
+Investigating widely is fine; reporting everything you noticed is not.
 
 5. A driver with zero usable laps, or who did not start, is a real fact \
 worth checking for - do not assume every driver on the roster completed a \
@@ -231,7 +269,8 @@ _SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
         "properties": {
             "findings": {
                 "type": "array",
-                "description": "Zero or more structured findings. Empty is valid and expected when nothing is notable.",
+                "maxItems": MAX_FINDINGS,
+                "description": "Zero to five structured findings - the ones that matter most. Empty is valid and expected when nothing is notable.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -450,6 +489,15 @@ class InvestigationRun:
     # model) for every regular tool call - settles which tool causes each
     # step in tokens_per_round instead of inferring it. Diagnostic only.
     tool_result_bytes: list[tuple[int, str, int]] = field(default_factory=list)
+    # Why the run is INCOMPLETE (None for a run that ended by a submit_findings
+    # call): "stop_reason:max_tokens", "stop_reason:end_turn", ... or
+    # "max_rounds_exhausted". A run with this set is never returned - it is
+    # attached to an IncompleteRunError. See that class.
+    incomplete_reason: Optional[str] = None
+    # A first submission exists but the REPAIR turn did not complete (truncated,
+    # stopped, or out of rounds): the first-pass result is kept, this says why
+    # the second chance never landed.
+    repair_incomplete_reason: Optional[str] = None
 
 
 def _values_equal(a: Any, b: Any) -> bool:
@@ -1457,12 +1505,13 @@ def investigate_session(
     final_rejected: list[RejectedFinding] = []
     final_raw_input: dict[str, Any] = {"findings": []}
     resolved = False
+    unfinished_reason: Optional[str] = None  # why the loop ended without a completed submission
 
     for round_index in range(1, MAX_TOOL_ROUNDS + 1):
         rounds_used = round_index
         response = client.messages.create(
             model=model,
-            max_tokens=4096,
+            max_tokens=MAX_OUTPUT_TOKENS,
             system=_SYSTEM_PROMPT,
             tools=tools,
             messages=messages,
@@ -1473,13 +1522,12 @@ def investigate_session(
         final_stop_reason = response.stop_reason
 
         if response.stop_reason != "tool_use":
-            # end_turn / max_tokens / stop_sequence / refusal / pause_turn /
-            # model_context_window_exceeded without ever calling
-            # submit_findings (or without resubmitting after a repair
-            # offer): a graceful empty - or first-pass - outcome (see
-            # module docstring point 4 and the fallback below), not a
-            # crash. final_stop_reason is recorded on the run for
-            # diagnostics.
+            # max_tokens (a submission cut off mid-JSON), end_turn, refusal,
+            # pause_turn, model_context_window_exceeded...: the model did not
+            # finish by submitting. That is an ERROR, never an empty result -
+            # see IncompleteRunError. (With a first submission already in hand
+            # the fallback below keeps it and records why the repair failed.)
+            unfinished_reason = f"stop_reason:{response.stop_reason}"
             break
 
         messages.append({"role": "assistant", "content": response.content})
@@ -1495,9 +1543,19 @@ def investigate_session(
             continue
 
         this_input = submit_block.input
+        raw_findings = this_input.get("findings", [])
         findings, rejected = _validate_and_filter_findings(
-            this_input.get("findings", []), call_log, year, round_number, source_result["drivers"]
+            raw_findings[:MAX_FINDINGS], call_log, year, round_number, source_result["drivers"]
         )
+        rejected = rejected + [
+            RejectedFinding(
+                claim=str(extra.get("claim_template", extra.get("claim", "")))[:200],
+                reason=f"more than {MAX_FINDINGS} findings were submitted and this one is over the limit - "
+                f"submit only the {MAX_FINDINGS} that matter most",
+            )
+            for extra in raw_findings[MAX_FINDINGS:]
+            if isinstance(extra, dict)
+        ]
         if first_pass_findings is None:
             first_pass_findings, first_pass_rejected, first_pass_raw_input = findings, rejected, this_input
 
@@ -1531,6 +1589,8 @@ def investigate_session(
             final_findings, final_rejected, final_raw_input = findings, rejected, this_input
             resolved = True
             break
+    else:
+        unfinished_reason = "max_rounds_exhausted"
 
     if not resolved and first_pass_findings is not None:
         # Repair was offered but never resolved cleanly (the model didn't
@@ -1541,7 +1601,12 @@ def investigate_session(
 
     cost = _compute_cost(model, total_input_tokens, total_output_tokens, pricing_override=cost_per_mtok)
 
-    return InvestigationRun(
+    # No submission at all -> incomplete (an error). A first submission with a
+    # repair that never landed is a result, with the reason recorded.
+    incomplete = (unfinished_reason or "no_submission") if (not resolved and first_pass_findings is None) else None
+    repair_incomplete = unfinished_reason if (not resolved and first_pass_findings is not None) else None
+
+    run = InvestigationRun(
         findings=final_findings,
         rejected_findings=final_rejected,
         call_log=call_log,
@@ -1560,7 +1625,12 @@ def investigate_session(
         first_pass_raw_submit_findings_input=first_pass_raw_input,
         tool_result_bytes=tool_result_bytes,
         tokens_per_round=tokens_per_round,
+        incomplete_reason=incomplete,
+        repair_incomplete_reason=repair_incomplete,
     )
+    if incomplete is not None:
+        raise IncompleteRunError(incomplete, run)
+    return run
 
 
 def save_findings(

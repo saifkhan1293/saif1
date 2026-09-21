@@ -657,6 +657,13 @@ nothing else changed.
     tools returned and any connecting prose against the bound values, and
     treats a fluent answer to a question the data cannot answer as its first
     catch.
+- **Noted for later - prompt caching (do not build yet).** The full message
+  history is re-sent every round, so input grows from 9k to 36k tokens per
+  round and dominates cost (the first real Claude run: about 170k input tokens
+  against 7-10k output per investigation, about $1.10 each on claude-opus-5). A
+  product that repeatedly calls the model over the same race data is close to
+  the ideal case for Anthropic's prompt caching, and it is the main lever on
+  per-question cost when this becomes public.
 - **Phase 4**: Visualization polish, structured reports, and automated
   publishing.
 - SQLite (or similar) becomes worth adopting once there's a real

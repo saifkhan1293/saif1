@@ -37,6 +37,7 @@ from saif1.agent.investigator import (
     investigate_session,
     save_findings,
 )
+from saif1.agent.investigator import MAX_TOOL_ROUNDS, IncompleteRunError
 
 YEAR = 2024
 BAHRAIN_ROUND = 1
@@ -1368,13 +1369,97 @@ def test_investigate_session_repair_turn_is_capped_at_one():
     assert len(client.messages.calls) == 2
 
 
-def test_investigate_session_graceful_empty_when_model_never_calls_submit_findings():
-    client = _FakeClient([_response("end_turn", [_text_block("Nothing further to add.")])])
+def test_a_model_that_ends_its_turn_without_submitting_is_an_error_not_an_empty_result():
+    """Was 'graceful empty'. The loop must never INFER 'nothing notable' from a
+    model that merely stopped - only a submit_findings call says that."""
+    client = _FakeClient([_response("end_turn", [_text_block("Nothing further to add.")], input_tokens=900, output_tokens=40)])
+    with pytest.raises(IncompleteRunError) as excinfo:
+        investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+    assert excinfo.value.reason == "stop_reason:end_turn"
+    run = excinfo.value.run
+    assert run.incomplete_reason == "stop_reason:end_turn" and run.findings == []
+    assert (run.input_tokens, run.output_tokens, run.rounds_used) == (900, 40, 1)  # the spend is never lost
+
+
+def test_a_truncated_submission_is_an_error_carrying_the_partial_run():
+    """The live Opus 5 failure: stop_reason max_tokens with submit_findings cut
+    off mid-JSON. Three of these cost $3.29 and read as 'no findings'."""
+    ver_call = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R", "driver": "VER"}
+    client = _FakeClient([
+        _response("tool_use", [_tool_use_block("c1", "get_race_pace", ver_call)], input_tokens=500, output_tokens=60),
+        _response("max_tokens", [_text_block('{"findings": [{"claim_template": "{ver} was')], input_tokens=900, output_tokens=16384),
+    ])
+    with pytest.raises(IncompleteRunError) as excinfo:
+        investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+    err = excinfo.value
+    assert err.reason == "stop_reason:max_tokens" and "no submit_findings call was completed" in str(err)
+    run = err.run
+    assert run.incomplete_reason == "stop_reason:max_tokens" and run.final_stop_reason == "max_tokens"
+    assert run.findings == [] and len(run.call_log) == 1          # what it did gather is kept
+    assert (run.input_tokens, run.output_tokens) == (1400, 16444)  # and so is what it cost
+    assert run.cost_usd == pytest.approx(_compute_cost("claude-opus-5", 1400, 16444))
+
+
+def test_every_non_tool_use_terminal_stop_reason_is_an_error():
+    for stop in ("max_tokens", "end_turn", "refusal", "pause_turn", "stop_sequence", "model_context_window_exceeded"):
+        client = _FakeClient([_response(stop, [_text_block("...")])])
+        with pytest.raises(IncompleteRunError) as excinfo:
+            investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+        assert excinfo.value.reason == f"stop_reason:{stop}"
+
+
+def test_running_out_of_tool_rounds_without_submitting_is_an_error():
+    call = {"year": YEAR, "round_number": BAHRAIN_ROUND, "session_type": "R"}
+    client = _FakeClient([_response("tool_use", [_tool_use_block(f"c{i}", "get_session_summary", call)]) for i in range(MAX_TOOL_ROUNDS)])
+    with pytest.raises(IncompleteRunError) as excinfo:
+        investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+    assert excinfo.value.reason == "max_rounds_exhausted" and excinfo.value.run.rounds_used == MAX_TOOL_ROUNDS
+
+
+def test_a_genuine_empty_result_is_only_ever_a_submitted_empty_list():
+    client = _FakeClient([_response("tool_use", [_tool_use_block("c1", "submit_findings", {"findings": []})])])
     run = investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
-    assert run.findings == []
-    assert run.rejected_findings == []
-    assert run.final_stop_reason == "end_turn"
-    assert run.rounds_used == 1
+    assert run.findings == [] and run.incomplete_reason is None and run.repair_incomplete_reason is None
+
+
+def test_a_truncated_repair_turn_keeps_the_first_submission_and_records_why():
+    bad = {"findings": [{"claim_template": "No numbers here {x}.", "supporting_values": {}, "derived_values": [], "tool_calls": [], "caveats": []}]}
+    client = _FakeClient([
+        _response("tool_use", [_tool_use_block("c1", "submit_findings", bad)]),
+        _response("max_tokens", [_text_block("{cut off")], output_tokens=16384),
+    ])
+    run = investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)  # a first submission exists: a result, not an error
+    assert run.repair_offered and run.incomplete_reason is None
+    assert run.repair_incomplete_reason == "stop_reason:max_tokens"
+    assert run.first_pass_raw_submit_findings_input == bad and run.findings == []
+
+
+def test_output_limit_is_16384_and_findings_are_capped_at_five_in_schema_prompt_and_loop():
+    from saif1.agent.investigator import MAX_FINDINGS, MAX_OUTPUT_TOKENS, _SUBMIT_FINDINGS_TOOL, _SYSTEM_PROMPT
+
+    assert MAX_OUTPUT_TOKENS == 16384 and MAX_FINDINGS == 5
+    assert _SUBMIT_FINDINGS_TOOL["input_schema"]["properties"]["findings"]["maxItems"] == 5
+    assert "at most FIVE findings" in _SYSTEM_PROMPT
+    client = _FakeClient([_response("tool_use", [_tool_use_block("c1", "submit_findings", {"findings": []})])])
+    investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+    assert client.messages.calls[0]["max_tokens"] == 16384
+
+
+def test_a_sixth_finding_is_rejected_with_its_reason_and_the_repair_turn_can_fix_it():
+    def ok(i):
+        return {"claim_template": "Nothing here.", "supporting_values": {}, "derived_values": [], "tool_calls": [], "caveats": []}
+
+    six = {"findings": [ok(i) for i in range(6)]}
+    client = _FakeClient([
+        _response("tool_use", [_tool_use_block("c1", "submit_findings", six)]),
+        _response("tool_use", [_tool_use_block("c2", "submit_findings", {"findings": []})]),
+    ])
+    run = investigate_session(YEAR, BAHRAIN_ROUND, "R", client=client)
+    reasons = " ".join(r.reason for r in run.first_pass_rejected_findings)
+    assert run.repair_offered and "more than 5 findings" in reasons and "over the limit" in reasons
+    # findings one to five were validated normally (each has no tool_calls, so each is rejected on its own merits);
+    # the sixth is rejected for the cap
+    assert sum("over the limit" in r.reason for r in run.first_pass_rejected_findings) == 1
 
 
 def test_investigate_session_empty_findings_list_is_a_valid_outcome():

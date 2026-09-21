@@ -167,3 +167,31 @@ def test_the_scripts_never_take_a_key_as_an_argument(eval_script, truth_script):
     for module in (eval_script, truth_script):
         source = Path(module.__file__).read_text(encoding="utf-8")
         assert "add_argument(\"--api-key\"" not in source and "add_argument('--api-key'" not in source
+
+
+def test_a_cut_off_question_is_recorded_incomplete_not_scored_and_its_spend_counts(eval_script, tmp_path, monkeypatch):
+    from saif1.agent.investigator import IncompleteRunError
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", FAKE_KEY)
+
+    def truncated(year, round_number, session_type, question, model=DEFAULT_MODEL, **kwargs):
+        try:
+            question_mode.answer_question(year, round_number, session_type, question, model=model,
+                                          client=_FakeClient([_response("max_tokens", [], input_tokens=2_000_000, output_tokens=1500)]))
+        except IncompleteRunError as exc:
+            raise exc
+
+    monkeypatch.setattr(eval_script, "answer_question", truncated)
+    code = eval_script.main(["--out-dir", str(tmp_path / "out"), "--budget-usd", "5", "--only", "A01,A02", "--env-file", str(tmp_path / "none.env")])
+    results = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    assert code == 2
+    assert set(results["_incomplete"]) == {"A01"}          # the second question is never asked: 2M in = $10 > the $5 budget
+    assert results["_incomplete"]["A01"]["reason"] == "stop_reason:max_tokens" and results["_incomplete"]["A01"]["cost_usd"] == pytest.approx(10.0375)
+    assert not [k for k in results if not k.startswith("_")]   # nothing scored: an incomplete run is not a failure
+    text = next((tmp_path / "out").glob("eval_report_*.md")).read_text(encoding="utf-8")
+    assert "INCOMPLETE runs (1)" in text and "stop_reason:max_tokens" in text and "$10.0375" in text
+
+
+def test_only_runs_the_named_questions(eval_script, tmp_path, monkeypatch):
+    code, calls = _run_eval_main(eval_script, tmp_path, monkeypatch, per_question_cost=0.0, budget=100, extra=("--only", "A03,F05"))
+    assert len(calls) == 2

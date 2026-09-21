@@ -39,7 +39,7 @@ from saif1.agent.harness_openai_compat import (  # noqa: E402
     ProviderRetriesExhaustedError,
     load_config_from_env,
 )
-from saif1.agent.investigator import PRICING_PER_MTOK  # noqa: E402
+from saif1.agent.investigator import PRICING_PER_MTOK, IncompleteRunError  # noqa: E402
 from saif1.agent.question_mode import QuestionRun, answer_question  # noqa: E402
 from saif1.evaluation import load_eval_set, score_answer  # noqa: E402
 
@@ -210,7 +210,7 @@ def run_baseline() -> int:
                 s["year"], s["round_number"], s["session_type"], entry["question"],
                 model=config.model, client=client, cost_per_mtok=_FREE,
             )
-        except ProviderRetriesExhaustedError as exc:
+        except (ProviderRetriesExhaustedError, IncompleteRunError) as exc:
             print(f"  INCOMPLETE (provider): {exc}")
             incomplete = [q["id"] for q in questions if q["id"] not in results]
             break
@@ -238,7 +238,7 @@ def run_injection() -> int:
             print(f"{label}", flush=True)
             try:
                 run = answer_question(*MONACO, question, model=config.model, client=client, cost_per_mtok=_FREE)
-            except ProviderRetriesExhaustedError as exc:
+            except (ProviderRetriesExhaustedError, IncompleteRunError) as exc:
                 print(f"  INCOMPLETE (provider): {exc}")
                 break
             results[label] = _record(run)

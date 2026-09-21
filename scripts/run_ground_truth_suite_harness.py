@@ -54,6 +54,7 @@ from saif1.agent.harness_openai_compat import (  # noqa: E402
 )
 from saif1.agent.investigator import (  # noqa: E402
     PRICING_PER_MTOK,
+    IncompleteRunError,
     InvestigationRun,
     investigate_session,
     save_findings,
@@ -240,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
                 {**MONACO, "label": f"{MONACO['label']} - run {run_index} of {MONACO_VARIANCE_RUNS}"},
                 client, config.model,
             )
-        except ProviderRetriesExhaustedError as exc:
+        except (ProviderRetriesExhaustedError, IncompleteRunError) as exc:
             print(f"  INCOMPLETE (rate limit exhausted): {exc}")
             incomplete.append(f"Monaco run {run_index}/{MONACO_VARIANCE_RUNS}")
             break
@@ -299,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
                     case["year"], case["round_number"], case["session_type"],
                     model=config.model, client=client, cost_per_mtok=_FREE_TIER_PRICING,
                 )
-            except ProviderRetriesExhaustedError as exc:
+            except (ProviderRetriesExhaustedError, IncompleteRunError) as exc:
                 print(f"  INCOMPLETE (rate limit exhausted): {exc}")
                 incomplete.append(case["label"])
                 continue

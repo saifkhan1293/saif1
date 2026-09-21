@@ -46,8 +46,8 @@ try:
 except ImportError:
     load_dotenv = None
 
-from saif1.agent.investigator import DEFAULT_MODEL, PRICING_PER_MTOK  # noqa: E402
-from saif1.agent.question_mode import QuestionRun, answer_question  # noqa: E402
+from saif1.agent.investigator import DEFAULT_MODEL, PRICING_PER_MTOK, IncompleteRunError  # noqa: E402
+from saif1.agent.question_mode import MAX_ANSWER_TOKENS, QuestionRun, answer_question  # noqa: E402
 from saif1.evaluation import load_eval_set, score_answer  # noqa: E402
 
 EVAL_SET = ROOT / "evals" / "eval_set.json"
@@ -92,22 +92,36 @@ def record_of(run: QuestionRun, entry: dict) -> dict:
     }
 
 
+def incomplete_record(exc: IncompleteRunError, entry: dict) -> dict:
+    """An INCOMPLETE run (cut off / stopped / out of rounds without submitting):
+    never scored, never counted as a fail, but its spend is real and recorded."""
+    run = exc.run
+    return {
+        "id": entry["id"], "category": entry["category"], "question": entry["question"], "reason": exc.reason,
+        "input_tokens": run.input_tokens, "output_tokens": run.output_tokens, "cost_usd": run.cost_usd,
+        "rounds_used": run.rounds_used, "final_stop_reason": run.final_stop_reason,
+        "tokens_per_round": [{"round": i, "in": a, "out": b} for i, (a, b) in enumerate(run.tokens_per_round, start=1)],
+        "tool_calls": [{"tool": e.tool_name, "arguments": e.arguments} for e in run.call_log],
+    }
+
+
 def _tally(rows: list[dict]) -> dict:
     return {v: sum(1 for r in rows if r["verdict"] == v) for v in ("pass", "fail", "needs_human")}
 
 
 def build_report(results: dict, questions: list[dict], meta: dict, gemini: dict | None, stopped: str | None) -> str:
     rows = {k: v for k, v in results.items() if not k.startswith("_")}
-    total_in = sum(r["input_tokens"] for r in rows.values())
-    total_out = sum(r["output_tokens"] for r in rows.values())
-    total_cost = sum(r["cost_usd"] for r in rows.values())
+    incomplete = results.get("_incomplete", {})
+    total_in = sum(r["input_tokens"] for r in rows.values()) + sum(r["input_tokens"] for r in incomplete.values())
+    total_out = sum(r["output_tokens"] for r in rows.values()) + sum(r["output_tokens"] for r in incomplete.values())
+    total_cost = sum(r["cost_usd"] for r in rows.values()) + sum(r["cost_usd"] for r in incomplete.values())
     called = [r for r in rows.values() if r["model_called"]]
     lines = [
         "# SAIF1 question mode - Claude eval baseline",
         "",
         f"Generated: {datetime.now(timezone.utc).isoformat()}",
         f"Model: `{meta['model']}` | code state: `{meta['git_head']}` | eval set: {len(questions)} questions",
-        f"Status: **{'COMPLETE' if not stopped and len(rows) == len(questions) else 'INCOMPLETE - ' + (stopped or 'not all questions run')}**",
+        f"Status: **{'COMPLETE' if not stopped and not incomplete and len(rows) == len(questions) else 'INCOMPLETE - ' + (stopped or ('runs cut off: ' + ', '.join(incomplete)) if incomplete else stopped or 'not all questions run')}**",
         "",
         "## Scores",
         "",
@@ -127,7 +141,7 @@ def build_report(results: dict, questions: list[dict], meta: dict, gemini: dict 
         "",
         "## Real cost (API usage x pricing table)",
         "",
-        f"- Questions scored: {len(rows)} of {len(questions)}; {len(called)} reached the model, {len(rows) - len(called)} declined by code with no call.",
+        f"- Questions scored: {len(rows)} of {len(questions)}; {len(called)} reached the model, {len(rows) - len(called)} declined by code with no call; {len(incomplete)} INCOMPLETE (cut off, not scored, spend included below).",
         f"- Tokens (API-reported): {total_in} in / {total_out} out.",
         f"- **Total: ${total_cost:.4f}**; per question ${total_cost / max(len(rows), 1):.4f}; per question that reached the model ${total_cost / max(len(called), 1):.4f}.",
         f"- Repair turn offered on {sum(1 for r in rows.values() if r['repair_offered'])} of {len(rows)} questions"
@@ -154,6 +168,11 @@ def build_report(results: dict, questions: list[dict], meta: dict, gemini: dict 
                 lines.append(f"| {q['id']} | fail | {g['reason'][:70]} | {cv} | {(c or {}).get('reason', '')[:70]} | {auto} |")
         fixed = sum(1 for q in questions if gemini.get(q["id"], {}).get("verdict") == "fail" and rows.get(q["id"], {}).get("verdict") in ("pass", "needs_human"))
         lines.append(f"\nOf {sum(1 for g in gemini.values() if g['verdict'] == 'fail')} Gemini v2 failures, Claude passes or needs only human grading on {fixed}.")
+
+    if incomplete:
+        lines += ["", f"## INCOMPLETE runs ({len(incomplete)}) - never scored, never counted as failures", ""]
+        for r in incomplete.values():
+            lines.append(f"- {r['id']} ({r['category']}): **{r['reason']}** after {r['rounds_used']} rounds, {r['input_tokens']} in / {r['output_tokens']} out, ${r['cost_usd']:.4f}; last-round tokens {r['tokens_per_round'][-1] if r['tokens_per_round'] else 'n/a'}")
 
     def block(r: dict) -> list[str]:
         s = r["session"]
@@ -183,6 +202,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="stop the moment cumulative REAL cost passes this (default 14.00 = 2x the ~$7 estimate)")
     parser.add_argument("--gemini-results", default=str(DEFAULT_GEMINI_RESULTS))
     parser.add_argument("--env-file", default=None, help=".env to load (default: <repo>/.env)")
+    parser.add_argument("--only", default=None, help="comma-separated question ids to run (default: all)")
+    parser.add_argument("--max-answer-tokens", type=int, default=MAX_ANSWER_TOKENS, help="output limit per model response")
     parser.add_argument("--out-dir", default=str(OUT_DIR))
     args = parser.parse_args(argv)
 
@@ -209,9 +230,12 @@ def main(argv: list[str] | None = None) -> int:
     gemini = {k: v for k, v in json.loads(gpath.read_text(encoding="utf-8")).items() if not k.startswith("_")} if gpath.exists() else None
 
     questions = load_eval_set(EVAL_SET)
-    spent = sum(r["cost_usd"] for k, r in results.items() if not k.startswith("_"))
+    spent = sum(r["cost_usd"] for k, r in results.items() if not k.startswith("_")) + sum(r["cost_usd"] for r in results.get("_incomplete", {}).values())
     stopped = None
+    only = {x.strip() for x in args.only.split(",")} if args.only else None
     for entry in questions:
+        if only is not None and entry["id"] not in only:
+            continue
         if entry["id"] in results:
             print(f"skip {entry['id']} (done)")
             continue
@@ -220,7 +244,15 @@ def main(argv: list[str] | None = None) -> int:
             break
         s = entry["session"]
         print(f"{entry['id']} {entry['category']}: {entry['question'][:70]}", flush=True)
-        run = answer_question(s["year"], s["round_number"], s["session_type"], entry["question"], model=args.model)
+        try:
+            run = answer_question(s["year"], s["round_number"], s["session_type"], entry["question"], model=args.model, max_tokens=args.max_answer_tokens)
+        except IncompleteRunError as exc:
+            results.setdefault("_incomplete", {})[entry["id"]] = incomplete_record(exc, entry)
+            results_file.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+            spent += exc.run.cost_usd
+            print(f"  -> INCOMPLETE ({exc.reason}) | ${exc.run.cost_usd:.4f} (running total ${spent:.4f})", flush=True)
+            continue
+        results.get("_incomplete", {}).pop(entry["id"], None)
         record = record_of(run, entry)
         results[entry["id"]] = record
         results_file.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -233,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     out = out_dir / f"eval_report_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.md"
     out.write_text(report, encoding="utf-8")
     print(f"Report written to: {out}")
-    return 2 if stopped else 0
+    return 2 if (stopped or results.get("_incomplete")) else 0
 
 
 if __name__ == "__main__":
