@@ -1,15 +1,13 @@
 {
-  "timestamp": "2026-09-22T20:06:12.227311+00:00",
-  "outcome": "ok",
-  "sessions": {
-    "due": 49,
-    "updated_bookkeeping": 49,
-    "updated_data": 0,
-    "unchanged": 0,
-    "failed": 0,
-    "still_due": 0
-  },
-  "error_summary": [],
+  "timestamp": "2026-09-22T20:32:25.293239+00:00",
+  "outcome": "failed",
+  "sessions": {},
+  "error_summary": [
+    {
+      "stage": "version_guard",
+      "error": "Installed FastF1 is '3.8.3' but this project's corpus was generated with the pinned '0.0.0-verification-fault-injection'. A FastF1 upgrade must be deliberate: bump FASTF1_PIN in scripts/ingest_due_sessions.py, regenerate every persisted file, and review the diff. Nothing was ingested."
+    }
+  ],
   "data_changed_sessions": [],
   "fastf1_version": "3.8.3",
   "methodology_version": "1.7.0"
