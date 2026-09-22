@@ -277,6 +277,99 @@ def test_extract_due_candidates_gets_the_year_and_event_name_right():
 
 # ---------------------------------------------------------------- per-session isolation + reporting
 
+def test_rate_limit_stops_the_run_cleanly_without_touching_remaining_sessions(tmp_path, monkeypatch):
+    """RateLimitExceededError means 'try later', not 'this session is broken':
+    it must be distinguished from a per-session failure, and the run must stop
+    immediately rather than let the remaining due sessions each fail in a
+    fraction of a second against a limiter that is still tripped."""
+    calls = []
+
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=n) for n in (1, 2, 3)]
+
+    def fake_load_session(request, allow_missing_lap1_times):
+        calls.append(request.round_number)
+        if request.round_number == 2:
+            raise ing.RateLimitExceededError("any API: 500 calls/h")
+        return NS()
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", fake_load_session)
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    assert rc == 3                                            # a distinct code from 1 (real failure)
+    assert calls == [1, 2]                                    # round 3 was never attempted - the run stopped, it did not continue failing
+    assert (tmp_path / "2026_01_test-gp_R.json").exists()     # round 1 completed fine before the limit hit
+    assert not (tmp_path / "2026_03_test-gp_R.json").exists()
+
+
+def test_rate_limit_is_reported_with_how_many_sessions_remain_due(tmp_path, monkeypatch, capsys):
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=n) for n in (1, 2, 3, 4)]
+
+    def fake_load_session(request, allow_missing_lap1_times):
+        if request.round_number == 2:
+            raise ing.RateLimitExceededError("any API: 500 calls/h")
+        return NS()
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", fake_load_session)
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    out = capsys.readouterr().out
+    assert rc == 3
+    assert "3 session(s)" in out                              # rounds 2, 3, 4 remain due (round 1 already completed)
+    assert "RATE LIMITED" in out and "next run" in out
+
+
+def test_pacing_sleeps_between_sessions_but_not_before_the_first(tmp_path, monkeypatch):
+    sleeps = []
+
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=n) for n in (1, 2, 3)]
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", lambda request, allow_missing_lap1_times: NS())
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    monkeypatch.setattr(ing.time, "sleep", lambda s: sleeps.append(s))
+
+    ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "2.5"])
+    assert sleeps == [2.5, 2.5]                               # 3 sessions -> 2 gaps, none before the first
+
+
+def test_pace_seconds_zero_disables_pacing_entirely(tmp_path, monkeypatch):
+    sleeps = []
+
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=n) for n in (1, 2, 3)]
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", lambda request, allow_missing_lap1_times: NS())
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    monkeypatch.setattr(ing.time, "sleep", lambda s: sleeps.append(s))
+
+    ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    assert sleeps == []
+
+
 def test_main_isolates_one_failing_session_and_still_processes_others(tmp_path, monkeypatch):
     calls = []
 
@@ -301,7 +394,7 @@ def test_main_isolates_one_failing_session_and_still_processes_others(tmp_path, 
     monkeypatch.setattr(ing, "build_session_result", fake_build)
     monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
 
-    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
     assert rc == 1                                          # non-zero: one session failed
     assert calls == [1, 2]                                  # round 2 still ran despite round 1 failing
     assert (tmp_path / "2026_02_test-gp_R.json").exists()   # round 2's result was actually written
@@ -337,7 +430,7 @@ def test_main_summary_separates_bookkeeping_from_data_updates(tmp_path, monkeypa
     monkeypatch.setattr(ing, "build_session_result", fake_build)
     monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
 
-    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
     out = capsys.readouterr().out
     assert rc == 0
     assert "Updated (bookkeeping only): 1" in out
@@ -366,7 +459,7 @@ def test_main_dry_run_never_writes(tmp_path, monkeypatch):
 
 def test_main_exits_nonzero_and_writes_nothing_on_a_version_guard_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(ing, "check_fastf1_version", lambda: (_ for _ in ()).throw(ing.VersionGuardError("mismatch")))
-    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
     assert rc == 1
     assert list(tmp_path.glob("*.json")) == []
 
@@ -377,7 +470,7 @@ def test_nothing_due_is_a_clean_zero_exit(tmp_path, monkeypatch):
     monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
     monkeypatch.setattr(ing, "extract_due_candidates", lambda schedule: [])
     monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
-    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
     assert rc == 0
 
 
@@ -395,6 +488,14 @@ def test_the_workflow_yaml_references_no_secrets():
     text = path.read_text(encoding="utf-8")
     assert "secrets." not in text
     assert "GITHUB_TOKEN" not in text or "secrets.GITHUB_TOKEN" not in text   # default token only, never referenced as a secret
+
+
+def test_the_diagnostic_workflow_yaml_references_no_secrets():
+    path = ROOT / ".github" / "workflows" / "diagnose-livetiming.yml"
+    if not path.exists():
+        pytest.skip("diagnostic workflow removed once the reachability question is settled")
+    text = path.read_text(encoding="utf-8")
+    assert "secrets." not in text
 
 
 def test_the_workflow_schedule_trigger_is_not_enabled():

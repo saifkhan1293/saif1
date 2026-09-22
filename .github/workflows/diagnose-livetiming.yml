@@ -1,0 +1,62 @@
+name: Diagnose F1 livetiming reachability (throwaway)
+
+# One-off diagnostic, requested by the advisor after the 49-session catch-up
+# failed with what looked like every livetiming.formula1.com fetch failing
+# while Jolpica (results-source) fetches succeeded. Confirms or refutes "the
+# GitHub-hosted runner cannot reach livetiming.formula1.com" DIRECTLY, before
+# any architecture decision is made on an inference from a log pattern.
+#
+# No FastF1, no quota consumed, no results touched. Delete this workflow once
+# the question is settled either way.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: curl the F1 livetiming host (primary)
+        run: |
+          echo "=== https://livetiming.formula1.com/ ==="
+          curl -sS -D - -o /tmp/body_primary --max-time 15 \
+            -w "\nHTTP_STATUS:%{http_code}\nTIME_NAMELOOKUP:%{time_namelookup}\nTIME_CONNECT:%{time_connect}\nTIME_APPCONNECT:%{time_appconnect}\nTIME_TOTAL:%{time_total}\n" \
+            "https://livetiming.formula1.com/" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 500 bytes) ---"
+          head -c 500 /tmp/body_primary; echo
+
+      - name: curl the F1 livetiming mirror (fastf1.dev fallback)
+        run: |
+          echo "=== https://livetiming-mirror.fastf1.dev/ ==="
+          curl -sS -D - -o /tmp/body_mirror --max-time 15 \
+            -w "\nHTTP_STATUS:%{http_code}\nTIME_NAMELOOKUP:%{time_namelookup}\nTIME_CONNECT:%{time_connect}\nTIME_APPCONNECT:%{time_appconnect}\nTIME_TOTAL:%{time_total}\n" \
+            "https://livetiming-mirror.fastf1.dev/" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 500 bytes) ---"
+          head -c 500 /tmp/body_mirror; echo
+
+      - name: curl a real livetiming static resource (2024 Bahrain SessionInfo.json)
+        run: |
+          echo "=== a real static resource, not just the host root ==="
+          curl -sS -D - -o /tmp/body_resource --max-time 15 \
+            -w "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}\n" \
+            "https://livetiming.formula1.com/static/2024/2024-03-02_Bahrain_Grand_Prix/2024-03-02_Race/SessionInfo.json" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 500 bytes) ---"
+          head -c 500 /tmp/body_resource; echo
+
+      - name: curl Jolpica for comparison (results source that DID succeed in the real run)
+        run: |
+          echo "=== https://api.jolpi.ca/ergast/f1/2024/1/results.json (comparison only) ==="
+          curl -sS -D - -o /tmp/body_jolpica --max-time 15 \
+            -w "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}\n" \
+            "https://api.jolpi.ca/ergast/f1/2024/1/results.json" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 300 bytes) ---"
+          head -c 300 /tmp/body_jolpica; echo
+
+      - name: runner network identity (for context, not part of the verdict)
+        run: |
+          echo "Runner outbound IP (best effort):"
+          curl -sS --max-time 10 https://ifconfig.me || true
+          echo

@@ -73,6 +73,31 @@ HARD GUARDS (in order, before any session is touched)
    allow_missing_lap1_times is always False. A session that fails it is a
    per-session failure, never a silent skip.
 
+UPSTREAM RATE LIMIT (fastf1.exceptions.RateLimitExceededError)
+FastF1 self-imposes "any API: 500 calls/h" across every non-ergast.com host it
+talks to - livetiming.formula1.com AND Jolpica (api.jolpi.ca, which does not
+match FastF1's separate, stricter ergast.com pattern) share this one budget.
+A big catch-up (e.g. the 49-session backlog that first surfaced this) can
+exceed it partway through. This is NOT the same kind of failure as a broken
+session: it means "try the rest later", not "this session is broken", so it is
+handled separately from the per-session try/except:
+  - RateLimitExceededError is caught specifically, distinguished from every
+    other exception.
+  - The run STOPS immediately - it does not keep attempting the remaining due
+    sessions, which would otherwise each fail in ~0.2s once the limiter is
+    tripped (exactly what happened to 22 sessions in the incident that
+    prompted this).
+  - The stop is reported with how many sessions remain due.
+  - No retry loop is added. State-based due-ness (see above) already makes
+    this safe: a session not reached this run is simply still due next run,
+    the same way a missed cron run self-heals.
+  - A courtesy pacing delay between sessions (DEFAULT_PACE_SECONDS,
+    --pace-seconds) spreads the call volume out. It does not raise the total
+    budget a catch-up needs and cannot guarantee avoiding the limit for a
+    large enough backlog - it only makes a long run degrade gracefully instead
+    of racing to the wall and then failing a string of sessions in a fraction
+    of a second each.
+
 NO SECRETS
 Ingestion touches no LLM and needs no API key. If a future change to this
 script would need one, stop and report rather than adding it.
@@ -98,6 +123,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import fastf1  # noqa: E402
 import pandas as pd  # noqa: E402
+from fastf1.exceptions import RateLimitExceededError  # noqa: E402
 
 from saif1.config import DEFAULT_CACHE_DIR, SessionRequest  # noqa: E402
 from saif1.data.cache import enable_cache  # noqa: E402
@@ -119,6 +145,16 @@ FASTF1_PIN = "3.8.3"
 
 FIRST_PASS_MIN_AGE = timedelta(hours=24)
 SECOND_PASS_MIN_AGE = timedelta(days=7)
+
+# A courtesy delay between sessions, not a guarantee against the rate limit
+# below: FastF1's own limiter is a hard cap on calls within a rolling hour
+# (see RateLimitExceededError), and no amount of pacing between OUR sessions
+# changes the total call volume a catch-up needs. This only spreads that
+# volume out - kinder to a free API, and it means a session that would have
+# failed at t+0.2s each (as 22 did in the incident that prompted this) instead
+# gets a few seconds of headroom before the wall is hit. --pace-seconds
+# overrides it (0 disables it, e.g. for tests).
+DEFAULT_PACE_SECONDS = 3.0
 
 # FastF1 schedule session names this script ingests, mapped to SAIF1's
 # session_type code. Qualifying and practice sessions are out of scope.
@@ -303,6 +339,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR))
     parser.add_argument("--dry-run", action="store_true", help="Build and diff every due session but never write.")
     parser.add_argument("--years", default=None, help="Comma-separated years to scan (default: current UTC year and the previous one).")
+    parser.add_argument("--pace-seconds", type=float, default=DEFAULT_PACE_SECONDS,
+                        help="Courtesy delay between sessions (0 disables it). Does not raise the rate-limit budget - see module docstring.")
     parser.add_argument("--log-level", default="WARNING")
     return parser.parse_args(argv)
 
@@ -352,8 +390,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     data_updates: list[str] = []
     unchanged: list[str] = []
     failed: list[tuple[str, str]] = []
+    rate_limited_at: Optional[str] = None
+    sorted_due = sorted(due, key=lambda x: (x[0].year, x[0].round_number, x[0].session_type))
 
-    for candidate, pass_number in sorted(due, key=lambda x: (x[0].year, x[0].round_number, x[0].session_type)):
+    for i, (candidate, pass_number) in enumerate(sorted_due):
+        if i > 0 and args.pace_seconds > 0:
+            time.sleep(args.pace_seconds)
         label = f"{candidate.year} R{candidate.round_number} {candidate.session_type} ({candidate.event_name}, pass {pass_number})"
         print(f"[{label}] due ...", flush=True)
         request = SessionRequest(year=candidate.year, round_number=candidate.round_number, session_type=candidate.session_type)
@@ -361,6 +403,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         try:
             session = load_session(request, allow_missing_lap1_times=False)
             result = build_session_result(session, request)
+        except RateLimitExceededError as exc:
+            remaining = len(sorted_due) - i
+            print(f"    RATE LIMIT HIT ({time.monotonic() - start:.1f}s): {exc}", flush=True)
+            print(f"    Stopping cleanly - not a session failure. {remaining} session(s) (incl. this one) remain due and "
+                  f"will be picked up on the next run (state-based due-ness self-heals; no retry here).", flush=True)
+            rate_limited_at = label
+            break
         except SAIF1Error as exc:
             print(f"    FAILED ({time.monotonic() - start:.1f}s): {exc}", flush=True)
             failed.append((label, str(exc)))
@@ -401,7 +450,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("\nFailures:")
         for label, error in failed:
             print(f"  {label}: {error}")
+    if rate_limited_at:
+        remaining = len(sorted_due) - len(bookkeeping_updates) - len(data_updates) - len(unchanged) - len(failed)
+        print(f"\nRATE LIMITED: stopped at {rate_limited_at!r}. {remaining} session(s) remain due for the next run.")
 
+    if rate_limited_at:
+        return 3          # distinct from 1 (a real per-session failure) - "try again later", not "something is broken"
     return 1 if failed else 0
 
 
