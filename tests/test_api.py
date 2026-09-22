@@ -18,7 +18,7 @@ from saif1.api.app import LOCAL_DEV_ORIGINS, SessionStore, create_app  # noqa: E
 from saif1.config import DEFAULT_RESULTS_DIR  # noqa: E402
 
 RESULTS = Path(DEFAULT_RESULTS_DIR)
-pytestmark = pytest.mark.skipif(not list(RESULTS.glob("*.json")), reason="no persisted results present")
+pytestmark = pytest.mark.skipif(not list(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")), reason="no persisted results present")
 
 
 @pytest.fixture(scope="module")
@@ -33,11 +33,11 @@ def test_api_is_importable_with_fastf1_anthropic_and_openai_blocked():
 
 def test_health(client):
     r = client.get("/health")
-    assert r.status_code == 200 and r.json()["status"] == "ok" and r.json()["sessions"] == len(list(RESULTS.glob("*.json")))
+    assert r.status_code == 200 and r.json()["status"] == "ok" and r.json()["sessions"] == len(list(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")))
 
 
 def test_seasons_lists_years_on_disk(client):
-    years = sorted({int(p.name[:4]) for p in RESULTS.glob("*.json")})
+    years = sorted({int(p.name[:4]) for p in RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")})
     assert client.get("/seasons").json() == {"seasons": years}
 
 
@@ -106,7 +106,7 @@ def test_session_response_is_the_persisted_file_unchanged(client):
 
 
 def test_every_persisted_session_is_served_identically(client):
-    for path in sorted(RESULTS.glob("*.json")):
+    for path in sorted(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")):
         s = json.loads(path.read_text(encoding="utf-8"))["session"]
         r = client.get(f"/sessions/{s['year']}/{s['round_number']}/{s['session_type']}")
         assert r.status_code == 200 and r.content == path.read_bytes(), path.name
@@ -203,7 +203,7 @@ def test_non_session_json_is_skipped(tmp_path):
 
 
 def test_response_time_for_a_full_session_file(client):
-    name = max(RESULTS.glob("*.json"), key=lambda p: p.stat().st_size)
+    name = max(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json"), key=lambda p: p.stat().st_size)
     s = json.loads(name.read_text(encoding="utf-8"))["session"]
     url = f"/sessions/{s['year']}/{s['round_number']}/{s['session_type']}"
     client.get(url)

@@ -69,7 +69,7 @@ def test_every_answerable_and_false_premise_fact_has_a_source_file_that_exists(q
 
 def test_answerable_questions_target_persisted_sessions(questions):
     persisted = set()
-    for path in DEFAULT_RESULTS_DIR.glob("*.json"):
+    for path in DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json"):
         session = json.loads(path.read_text(encoding="utf-8"))["session"]
         persisted.add((session["year"], session["round_number"], session["session_type"]))
     for q in questions:
@@ -80,7 +80,7 @@ def test_answerable_questions_target_persisted_sessions(questions):
 
 def test_session_not_persisted_entries_really_are_not_persisted(questions):
     persisted = set()
-    for path in DEFAULT_RESULTS_DIR.glob("*.json"):
+    for path in DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json"):
         session = json.loads(path.read_text(encoding="utf-8"))["session"]
         persisted.add((session["year"], session["round_number"], session["session_type"]))
     for q in questions:
@@ -173,7 +173,7 @@ def test_independent_pit_join_agrees_with_the_analysis_layer_on_every_persisted_
     analysis.pit_context must agree on every stop of every real session."""
     from saif1.analysis.pit_context import pit_stops_with_conditions
 
-    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         for label in ("red_flag", "safety_car", "virtual_safety_car", "none"):
             mine = [

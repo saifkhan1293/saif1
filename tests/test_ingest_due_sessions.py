@@ -156,6 +156,25 @@ def test_an_empty_results_dir_passes_trivially(tmp_path):
     ing.check_corpus_versions(tmp_path, pin=ing.FASTF1_PIN, expected_methodology=ing.METHODOLOGY_VERSION)
 
 
+def test_the_status_file_itself_does_not_confuse_the_version_guard(tmp_path):
+    """A regression for the bug this status file introduced: it is a *.json file
+    under results-dir with no `provenance` key, and the version guard scans
+    every *.json file there - it must skip a non-session file cleanly rather
+    than raising on the missing key."""
+    write_result(tmp_path, make_result())
+    ing.write_status_file(tmp_path / ing.DEFAULT_STATUS_FILENAME, outcome="ok")
+    ing.check_corpus_versions(tmp_path, pin=ing.FASTF1_PIN, expected_methodology=ing.METHODOLOGY_VERSION)
+
+
+def test_due_pass_ignores_the_status_file_when_scanning_for_an_existing_result(tmp_path):
+    """find_existing_result globs f'{year}_{round:02d}_*_{type}.json' - a status
+    file named _ingest_status.json can never match that pattern, but this pins
+    it down directly rather than relying on the pattern never changing."""
+    ing.write_status_file(tmp_path / ing.DEFAULT_STATUS_FILENAME, outcome="ok")
+    c = candidate(NOW - timedelta(hours=25))
+    assert ing.due_pass(c, tmp_path, NOW) == 1   # still "no file exists" -> first pass due, not confused by the status file
+
+
 # ---------------------------------------------------------------- content diff
 
 def test_identical_content_except_generated_at_is_not_a_change(tmp_path):
@@ -454,14 +473,16 @@ def test_main_dry_run_never_writes(tmp_path, monkeypatch):
 
     rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--dry-run"])
     assert rc == 0
-    assert list(tmp_path.glob("*.json")) == []
+    # dry-run writes no SESSION result file - the status file is metadata about the run, not a result, and is
+    # written even in dry-run (see the status-file tests below).
+    assert [p for p in tmp_path.glob("*.json") if p.name != ing.DEFAULT_STATUS_FILENAME] == []
 
 
-def test_main_exits_nonzero_and_writes_nothing_on_a_version_guard_failure(tmp_path, monkeypatch):
+def test_main_exits_nonzero_and_writes_no_session_file_on_a_version_guard_failure(tmp_path, monkeypatch):
     monkeypatch.setattr(ing, "check_fastf1_version", lambda: (_ for _ in ()).throw(ing.VersionGuardError("mismatch")))
     rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
     assert rc == 1
-    assert list(tmp_path.glob("*.json")) == []
+    assert [p for p in tmp_path.glob("*.json") if p.name != ing.DEFAULT_STATUS_FILENAME] == []
 
 
 def test_nothing_due_is_a_clean_zero_exit(tmp_path, monkeypatch):
@@ -472,6 +493,105 @@ def test_nothing_due_is_a_clean_zero_exit(tmp_path, monkeypatch):
     monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
     rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
     assert rc == 0
+
+
+# ---------------------------------------------------------------- status file (local-run failure visibility)
+
+def _status(tmp_path):
+    return json.loads((tmp_path / ing.DEFAULT_STATUS_FILENAME).read_text(encoding="utf-8"))
+
+
+def test_status_file_is_written_on_a_clean_run_with_nothing_due(tmp_path, monkeypatch):
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", lambda schedule: [])
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    s = _status(tmp_path)
+    assert s["outcome"] == "ok" and s["sessions"]["due"] == 0 and s["error_summary"] == []
+    assert s["fastf1_version"] and s["methodology_version"] and s["timestamp"]
+
+
+def test_status_file_reports_ok_with_session_counts_on_a_successful_run(tmp_path, monkeypatch):
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=1)]
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", lambda request, allow_missing_lap1_times: NS())
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    s = _status(tmp_path)
+    assert s["outcome"] == "ok"
+    assert s["sessions"] == {"due": 1, "updated_bookkeeping": 0, "updated_data": 1, "unchanged": 0, "failed": 0, "still_due": 0}
+    assert s["data_changed_sessions"] and "R1" in s["data_changed_sessions"][0]
+
+
+def test_status_file_reports_failed_with_error_summary_on_a_per_session_failure(tmp_path, monkeypatch):
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=1)]
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", lambda request, allow_missing_lap1_times: (_ for _ in ()).throw(ing.SAIF1Error("boom")))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    assert rc == 1
+    s = _status(tmp_path)
+    assert s["outcome"] == "failed" and s["sessions"]["failed"] == 1
+    assert s["error_summary"] and "boom" in s["error_summary"][0]["error"]
+
+
+def test_status_file_reports_rate_limited_with_remaining_count(tmp_path, monkeypatch):
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=n) for n in (1, 2, 3)]
+
+    def fake_load_session(request, allow_missing_lap1_times):
+        if request.round_number == 2:
+            raise ing.RateLimitExceededError("any API: 500 calls/h")
+        return NS()
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", fake_load_session)
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    assert rc == 3
+    s = _status(tmp_path)
+    assert s["outcome"] == "rate_limited" and s["sessions"]["still_due"] == 2
+    assert s["error_summary"][0]["remaining_due"] == 2
+
+
+def test_status_file_is_written_on_a_version_guard_failure_with_both_versions_present(tmp_path, monkeypatch):
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: (_ for _ in ()).throw(ing.VersionGuardError("3.9.0 vs 3.8.3")))
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    assert rc == 1
+    s = _status(tmp_path)
+    assert s["outcome"] == "failed"
+    assert s["error_summary"][0]["stage"] == "version_guard" and "3.9.0" in s["error_summary"][0]["error"]
+    assert s["fastf1_version"] and s["methodology_version"]
+
+
+def test_status_file_path_defaults_under_results_dir_and_is_overridable(tmp_path, monkeypatch):
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", lambda schedule: [])
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    custom = tmp_path / "elsewhere" / "status.json"
+    ing.main(["--results-dir", str(tmp_path / "results"), "--cache-dir", str(tmp_path / "cache"), "--years", "2026",
+             "--pace-seconds", "0", "--status-file", str(custom)])
+    assert custom.exists()
+    assert not (tmp_path / "results" / ing.DEFAULT_STATUS_FILENAME).exists()
 
 
 # ---------------------------------------------------------------- no secrets

@@ -19,7 +19,7 @@ import pytest
 from saif1.config import DEFAULT_RESULTS_DIR
 
 RESULTS = Path(DEFAULT_RESULTS_DIR)
-FILES = sorted(RESULTS.glob("*.json"))
+FILES = sorted(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json"))  # real session results only - excludes _ingest_status.json etc.
 pytestmark = pytest.mark.skipif(not FILES, reason="no persisted results present")
 
 

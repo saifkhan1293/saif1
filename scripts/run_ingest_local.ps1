@@ -1,0 +1,63 @@
+# Local scheduled-run wrapper for scripts/ingest_due_sessions.py.
+#
+# WHY THIS EXISTS, NOT A GITHUB ACTIONS SCHEDULE: livetiming.formula1.com
+# returns a CloudFront 403 "Request blocked" for GitHub Actions' outbound
+# (Azure) IP ranges - confirmed with three User-Agents (curl default, a
+# browser UA, and FastF1's own "BestHTTP") from two different Azure IPs, all
+# 403. TCP connect and TLS both succeeded (0.266s), so this is a WAF decision
+# on the source IP range, not a broken network path or a header problem. The
+# mirror (livetiming-mirror.fastf1.dev) answers but 404s on the real resource
+# path, so it does not serve as a working fallback here. See
+# .github/workflows/ingest.yml for the fuller record of this finding - that
+# workflow is kept, schedule disabled, specifically so nobody re-attempts
+# CI-hosted ingestion from scratch without reading why it doesn't work.
+#
+# This wrapper is invoked by a Windows Scheduled Task ("SAIF1 ingest", created
+# by scripts/register_ingest_task.ps1). It must NEVER prompt or block on
+# input - it runs unattended, possibly with no one watching.
+#
+# FAILURE VISIBILITY: there is no CI dashboard for a local run. The ingestion
+# script itself writes data/results/_ingest_status.json on every invocation -
+# success, failure, or rate-limited - and this wrapper commits it along with
+# any changed result files. That status file, not this wrapper's own exit
+# code, is the record: staleness is visible directly in its timestamp with no
+# alerting needed, and it survives the machine never waking up at all (which
+# a CI red-run signal cannot detect either).
+
+$ErrorActionPreference = "Continue"
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $repoRoot
+
+$logDir = Join-Path $repoRoot "data\ingest_logs"
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+# Keep only the last 30 local run logs - these are a convenience for debugging
+# a specific run, not the record of what happened (the committed status file
+# and the git history of data/results/ are).
+Get-ChildItem $logDir -Filter "ingest_*.log" -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending | Select-Object -Skip 30 | Remove-Item -ErrorAction SilentlyContinue
+
+$logFile = Join-Path $logDir ("ingest_{0}.log" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
+$python = Join-Path $repoRoot ".venv\Scripts\python.exe"
+$script = Join-Path $repoRoot "scripts\ingest_due_sessions.py"
+
+& $python $script --log-level INFO *>&1 | Tee-Object -FilePath $logFile | Out-Null
+$ingestExit = $LASTEXITCODE
+Add-Content -Path $logFile -Value "`n[wrapper] ingest_due_sessions.py exit code: $ingestExit"
+
+# Commit and push only if something under data/results actually changed
+# (the ingestion script's own no-noise-commit logic already avoids touching a
+# file that didn't change; this second check is the repo-level guard that
+# turns "nothing changed" into "no commit", same as the (disabled) GH workflow).
+$changed = git status --porcelain -- data/results
+if ($changed) {
+    git add data/results
+    git -c user.name="saif1-ingest-local" -c user.email="ingest-local@localhost" `
+        commit -m "ingest: local scheduled run $(Get-Date -Format o)" | Out-Null
+    git push 2>&1 | Add-Content -Path $logFile
+    Add-Content -Path $logFile -Value "[wrapper] committed and pushed: `n$changed"
+} else {
+    Add-Content -Path $logFile -Value "[wrapper] nothing changed under data/results; no commit."
+}
+
+exit $ingestExit

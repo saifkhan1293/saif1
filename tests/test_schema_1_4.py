@@ -155,7 +155,7 @@ def test_every_file_is_schema_1_4_methodology_1_7_0_with_the_new_sections():
     from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
 
     assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.4", "1.7.0")
-    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         assert data["schema_version"] == "1.4" and data["provenance"]["saif1_methodology_version"] == "1.7.0", path.name
         for key in ("gap_progression", "session_status", "fastest_lap"):
@@ -165,7 +165,7 @@ def test_every_file_is_schema_1_4_methodology_1_7_0_with_the_new_sections():
 
 
 def test_gap_arrays_are_aligned_with_position_progression_in_every_real_file():
-    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         positions = {p["driver"]: p for p in data["position_progression"]}
         gaps = {g["driver"]: g for g in data["gap_progression"]}
@@ -291,7 +291,7 @@ def test_a_lap_absent_from_excluded_laps_detail_is_green_for_every_flagged_lap_i
     import json as _json
 
     checked = 0
-    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json")):
         data = _json.loads(path.read_text(encoding="utf-8"))
         for e in data["lap_exclusions"]:
             listed = {x["lap_number"]: set(x["reasons"]) for x in e["excluded_laps_detail"]}

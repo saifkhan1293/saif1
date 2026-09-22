@@ -191,7 +191,7 @@ def test_every_real_pit_stop_has_an_in_lap_entry_so_none_is_ever_unknown():
     from saif1.config import DEFAULT_RESULTS_DIR
 
     total = 0
-    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         for stop in pit_stops_with_conditions(data):
             total += 1

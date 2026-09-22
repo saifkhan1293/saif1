@@ -1,24 +1,55 @@
 name: Ingest due sessions
 
-# Automated per-race ingestion (product milestone: see docs/api_contract.md
-# and scripts/ingest_due_sessions.py for the full design). This workflow is
-# DISPATCH-ONLY right now, pending advisor review - the schedule trigger below
-# is deliberately commented out, not deleted. Do not uncomment it without a
-# separate sign-off.
+# ============================================================================
+# THIS SCHEDULE STAYS DISABLED. DO NOT UNCOMMENT IT. READ THIS FIRST.
 #
-# WHY THE SCHEDULE MATTERS EVEN WHILE IT'S OFF: GitHub automatically disables
-# a *scheduled* workflow after 60 days with no repository activity. F1 has a
-# roughly three-month winter break, so once the cron trigger is enabled, it
-# WILL eventually get disabled and need a manual re-enable or another commit
-# to wake it up. This is exactly why scripts/ingest_due_sessions.py's due-ness
-# is computed from what is (or isn't) persisted on disk, not from how long ago
-# a previous run happened: a run resumed after any gap - a missed day or a
-# missed season - self-heals, because due-ness never depends on how much time
-# has passed since the last run, only on what state each session is in now.
+# CONFIRMED 2026-09-23: livetiming.formula1.com blocks GitHub Actions runners
+# at the WAF layer, not the network layer. A diagnostic workflow curled the
+# host directly from ubuntu-latest runners (two separate Azure outbound IPs,
+# both in GitHub's published Actions IP ranges) and got a CloudFront 403
+# "Request blocked" on every attempt:
+#   - curl's default User-Agent            -> 403
+#   - a browser User-Agent (Chrome/128 UA) -> 403
+#   - FastF1's own literal "User-Agent: BestHTTP" (what real ingestion sends,
+#     chosen by FastF1 specifically to avoid generic-tool-UA blocks)  -> 403
+# TCP connect + TLS handshake both succeeded in ~0.27s in every case - this is
+# a deliberate application-layer refusal of the source IP range, not a broken
+# path, a header problem, or something intermittent. Jolpica (api.jolpi.ca,
+# the results source) answered 200 from the same runner in the same run - only
+# the livetiming host blocks it.
+# The FastF1-maintained mirror (livetiming-mirror.fastf1.dev) IS reachable
+# from GitHub runners, but 404s on the real resource path tested - it does not
+# actually serve livetiming data there, so it is not a usable fallback. FastF1
+# itself only falls back to the mirror on an HTTP status >=400 from the
+# primary, which a 403 satisfies, but the mirror not serving the path anyway
+# is why that fallback did not produce usable data during the incident that
+# prompted this investigation.
 #
-# on:
-#   schedule:
-#     - cron: "0 6 * * *"   # daily, 06:00 UTC - left commented until reviewed
+# CONSEQUENCE: ingestion runs LOCALLY instead (Windows Task Scheduler + git
+# push - see scripts/run_ingest_local.ps1 and scripts/register_ingest_task.ps1).
+# This workflow is kept, not deleted, specifically so nobody (including a
+# future me) re-attempts CI-hosted ingestion from scratch without first
+# re-reading why it doesn't work. If you're about to uncomment the schedule
+# below: don't, until you've re-run the reachability check against whatever
+# host will actually run this and gotten a 200.
+#
+# FORWARD NOTE: when the API is eventually hosted somewhere, test THAT host's
+# outbound IP against livetiming.formula1.com before anything else. If it
+# returns 200, ingestion can move there and the local-machine dependency goes
+# away - this and the "deployment gap" noted elsewhere in the docs likely
+# share one solution. See docs/api_contract.md.
+# ============================================================================
+#
+# WHY THE SCHEDULE MATTERED EVEN WHILE IT WAS EVALUATED (kept for context):
+# GitHub automatically disables a *scheduled* workflow after 60 days with no
+# repository activity. F1 has a roughly three-month winter break, so a cron
+# trigger here would eventually get disabled and need a manual re-enable or
+# another commit to wake it up. This is exactly why
+# scripts/ingest_due_sessions.py's due-ness is computed from what is (or
+# isn't) persisted on disk (provenance.ingestion_pass), not from how long ago
+# a previous run happened - a run resumed after any gap, missed day or missed
+# season, self-heals. The same due-ness logic is what makes the local
+# scheduled run reliable too.
 on:
   workflow_dispatch: {}
 

@@ -115,7 +115,7 @@ def test_every_persisted_file_states_its_lap1_source_and_is_never_unavailable_or
     from saif1.config import DEFAULT_RESULTS_DIR
 
     seen = {}
-    for path in sorted(DEFAULT_RESULTS_DIR.glob("*.json")):
+    for path in sorted(DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         source = data["provenance"]["lap1_times_source"]
         seen[path.name] = source
