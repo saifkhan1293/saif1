@@ -47,9 +47,50 @@ def test_season_sessions_match_the_files(client):
     body = r.json()
     files = sorted(RESULTS.glob("2026_*.json"))
     assert len(body["sessions"]) == len(files) and body["year"] == 2026
-    assert set(body["sessions"][0]) == {"year", "round_number", "event_name", "session_type"}
+    assert set(body["sessions"][0]) == {
+        "year", "round_number", "event_name", "session_type",
+        "event_date", "session_date", "location", "country", "schema_version", "winner",
+    }
     rounds = [s["round_number"] for s in body["sessions"]]
     assert rounds == sorted(rounds)
+
+
+def test_season_sessions_metadata_matches_the_file(client):
+    r = client.get("/seasons/2026/sessions").json()
+    entry = next(s for s in r["sessions"] if s["round_number"] == 13)
+    doc = json.loads((RESULTS / "2026_13_italian-grand-prix_R.json").read_text(encoding="utf-8"))
+    assert entry["event_date"] == doc["session"]["event_date"]
+    assert entry["session_date"] == doc["session"]["session_date"]
+    assert entry["location"] == doc["session"]["location"]
+    assert entry["country"] == doc["session"]["country"]
+    assert entry["schema_version"] == doc["schema_version"]
+    winner_row = next(d for d in doc["drivers"] if d["finish_position"] == 1)
+    assert entry["winner"] == {"driver": winner_row["driver"], "full_name": winner_row["full_name"]}
+
+
+def test_no_null_winner_in_the_current_corpus_but_the_field_stays_nullable(client):
+    """Ruling requires reporting this rather than assuming: every one of the 107
+    persisted sessions has a classified winner. Checked here so the claim can't
+    silently go stale. The null case itself is exercised in the next test with a
+    constructed file, since no real example exists to test against."""
+    for year in client.get("/seasons").json()["seasons"]:
+        for s in client.get(f"/seasons/{year}/sessions").json()["sessions"]:
+            assert s["winner"] is not None, s
+
+
+def test_a_session_with_no_classified_winner_has_a_null_winner_field(tmp_path):
+    """No file in the real corpus has this shape (see the test above) - constructed
+    here because the contract commits to the null case regardless."""
+    doc = {
+        "schema_version": "1.4",
+        "session": {"year": 2099, "round_number": 1, "event_name": "Abandoned GP", "session_type": "R",
+                    "location": "Nowhere", "country": "Nowhere", "event_date": "2099-01-01", "session_date": "2099-01-01T00:00:00"},
+        "drivers": [{"driver": "AAA", "full_name": "A A", "finish_position": None}],
+    }
+    (tmp_path / "2099_01_abandoned-gp_R.json").write_text(json.dumps(doc), encoding="utf-8")
+    c = TestClient(create_app(tmp_path))
+    entry = c.get("/seasons/2099/sessions").json()["sessions"][0]
+    assert entry["winner"] is None
 
 
 def test_unknown_season_is_404(client):

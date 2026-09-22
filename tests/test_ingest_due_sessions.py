@@ -1,0 +1,305 @@
+"""scripts/ingest_due_sessions.py: due-ness (state-based, self-healing), the
+version guards, the content-diff / no-noise-commit rule, per-session failure
+isolation, and the no-secrets requirement. All offline - no live FastF1 calls.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("ingest_due_sessions", ROOT / "scripts" / "ingest_due_sessions.py")
+ing = importlib.util.module_from_spec(spec)
+sys.modules["ingest_due_sessions"] = ing   # dataclass field resolution needs the module registered before exec
+spec.loader.exec_module(ing)
+
+NOW = datetime(2026, 9, 22, tzinfo=timezone.utc)
+
+
+def make_result(*, year=2026, round_number=13, session_type="R", ingestion_pass=None, generated_at="2026-09-08T18:00:00+00:00", extra=None):
+    doc = {
+        "schema_version": "1.4",
+        "provenance": {"data_source": "FastF1", "fastf1_version": ing.FASTF1_PIN, "saif1_methodology_version": ing.METHODOLOGY_VERSION,
+                       "generated_at": generated_at, "session_identifier": f"{year}-{round_number:02d}-{session_type}",
+                       "lap1_times_source": "ergast", "ingestion_pass": ingestion_pass},
+        "session": {"year": year, "round_number": round_number, "event_name": "Test GP", "session_type": session_type},
+        "drivers": [{"driver": "AAA", "finish_position": 1}],
+    }
+    if extra:
+        doc.update(extra)
+    return doc
+
+
+def write_result(results_dir, doc):
+    path = results_dir / f"{doc['session']['year']}_{doc['session']['round_number']:02d}_test-gp_{doc['session']['session_type']}.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return path
+
+
+# ---------------------------------------------------------------- due-ness
+
+def candidate(session_date_utc, year=2026, round_number=13, session_type="R"):
+    return ing.DueCandidate(year=year, round_number=round_number, event_name="Test GP", session_type=session_type, session_date_utc=session_date_utc)
+
+
+def test_first_pass_due_when_no_file_and_over_24h_old(tmp_path):
+    c = candidate(NOW - timedelta(hours=25))
+    assert ing.due_pass(c, tmp_path, NOW) == 1
+
+
+def test_first_pass_not_due_under_24h(tmp_path):
+    c = candidate(NOW - timedelta(hours=23))
+    assert ing.due_pass(c, tmp_path, NOW) is None
+
+
+def test_second_pass_due_when_pass_one_file_is_a_week_old(tmp_path):
+    write_result(tmp_path, make_result(ingestion_pass=1))
+    c = candidate(NOW - timedelta(days=8))
+    assert ing.due_pass(c, tmp_path, NOW) == 2
+
+
+def test_second_pass_not_yet_due_before_seven_days(tmp_path):
+    write_result(tmp_path, make_result(ingestion_pass=1))
+    c = candidate(NOW - timedelta(days=3))
+    assert ing.due_pass(c, tmp_path, NOW) is None
+
+
+def test_a_file_with_no_ingestion_pass_field_is_treated_like_pass_one():
+    """Every file persisted before this script existed (all 107), and anything
+    from persist_season.py or a manual run, has no ingestion_pass at all - it
+    must still receive a correction pass, exactly like an explicit `1`."""
+    def run(tmp_path):
+        write_result(tmp_path, make_result(ingestion_pass=None))
+        c = candidate(NOW - timedelta(days=8))
+        return ing.due_pass(c, tmp_path, NOW)
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        assert run(Path(d)) == 2
+
+
+def test_pass_two_is_never_re_flagged(tmp_path):
+    write_result(tmp_path, make_result(ingestion_pass=2))
+    c = candidate(NOW - timedelta(days=400))
+    assert ing.due_pass(c, tmp_path, NOW) is None
+
+
+def test_the_40_day_late_first_pass_regression():
+    """The bug the advisor caught: a timestamp-window second-pass condition
+    breaks when first pass itself ran 40 days late, because generated_at ends
+    up far outside a 'within 7 days of session end' window. The fix tracks
+    which pass produced the file, not when - so this must still correctly
+    flag second pass as due, regardless of how late first pass actually ran."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        tmp_path = Path(d)
+        session_end = NOW - timedelta(days=50)
+        first_pass_ran_at = session_end + timedelta(days=40)          # first pass itself was 40 days late
+        write_result(tmp_path, make_result(ingestion_pass=1, generated_at=first_pass_ran_at.isoformat()))
+        c = candidate(session_end)
+        # 50 days after the session (>= the 7-day floor, however late first pass ran) second pass must be due.
+        assert ing.due_pass(c, tmp_path, NOW) == 2
+
+
+# ---------------------------------------------------------------- version guards
+
+def test_fastf1_version_mismatch_fails_loudly_before_anything_runs():
+    with pytest.raises(ing.VersionGuardError, match=r"3\.9\.0.*3\.8\.3|3\.8\.3.*3\.9\.0"):
+        ing.check_fastf1_version(installed_version="3.9.0", pin="3.8.3")
+
+
+def test_fastf1_version_matching_the_pin_passes():
+    ing.check_fastf1_version(installed_version="3.8.3", pin="3.8.3")
+
+
+def test_corpus_fastf1_version_mismatch_fails_loudly(tmp_path):
+    write_result(tmp_path, make_result())
+    bad = make_result(round_number=14)
+    bad["provenance"]["fastf1_version"] = "3.7.0"
+    write_result(tmp_path, bad)
+    with pytest.raises(ing.VersionGuardError, match="3.7.0"):
+        ing.check_corpus_versions(tmp_path, pin="3.8.3", expected_methodology=ing.METHODOLOGY_VERSION)
+
+
+def test_methodology_mismatch_across_files_fails_loudly(tmp_path):
+    write_result(tmp_path, make_result())
+    bad = make_result(round_number=14)
+    bad["provenance"]["saif1_methodology_version"] = "0.9.9"
+    write_result(tmp_path, bad)
+    with pytest.raises(ing.VersionGuardError, match="multiple"):
+        ing.check_corpus_versions(tmp_path, pin=ing.FASTF1_PIN, expected_methodology=ing.METHODOLOGY_VERSION)
+
+
+def test_methodology_mismatch_vs_current_code_fails_loudly(tmp_path):
+    doc = make_result()
+    doc["provenance"]["saif1_methodology_version"] = "0.1.0"
+    write_result(tmp_path, doc)
+    with pytest.raises(ing.VersionGuardError):
+        ing.check_corpus_versions(tmp_path, pin=ing.FASTF1_PIN, expected_methodology=ing.METHODOLOGY_VERSION)
+
+
+def test_a_consistent_corpus_passes_both_checks(tmp_path):
+    write_result(tmp_path, make_result())
+    write_result(tmp_path, make_result(round_number=14))
+    ing.check_corpus_versions(tmp_path, pin=ing.FASTF1_PIN, expected_methodology=ing.METHODOLOGY_VERSION)
+
+
+def test_an_empty_results_dir_passes_trivially(tmp_path):
+    ing.check_corpus_versions(tmp_path, pin=ing.FASTF1_PIN, expected_methodology=ing.METHODOLOGY_VERSION)
+
+
+# ---------------------------------------------------------------- content diff
+
+def test_identical_content_except_generated_at_is_not_a_change(tmp_path):
+    path = write_result(tmp_path, make_result(generated_at="2026-09-08T18:00:00+00:00", ingestion_pass=1))
+    new = make_result(generated_at="2026-09-08T19:00:00+00:00", ingestion_pass=1)
+    assert ing.content_changed(new, path) is False
+
+
+def test_a_pass_transition_with_identical_data_still_counts_as_a_change(tmp_path):
+    """1 -> 2 with everything else the same is real bookkeeping, not noise: it is
+    exactly what a future due-ness check depends on to stop re-flagging pass 2."""
+    path = write_result(tmp_path, make_result(ingestion_pass=1))
+    new = make_result(ingestion_pass=2)
+    assert ing.content_changed(new, path) is True
+
+
+def test_a_real_data_change_is_a_change(tmp_path):
+    path = write_result(tmp_path, make_result())
+    new = make_result(extra={"drivers": [{"driver": "AAA", "finish_position": 2}]})
+    assert ing.content_changed(new, path) is True
+
+
+def test_no_existing_file_is_always_a_change(tmp_path):
+    assert ing.content_changed(make_result(), None) is True
+
+
+# ---------------------------------------------------------------- schedule scoping
+
+def _schedule_row(round_number, event_name, event_date, *, race_date, sprint_date=None, quali_date="2026-01-02T00:00:00Z"):
+    row = {
+        "RoundNumber": round_number, "EventName": event_name, "EventDate": pd.Timestamp(event_date),
+        "Session1": "Practice 1", "Session1DateUtc": pd.Timestamp(quali_date) - pd.Timedelta("2D"),
+        "Session2": "Sprint Qualifying" if sprint_date else "Practice 2",
+        "Session2DateUtc": pd.Timestamp(quali_date) - pd.Timedelta("1D"),
+        "Session3": "Sprint" if sprint_date else "Practice 3",
+        "Session3DateUtc": pd.Timestamp(sprint_date) if sprint_date else pd.Timestamp(quali_date) - pd.Timedelta("12h"),
+        "Session4": "Qualifying", "Session4DateUtc": pd.Timestamp(quali_date),
+        "Session5": "Race", "Session5DateUtc": pd.Timestamp(race_date),
+    }
+    return row
+
+
+def test_extract_due_candidates_includes_race_and_sprint_never_qualifying_or_practice():
+    schedule = pd.DataFrame([
+        _schedule_row(1, "No-Sprint GP", "2026-03-08", race_date="2026-03-08T05:00:00Z"),
+        _schedule_row(2, "Sprint GP", "2026-03-15", race_date="2026-03-15T05:00:00Z", sprint_date="2026-03-14T04:00:00Z"),
+    ])
+    candidates = ing.extract_due_candidates(schedule)
+    kinds = {(c.round_number, c.session_type) for c in candidates}
+    assert kinds == {(1, "R"), (2, "R"), (2, "S")}
+    assert all(c.session_type in ("R", "S") for c in candidates)
+
+
+def test_extract_due_candidates_gets_the_year_and_event_name_right():
+    schedule = pd.DataFrame([_schedule_row(7, "Barcelona Grand Prix", "2026-06-14", race_date="2026-06-14T13:00:00Z")])
+    [c] = ing.extract_due_candidates(schedule)
+    assert c.year == 2026 and c.event_name == "Barcelona Grand Prix" and c.round_number == 7
+    assert c.session_date_utc.tzinfo is not None
+
+
+# ---------------------------------------------------------------- per-session isolation + reporting
+
+def test_main_isolates_one_failing_session_and_still_processes_others(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=1), candidate(NOW - timedelta(hours=48), round_number=2)]
+
+    def fake_load_session(request, allow_missing_lap1_times):
+        assert allow_missing_lap1_times is False           # the Ergast guard must never be overridden here
+        calls.append(request.round_number)
+        if request.round_number == 1:
+            raise ing.SAIF1Error("boom")
+        return NS()
+
+    def fake_build(session, request):
+        return make_result(round_number=request.round_number)
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", fake_load_session)
+    monkeypatch.setattr(ing, "build_session_result", fake_build)
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    assert rc == 1                                          # non-zero: one session failed
+    assert calls == [1, 2]                                  # round 2 still ran despite round 1 failing
+    assert (tmp_path / "2026_02_test-gp_R.json").exists()   # round 2's result was actually written
+
+
+def test_main_dry_run_never_writes(tmp_path, monkeypatch):
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(hours=48), round_number=1)]
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", lambda request, allow_missing_lap1_times: NS())
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--dry-run"])
+    assert rc == 0
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_main_exits_nonzero_and_writes_nothing_on_a_version_guard_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: (_ for _ in ()).throw(ing.VersionGuardError("mismatch")))
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    assert rc == 1
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_nothing_due_is_a_clean_zero_exit(tmp_path, monkeypatch):
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", lambda schedule: [])
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    assert rc == 0
+
+
+# ---------------------------------------------------------------- no secrets
+
+def test_the_script_reads_no_credential_shaped_environment_variable():
+    src = (ROOT / "scripts" / "ingest_due_sessions.py").read_text(encoding="utf-8")
+    assert not re.search(r"os\.environ.*(KEY|TOKEN|SECRET|PASSWORD)", src, re.IGNORECASE)
+    assert "getenv" not in src and "os.environ" not in src
+
+
+def test_the_workflow_yaml_references_no_secrets():
+    path = ROOT / ".github" / "workflows" / "ingest.yml"
+    assert path.exists(), "workflow file is required by this milestone"
+    text = path.read_text(encoding="utf-8")
+    assert "secrets." not in text
+    assert "GITHUB_TOKEN" not in text or "secrets.GITHUB_TOKEN" not in text   # default token only, never referenced as a secret
+
+
+def test_the_workflow_schedule_trigger_is_not_enabled():
+    text = (ROOT / ".github" / "workflows" / "ingest.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch" in text
+    # a live (uncommented) `schedule:` trigger key must not be present yet
+    assert not re.search(r"^\s*schedule:\s*$", text, re.MULTILINE)

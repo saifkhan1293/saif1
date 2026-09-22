@@ -1,0 +1,67 @@
+name: Ingest due sessions
+
+# Automated per-race ingestion (product milestone: see docs/api_contract.md
+# and scripts/ingest_due_sessions.py for the full design). This workflow is
+# DISPATCH-ONLY right now, pending advisor review - the schedule trigger below
+# is deliberately commented out, not deleted. Do not uncomment it without a
+# separate sign-off.
+#
+# WHY THE SCHEDULE MATTERS EVEN WHILE IT'S OFF: GitHub automatically disables
+# a *scheduled* workflow after 60 days with no repository activity. F1 has a
+# roughly three-month winter break, so once the cron trigger is enabled, it
+# WILL eventually get disabled and need a manual re-enable or another commit
+# to wake it up. This is exactly why scripts/ingest_due_sessions.py's due-ness
+# is computed from what is (or isn't) persisted on disk, not from how long ago
+# a previous run happened: a run resumed after any gap - a missed day or a
+# missed season - self-heals, because due-ness never depends on how much time
+# has passed since the last run, only on what state each session is in now.
+#
+# on:
+#   schedule:
+#     - cron: "0 6 * * *"   # daily, 06:00 UTC - left commented until reviewed
+on:
+  workflow_dispatch: {}
+
+# No secrets anywhere in this workflow. Ingestion touches no LLM and needs no
+# API key; if a future change needs one, that is a reason to stop and report,
+# not to add a secrets: block here.
+permissions:
+  contents: write
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # FastF1 is pinned to the exact release that generated the persisted
+      # corpus (see FASTF1_PIN in scripts/ingest_due_sessions.py). Installed
+      # BEFORE the editable install below so `pip install -e .`'s open
+      # `fastf1>=3.4.0` range is already satisfied and does not upgrade it.
+      # scripts/ingest_due_sessions.py verifies this pin against both the
+      # installed package and every existing persisted file before touching
+      # anything - an upgrade must be a deliberate, reviewed act.
+      - name: Install pinned FastF1
+        run: pip install fastf1==3.8.3
+
+      - name: Install project
+        run: pip install -e .
+
+      - name: Ingest due sessions
+        run: python scripts/ingest_due_sessions.py --log-level INFO
+
+      - name: Commit changed results, if any
+        run: |
+          git config user.name "saif1-ingest-bot"
+          git config user.email "actions@users.noreply.github.com"
+          if [ -n "$(git status --porcelain -- data/results)" ]; then
+            git add data/results
+            git commit -m "ingest: automated update from scheduled/manual ingestion run"
+            git push
+          else
+            echo "Nothing changed; no commit."
+          fi

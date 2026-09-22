@@ -26,16 +26,32 @@ All examples below are REAL responses from the persisted data (2023-2026, 107 se
 Ascending. Only years that have at least one persisted session.
 
 ### GET /seasons/{year}/sessions
-Every persisted session of that season (races `R` and sprints `S`), ordered by round then session type. 2026 has 19 entries; first, second and last shown:
+Every persisted session of that season (races `R` and sprints `S`), ordered by round then session type. Each entry is INDEX METADATA - it is parsed once from the session's file when that file first appears, and served from memory; it is never the full session. 2026 has 19 entries; first and last shown (real response, `winner` and metadata fields included, LIVE):
 ```json
 {"year":2026,"sessions":[
-  {"year":2026,"round_number":1,"event_name":"Australian Grand Prix","session_type":"R"},
-  {"year":2026,"round_number":2,"event_name":"Chinese Grand Prix","session_type":"R"},
+  {"year":2026,"round_number":1,"event_name":"Australian Grand Prix","session_type":"R",
+   "event_date":"2026-03-08","session_date":"2026-03-08T04:00:00",
+   "location":"Melbourne","country":"Australia","schema_version":"1.4",
+   "winner":{"driver":"NOR","full_name":"Lando Norris"}},
   ...
-  {"year":2026,"round_number":14,"event_name":"Spanish Grand Prix","session_type":"R"}
+  {"year":2026,"round_number":13,"event_name":"Italian Grand Prix","session_type":"R",
+   "event_date":"2026-09-06","session_date":"2026-09-06T13:00:00",
+   "location":"Monza","country":"Italy","schema_version":"1.4",
+   "winner":{"driver":"ANT","full_name":"Kimi Antonelli"}}
 ]}
 ```
-A round can appear twice (its `R` and its `S`). `session_type` is `"R"` or `"S"`. A season is only as complete as what has been ingested (2026 stops at round 14).
+A round can appear twice (its `R` and its `S`). `session_type` is `"R"` or `"S"`. A season is only as complete as what has been ingested (2026 stops at round 14 as of this writing).
+
+**Fields:**
+
+| Field | Meaning |
+|---|---|
+| `year`, `round_number`, `event_name`, `session_type` | As before. |
+| `event_date` | The event's calendar date, from `session.event_date` (e.g. `"2026-09-06"`). |
+| `session_date` | This specific session's date/time, from `session.session_date`. |
+| `location`, `country` | The circuit, from `session.location` / `session.country`. |
+| `schema_version` | The persisted schema version of this file (e.g. `"1.4"`). |
+| `winner` | `{driver, full_name}` of the `drivers` row with `finish_position == 1`, computed server-side (never in the frontend), or **`null`**. `null` means no row in that session's `drivers` is classified 1st - e.g. an abandoned race. **No session in the current 107-session corpus has a null winner** (checked directly, not assumed) - the field stays nullable regardless, since a future session could produce one, and the frontend must handle it. |
 
 ### GET /sessions/{year}/{round_number}/{session_type}
 One full persisted result, e.g. `/sessions/2026/13/R` (Italian GP: 297 KB; the largest session, Monaco 2026 round 6, is 448 KB; see "Session file" below). `session_type` is case sensitive: `R`, `S`.
@@ -73,7 +89,7 @@ Every session is one JSON object. Shown: what each top-level key holds, in file 
 | Key | Holds |
 |---|---|
 | `schema_version` | `"1.4"`. The persisted schema version. |
-| `provenance` | Where and when it came from: `data_source`, `fastf1_version`, `saif1_methodology_version` (`"1.7.0"`), `generated_at`, `session_identifier` (`"2026-13-R"`), `lap1_times_source` (`ergast`, `unavailable`, `not_applicable` or `unknown`; how lap-1 times were obtained). |
+| `provenance` | Where and when it came from: `data_source`, `fastf1_version`, `saif1_methodology_version` (`"1.7.0"`), `generated_at`, `session_identifier` (`"2026-13-R"`), `lap1_times_source` (`ergast`, `unavailable`, `not_applicable` or `unknown`; how lap-1 times were obtained), `ingestion_pass` (`1`, `2`, or absent/`null`). `ingestion_pass` is ingestion-only bookkeeping, unrelated to `schema_version` or `saif1_methodology_version`: it records which automated ingestion pass (first, ~24-48h after the session, or the correction pass, ~7+ days later) produced this file. Absent/`null` means the file predates automated ingestion or came from a manual run (`persist_season.py`, `investigate_race.py`) - every one of the 107 files persisted before this field existed has it absent, and such a file is treated exactly like `ingestion_pass: 1` (still eligible for a correction pass). |
 | `session` | `year`, `event_name`, `round_number`, `session_type`, `location`, `country`, `event_date` (`"2026-09-06"`), `session_date` (`"2026-09-06T13:00:00"`). |
 | `drivers` | One row per driver: `driver`, `driver_number`, `full_name`, `team`, `grid_position`, `finish_position`, `status` (`Finished`, `Retired`, ...), `points`, `laps_completed`, `finish_time_s` (winner's total time; for others the gap behind the winner; `null` if none). |
 | `race_pace` | `{"representative_race_pace": [...], "green_flag_pace": [...]}`: two lap-quality policies, one row per driver with `mean_lap_time_s`, `median_lap_time_s` (the primary statistic), `best_lap_time_s`, `usable_laps`, `total_laps`. |
@@ -108,17 +124,22 @@ Real fragments (2026 Italian GP, `/sessions/2026/13/R`):
 
 Presentation rules the data imposes: show `median_lap_time_s` before the mean; a negative `positions_gained` is a loss (display "lost 6 places", not "gained -6"); a retired driver's position change is a retirement, not an on-track loss (check `status`); qualifying is not persisted - `grid_position` is the race grid.
 
-## PROPOSED - session-list fields (not live, awaiting a ruling)
+## Ordering guarantees (LIVE) - the frontend derives rank from array position, so read this before doing that
 
-Problem: a race grid of twenty cards should not need twenty session downloads to show a winner. Proposed additions to each entry of `/seasons/{year}/sessions`, all read from the file that is already parsed once when the index is built, all selections rather than computations:
+Verified programmatically across all 107 persisted files (`tests/test_result_ordering.py` re-checks this on every test run, so a violation fails CI rather than silently shipping):
 
-| Field | Source in the persisted file | Cost at index build |
-|---|---|---|
-| `event_date` | `session.event_date` | none (a dictionary lookup) |
-| `session_date` | `session.session_date` | none |
-| `location`, `country` (the circuit) | `session.location`, `session.country` | none |
-| `winner` = `{driver, full_name, team}` | the `drivers` row with `finish_position == 1`; `null` if none | one scan of about 22 rows per file, microseconds |
-| `schema_version` (optional) | `schema_version` | none |
-| `podium` = three such objects (optional) | `drivers` rows with `finish_position` 1 to 3 | same scan |
+| Array | Guarantee |
+|---|---|
+| `drivers` | Ascending `finish_position`; unclassified drivers (`finish_position: null`) sort last. |
+| `stints`, `tyre_degradation`, `pit_stops` | Alphabetical by `driver`. |
+| `race_pace.representative_race_pace`, `race_pace.green_flag_pace`, `position_progression`, `gap_progression`, `lap_exclusions` | Same order as the top-level `drivers` array in the same file. |
+| `position_changes` | Descending `positions_gained` - biggest gain first, biggest loss last. |
+| `session_status` | Chronological by `time_s`. |
+| `track_conditions` | Chronological by `start_lap`. |
+| `race_control_messages` | **No guarantee.** Usually chronological by `time`, but not always: two files in the corpus each have exactly one out-of-order pair in the source data itself (`2023_11_hungarian-grand-prix_R.json`, `2026_07_barcelona-grand-prix_R.json`) - not a parsing bug. Sort by `time` client-side if order matters. |
+| `compound_performance` | **No guarantee.** Small (2-3 entries), no natural driver/finish key. |
+| `/seasons/{year}/sessions` | Sorted by `round_number` then `session_type` (guaranteed by the API code, not derived from file content). |
 
-No new computation, no new file reads (the file is parsed once already), and a few hundred bytes per session of memory. If a file has no `finish_position == 1` row the field is `null`, never guessed.
+## Automated ingestion - relevant to the frontend only as "data can change under you"
+
+A background job (`scripts/ingest_due_sessions.py`, currently manual/dispatch-only) ingests each new session twice: a first pass, and a correction pass about a week later that overwrites the file in place if anything changed (post-race penalties, corrected timing). A session's data at `/sessions/{year}/{round}/{type}` can therefore change between two requests days apart, even though the URL is the same. There is no versioning or change notification yet - a client that wants to detect this should compare `provenance.generated_at` across requests.

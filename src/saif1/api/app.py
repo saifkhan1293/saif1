@@ -10,10 +10,14 @@ Import discipline (same as saif1.agent.tools): this module must never import
 fastf1, anthropic or openai - it needs only the standard library, fastapi and
 saif1.config (tests/test_api.py runs the import with all three blocked).
 
-The index holds path + metadata only (year, round, event name, session type):
-each file is parsed once, the first time it is seen, and its bytes are discarded.
-A session is served by reading its file at request time. A newly ingested race
+The index holds path + metadata only (year, round, event name, session type,
+event_date, session_date, location, country, schema_version, winner): each
+file is parsed once, the first time it is seen, and its bytes are discarded. A
+session is served by reading its file at request time. A newly ingested race
 appears without a restart (directory-mtime check, see SessionStore).
+
+`winner` and the other metadata fields are documented, with a real example and
+the null case, in docs/api_contract.md.
 
     uvicorn saif1.api.app:app          (needs the optional `api` extra)
 """
@@ -66,12 +70,30 @@ class SessionStore:
         self.refresh(force=True)
 
     @staticmethod
+    def _winner(drivers: list) -> Optional[dict]:
+        """{driver, full_name} of the drivers[] row with finish_position == 1,
+        or None. Computed here, in Python, from the persisted classification -
+        never left to the frontend to derive. None means no row is classified
+        1st (e.g. an abandoned race) - not observed in the current corpus, but
+        the field stays nullable because a future session could produce one."""
+        for d in drivers:
+            if isinstance(d, dict) and d.get("finish_position") == 1:
+                return {"driver": d.get("driver"), "full_name": d.get("full_name")}
+        return None
+
+    @staticmethod
     def _read_meta(path: Path) -> Optional[tuple[tuple[int, int, str], dict]]:
         try:
             doc = json.loads(path.read_bytes())
             session = doc["session"]
             key = (int(session["year"]), int(session["round_number"]), str(session["session_type"]))
-            meta = {"year": key[0], "round_number": key[1], "event_name": session["event_name"], "session_type": key[2]}
+            meta = {
+                "year": key[0], "round_number": key[1], "event_name": session["event_name"], "session_type": key[2],
+                "event_date": session.get("event_date"), "session_date": session.get("session_date"),
+                "location": session.get("location"), "country": session.get("country"),
+                "schema_version": doc.get("schema_version"),
+                "winner": SessionStore._winner(doc.get("drivers", [])),
+            }
             return key, meta
         except (ValueError, KeyError, TypeError, OSError):
             logger.warning("Skipping %s: not a persisted SAIF1 session result", path.name)
