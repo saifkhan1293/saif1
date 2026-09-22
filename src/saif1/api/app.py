@@ -10,9 +10,10 @@ Import discipline (same as saif1.agent.tools): this module must never import
 fastf1, anthropic or openai - it needs only the standard library, fastapi and
 saif1.config (tests/test_api.py runs the import with all three blocked).
 
-The index (which sessions exist) is built ONCE, when the app is created: each
-file is read once and parsed only far enough to learn its year, round, event name
-and session type; the raw bytes are kept and served as-is.
+The index holds path + metadata only (year, round, event name, session type):
+each file is parsed once, the first time it is seen, and its bytes are discarded.
+A session is served by reading its file at request time. A newly ingested race
+appears without a restart (directory-mtime check, see SessionStore).
 
     uvicorn saif1.api.app:app          (needs the optional `api` extra)
 """
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -39,37 +41,94 @@ LOCAL_DEV_ORIGINS = (
 
 
 class SessionStore:
-    """The persisted sessions, indexed once. Read-only: nothing here writes."""
+    """The persisted sessions: an index of PATH + METADATA only. Each file is
+    parsed once (when it first appears) for its metadata and the bytes are
+    discarded; a session is served by reading its file at request time, so
+    bytes served are always the file's current bytes.
+
+    Refresh: the results directory's mtime is compared on every request (one
+    stat call). If it changed - a file was added, removed or renamed, which is
+    how ingestion changes it - the directory is rescanned and only files not yet
+    indexed are parsed. A file overwritten IN PLACE does not change the
+    directory mtime: its bytes are served fresh anyway, its indexed metadata is
+    refreshed at the next directory change or restart (ingestion should write
+    to a temp file and os.replace it, which does change the directory mtime).
+    """
 
     def __init__(self, results_dir: Path) -> None:
-        self._bytes: dict[tuple[int, int, str], bytes] = {}
+        self._dir = Path(results_dir)
+        self._paths: dict[tuple[int, int, str], Path] = {}
         self._meta: dict[tuple[int, int, str], dict] = {}
-        for path in sorted(Path(results_dir).glob("*.json")):
-            raw = path.read_bytes()
-            try:
-                session = json.loads(raw)["session"]
-                key = (int(session["year"]), int(session["round_number"]), str(session["session_type"]))
-                meta = {"year": key[0], "round_number": key[1], "event_name": session["event_name"], "session_type": key[2]}
-            except (ValueError, KeyError, TypeError):
-                logger.warning("Skipping %s: not a persisted SAIF1 session result", path.name)
-                continue
-            if key in self._bytes:
-                logger.warning("Skipping %s: duplicate of an already-indexed session %s", path.name, key)
-                continue
-            self._bytes[key] = raw
-            self._meta[key] = meta
+        self._known: dict[Path, Optional[tuple[int, int, str]]] = {}    # every file seen -> its key (None if not a session)
+        self._dir_mtime: Optional[int] = None
+        self._lock = threading.Lock()
+        self.files_parsed = 0            # cumulative; lets tests prove nothing is re-parsed
+        self.refresh(force=True)
+
+    @staticmethod
+    def _read_meta(path: Path) -> Optional[tuple[tuple[int, int, str], dict]]:
+        try:
+            doc = json.loads(path.read_bytes())
+            session = doc["session"]
+            key = (int(session["year"]), int(session["round_number"]), str(session["session_type"]))
+            meta = {"year": key[0], "round_number": key[1], "event_name": session["event_name"], "session_type": key[2]}
+            return key, meta
+        except (ValueError, KeyError, TypeError, OSError):
+            logger.warning("Skipping %s: not a persisted SAIF1 session result", path.name)
+            return None
+
+    def refresh(self, force: bool = False) -> bool:
+        """Rescan if the directory changed since the last scan. True if it rescanned."""
+        try:
+            mtime = self._dir.stat().st_mtime_ns
+        except OSError:
+            mtime = None
+        if not force and mtime == self._dir_mtime:
+            return False
+        with self._lock:
+            if not force and mtime == self._dir_mtime:
+                return False
+            on_disk = set(self._dir.glob("*.json")) if self._dir.is_dir() else set()
+            for path in on_disk - set(self._known):
+                parsed = self._read_meta(path)
+                self.files_parsed += 1
+                if parsed is not None and parsed[0] in self._paths:
+                    logger.warning("Skipping %s: duplicate of an already-indexed session %s", path.name, parsed[0])
+                    parsed = None
+                self._known[path] = parsed[0] if parsed else None
+                if parsed:
+                    self._paths[parsed[0]] = path
+                    self._meta[parsed[0]] = parsed[1]
+            for path in set(self._known) - on_disk:
+                key = self._known.pop(path)
+                if key is not None and self._paths.get(key) == path:
+                    self._paths.pop(key, None)
+                    self._meta.pop(key, None)
+            self._dir_mtime = mtime
+            return True
 
     def __len__(self) -> int:
-        return len(self._bytes)
+        self.refresh()
+        return len(self._paths)
 
     def years(self) -> list[int]:
+        self.refresh()
         return sorted({k[0] for k in self._meta})
 
     def sessions(self, year: int) -> list[dict]:
+        self.refresh()
         return [self._meta[k] for k in sorted(self._meta) if k[0] == year]
 
     def raw(self, year: int, round_number: int, session_type: str) -> Optional[bytes]:
-        return self._bytes.get((year, round_number, session_type))
+        self.refresh()
+        path = self._paths.get((year, round_number, session_type))
+        if path is None:
+            return None
+        try:
+            return path.read_bytes()
+        except OSError:                      # removed between the index check and the read
+            self.refresh(force=True)
+            return None
 
 
 def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Iterable[str] = LOCAL_DEV_ORIGINS) -> FastAPI:

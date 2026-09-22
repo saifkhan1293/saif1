@@ -1704,8 +1704,7 @@ def test_negative_change_after_losing_renders_as_a_magnitude_not_a_double_negati
 @pytest.mark.parametrize("lead,expected", [
     ("VER lost {change} places", "VER lost 6 places"),
     ("a loss of {change} places", "a loss of 6 places"),
-    ("VER dropped by {change} places", "VER dropped by 6 places"),
-    ("VER fell {change} places", "VER fell 6 places"),
+    ("VER dropped {change} places", "VER dropped 6 places"),
 ])
 def test_other_loss_words_also_render_the_magnitude(lead, expected):
     assert _rendered(lead + ".", -6).claim == expected + "."
@@ -1722,3 +1721,10 @@ def test_a_positive_value_after_losing_and_a_gain_are_untouched():
 
 def test_the_magnitude_rule_applies_with_a_decimal_format():
     assert _rendered("VER finished losing {change:.1f} seconds.", -0.75).claim == "VER finished losing 0.8 seconds."
+
+
+@pytest.mark.parametrize("lead", ["VER fell back {change} places", "VER was down {change} places", "VER fell {change} places", "VER was down on power by {change} kW"])
+def test_racing_prose_words_do_not_change_a_displayed_sign(lead):
+    """The list is deliberately narrow: "fell"/"down" are common in racing prose without meaning a loss magnitude, so
+    a value after them keeps its sign rather than being changed on lexical inference."""
+    assert _rendered(lead + ".", -6).claim == lead.replace("{change}", "-6") + "."

@@ -901,7 +901,7 @@ def _render_slot_value(label: str, value: Any, decimals: Optional[str]) -> tuple
 # render a double negative ("losing -6 places" reads as gaining six). The renderer,
 # not the prompt, owns this: the bound value stays signed; only its rendering
 # after such a word is the magnitude. Adjacent words only - no reading of meaning.
-_LOSS_LEAD = re.compile(r"\b(?:los(?:e|es|ing|t)|loss(?:es)? of|drop(?:s|ped|ping)?|fell|fall(?:s|ing)?|down)(?:\s+by)?\s*$", re.IGNORECASE)
+_LOSS_LEAD = re.compile(r"\b(?:losing|lost|loss of|dropped)\s*$", re.IGNORECASE)
 
 
 def _magnitude_after_loss_word(template_before: str, value: Any) -> Any:

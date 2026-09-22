@@ -14,7 +14,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from saif1.api.app import LOCAL_DEV_ORIGINS, create_app  # noqa: E402
+from saif1.api.app import LOCAL_DEV_ORIGINS, SessionStore, create_app  # noqa: E402
 from saif1.config import DEFAULT_RESULTS_DIR  # noqa: E402
 
 RESULTS = Path(DEFAULT_RESULTS_DIR)
@@ -99,16 +99,60 @@ def test_cors_allows_local_dev_origin_only(client):
     assert "*" not in LOCAL_DEV_ORIGINS
 
 
-def test_index_is_built_once_at_startup_not_per_request(tmp_path):
-    src = RESULTS / "2026_13_italian-grand-prix_R.json"
-    (tmp_path / src.name).write_bytes(src.read_bytes())
+def _copy(tmp_path, name):
+    src = RESULTS / name
+    (tmp_path / name).write_bytes(src.read_bytes())
+    return tmp_path / name
+
+
+def test_a_newly_ingested_race_is_served_without_a_restart(tmp_path):
+    _copy(tmp_path, "2026_13_italian-grand-prix_R.json")
     c = TestClient(create_app(tmp_path))
-    assert c.get("/seasons").json() == {"seasons": [2026]}
-    late = {"session": {"year": 2026, "round_number": 99, "event_name": "Late", "session_type": "R"}}
-    (tmp_path / "2026_99_late_R.json").write_text(json.dumps(late))
-    (tmp_path / src.name).unlink()
-    assert [s["round_number"] for s in c.get("/seasons/2026/sessions").json()["sessions"]] == [13]   # a later file is not seen
-    assert c.get("/sessions/2026/13/R").status_code == 200                                       # a removed file is still served from memory
+    assert c.get("/sessions/2026/14/R").status_code == 404
+    _copy(tmp_path, "2026_14_spanish-grand-prix_R.json")
+    assert c.get("/sessions/2026/14/R").status_code == 200
+    assert [s["round_number"] for s in c.get("/seasons/2026/sessions").json()["sessions"]] == [13, 14]
+    assert c.get("/health").json()["sessions"] == 2
+
+
+def test_a_removed_file_stops_being_served(tmp_path):
+    f = _copy(tmp_path, "2026_13_italian-grand-prix_R.json")
+    c = TestClient(create_app(tmp_path))
+    assert c.get("/sessions/2026/13/R").status_code == 200
+    f.unlink()
+    assert c.get("/sessions/2026/13/R").status_code == 404
+    assert c.get("/seasons").json() == {"seasons": []}
+
+
+def test_the_index_holds_no_file_bytes_and_serves_the_current_bytes_from_disk(tmp_path):
+    f = _copy(tmp_path, "2026_13_italian-grand-prix_R.json")
+    store = SessionStore(tmp_path)
+    assert not any(isinstance(v, (bytes, bytearray)) for v in vars(store).values())
+    assert all(isinstance(v, Path) for v in store._paths.values())
+    original = f.read_bytes()
+    assert store.raw(2026, 13, "R") == original
+    f.write_bytes(original + b" ")                      # overwritten in place: the next read is the new bytes
+    assert store.raw(2026, 13, "R") == original + b" "
+
+
+def test_each_file_is_parsed_once_not_per_request_or_per_refresh(tmp_path):
+    _copy(tmp_path, "2026_13_italian-grand-prix_R.json")
+    store = SessionStore(tmp_path)
+    assert store.files_parsed == 1
+    for _ in range(5):
+        store.years(); store.raw(2026, 13, "R")
+    assert store.files_parsed == 1
+    _copy(tmp_path, "2026_14_spanish-grand-prix_R.json")
+    store.years()
+    assert store.files_parsed == 2                       # only the new file was parsed; the first was not re-read
+
+
+def test_an_unchanged_directory_is_not_rescanned(tmp_path):
+    _copy(tmp_path, "2026_13_italian-grand-prix_R.json")
+    store = SessionStore(tmp_path)
+    assert store.refresh() is False
+    _copy(tmp_path, "2026_14_spanish-grand-prix_R.json")
+    assert store.refresh() is True and store.refresh() is False
 
 
 def test_non_session_json_is_skipped(tmp_path):
@@ -129,3 +173,8 @@ def test_response_time_for_a_full_session_file(client):
         times.append(time.perf_counter() - t)
     assert r.status_code == 200 and max(times) < 1.0
     print(f"\nTIMING {name.name}: {len(r.content)} bytes; median {sorted(times)[10] * 1000:.1f} ms, max {max(times) * 1000:.1f} ms")
+
+
+def test_trailing_slash_redirects_with_307(client):
+    r = client.get("/sessions/2026/13/R/", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"].endswith("/sessions/2026/13/R")
