@@ -39,6 +39,22 @@ Every Race; Sprint only on a sprint-format weekend (FastF1's own
 EventFormat / session-name field decides this, never guessed). Qualifying is
 out of scope per the product ruling.
 
+Only the current UTC year and the previous one are scanned for due-ness (see
+main()'s `years` default). This means 2023 and earlier seasons - anything more
+than one year old - never receive a second pass and keep an absent
+`ingestion_pass` permanently. That is intentional, not a gap: those seasons are
+settled, and this script has no reason to touch them again.
+
+WOULD UPDATE / OK IS LABELLED, NOT A BARE YES/NO
+A pass-number transition alone (e.g. `ingestion_pass` absent -> 2, confirming a
+second pass found nothing different) and an actual data correction (a
+post-race penalty, corrected timing) both mean "something differs", but they
+are not the same event, and the whole point of the second pass is to make a
+real correction visible. `classify_change()` reports which of the two it is -
+"bookkeeping" or "data", with the top-level keys that changed for the latter -
+and the run summary counts them separately, so a genuine correction is visible
+from the summary line alone rather than buried among routine confirmations.
+
 HARD GUARDS (in order, before any session is touched)
 1. FastF1 version pin: this project's persisted corpus was generated with a
    specific FastF1 release (see FASTF1_PIN below). An open dependency range in
@@ -219,21 +235,60 @@ def _without_generated_at(result: dict) -> dict:
     return copy
 
 
-def content_changed(new_result: dict, existing_path: Optional[Path]) -> bool:
-    """True if there is nothing on disk yet, or what's on disk differs from
-    new_result once generated_at (which always differs) is excluded. This is
-    what decides whether save_result runs at all - a pass-number transition
-    (1 -> 2) with everything else identical still counts as a real change,
-    since it is exactly the bookkeeping a future due-ness check depends on;
-    only a byte-for-byte-equivalent (same pass, same content) re-run is a
-    true no-op."""
+def _diff_top_level_keys(a: dict, b: dict) -> list[str]:
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+
+def classify_change(new_result: dict, existing_path: Optional[Path]) -> tuple[str, list[str]]:
+    """(kind, changed_keys), where kind is one of:
+      "none"        - nothing to write (a true no-op re-run).
+      "bookkeeping" - the ONLY difference, once generated_at is excluded, is
+                      provenance.ingestion_pass (a pass-number transition with
+                      identical data - e.g. absent -> 2 the first time a
+                      pre-ingestion file is confirmed unchanged by a real
+                      second pass). Still written (a future due-ness check
+                      depends on it being recorded), but never confused with
+                      an actual data correction.
+      "data"        - something the session actually contains differs. This is
+                      what the second pass exists to catch (post-race
+                      penalties, corrected timing) - `changed_keys` names the
+                      top-level keys that differ, so a real correction is
+                      visible from the summary alone rather than buried among
+                      routine bookkeeping updates.
+
+    Collapsing this to a bare bool was the original design; it silently
+    equated "ingestion_pass went from absent to 2" with "the classification
+    changed" - both printed as WOULD UPDATE. Distinguishing them is required
+    precisely because the second pass's whole purpose is to make a correction
+    visible as a clean diff; if every routine confirmation also reads
+    WOULD UPDATE, a genuine correction is invisible among the routine ones."""
     if existing_path is None:
-        return True
+        return "data", ["<new file>"]
     try:
         existing = json.loads(existing_path.read_text(encoding="utf-8"))
     except ValueError:
-        return True
-    return _without_generated_at(new_result) != _without_generated_at(existing)
+        return "data", ["<unparseable existing file>"]
+
+    old = _without_generated_at(existing)
+    new = _without_generated_at(new_result)
+    if old == new:
+        return "none", []
+
+    old_prov = dict(old["provenance"])
+    new_prov = dict(new["provenance"])
+    old_pass, new_pass = old_prov.pop("ingestion_pass", None), new_prov.pop("ingestion_pass", None)
+    old_rest = {k: v for k, v in old.items() if k != "provenance"}
+    new_rest = {k: v for k, v in new.items() if k != "provenance"}
+    if old_rest == new_rest and old_prov == new_prov and old_pass != new_pass:
+        return "bookkeeping", ["ingestion_pass"]
+
+    return "data", _diff_top_level_keys(old, new)
+
+
+def content_changed(new_result: dict, existing_path: Optional[Path]) -> bool:
+    """True if classify_change would write anything at all (kind != "none").
+    Kept as a simple predicate for callers that only need the yes/no answer."""
+    return classify_change(new_result, existing_path)[0] != "none"
 
 
 def _dir_size_bytes(path: Path) -> int:
@@ -293,7 +348,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("Nothing is due.")
         return 0
 
-    succeeded: list[str] = []
+    bookkeeping_updates: list[str] = []
+    data_updates: list[str] = []
     unchanged: list[str] = []
     failed: list[tuple[str, str]] = []
 
@@ -317,21 +373,29 @@ def main(argv: Optional[list[str]] = None) -> int:
         result["provenance"]["ingestion_pass"] = pass_number
         existing_path = find_existing_result(results_dir, candidate.year, candidate.round_number, candidate.session_type)
         elapsed = time.monotonic() - start
-        if not content_changed(result, existing_path):
+        kind, changed_keys = classify_change(result, existing_path)
+        if kind == "none":
             print(f"    NO CHANGE ({elapsed:.1f}s)", flush=True)
             unchanged.append(label)
             continue
+        detail = "bookkeeping only: ingestion_pass" if kind == "bookkeeping" else f"data changed: {', '.join(changed_keys)}"
+        bucket = bookkeeping_updates if kind == "bookkeeping" else data_updates
         if args.dry_run:
-            print(f"    WOULD UPDATE ({elapsed:.1f}s) - dry run, nothing written", flush=True)
-            succeeded.append(label)
+            print(f"    WOULD UPDATE ({elapsed:.1f}s) - {detail} - dry run, nothing written", flush=True)
+            bucket.append(label)
             continue
         path = save_result(result, output_dir=results_dir)
-        print(f"    OK ({elapsed:.1f}s): {path.name}", flush=True)
-        succeeded.append(label)
+        print(f"    OK ({elapsed:.1f}s): {path.name} - {detail}", flush=True)
+        bucket.append(label)
 
     cache_after = _dir_size_bytes(cache_dir)
     print(f"\n=== ingestion complete ===")
-    print(f"Due: {len(due)}  Updated: {len(succeeded)}  Unchanged: {len(unchanged)}  Failed: {len(failed)}")
+    print(f"Due: {len(due)}  Updated (bookkeeping only): {len(bookkeeping_updates)}  "
+          f"Updated (data changed): {len(data_updates)}  Unchanged: {len(unchanged)}  Failed: {len(failed)}")
+    if data_updates:
+        print("Sessions with an actual data change - review these:")
+        for label in data_updates:
+            print(f"  {label}")
     print(f"Cache directory: {cache_before / 1e6:.1f} MB -> {cache_after / 1e6:.1f} MB (+{(cache_after - cache_before) / 1e6:.1f} MB)")
     if failed:
         print("\nFailures:")

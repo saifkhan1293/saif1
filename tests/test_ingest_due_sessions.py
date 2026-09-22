@@ -182,6 +182,65 @@ def test_no_existing_file_is_always_a_change(tmp_path):
     assert ing.content_changed(make_result(), None) is True
 
 
+# --------------------------------------- classify_change: bookkeeping vs data
+
+def test_classify_change_reports_none_for_a_true_noop(tmp_path):
+    path = write_result(tmp_path, make_result(ingestion_pass=1))
+    new = make_result(ingestion_pass=1)
+    assert ing.classify_change(new, path) == ("none", [])
+
+
+def test_classify_change_labels_a_pure_pass_transition_as_bookkeeping_not_data(tmp_path):
+    """The advisor's required fix: absent/1 -> 2 with identical data must be
+    distinguishable from an actual correction, so a real correction is not
+    buried among routine second-pass confirmations in the run summary."""
+    path = write_result(tmp_path, make_result(ingestion_pass=1))
+    new = make_result(ingestion_pass=2)
+    kind, changed = ing.classify_change(new, path)
+    assert kind == "bookkeeping" and changed == ["ingestion_pass"]
+
+
+def test_classify_change_labels_a_null_ingestion_pass_transition_as_bookkeeping():
+    """Same case as above but starting from the pre-ingestion absent state,
+    since that is what every one of the 107 existing files looks like."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        tmp_path = Path(d)
+        path = write_result(tmp_path, make_result(ingestion_pass=None))
+        new = make_result(ingestion_pass=2)
+        kind, changed = ing.classify_change(new, path)
+        assert kind == "bookkeeping" and changed == ["ingestion_pass"]
+
+
+def test_classify_change_labels_an_actual_correction_as_data_and_names_the_key(tmp_path):
+    path = write_result(tmp_path, make_result(ingestion_pass=1))
+    new = make_result(ingestion_pass=2, extra={"drivers": [{"driver": "AAA", "finish_position": 2}]})
+    kind, changed = ing.classify_change(new, path)
+    assert kind == "data" and "drivers" in changed
+
+
+def test_classify_change_a_data_change_with_no_pass_transition_is_still_data(tmp_path):
+    path = write_result(tmp_path, make_result(ingestion_pass=2))
+    new = make_result(ingestion_pass=2, extra={"drivers": [{"driver": "AAA", "finish_position": 3}]})
+    kind, changed = ing.classify_change(new, path)
+    assert kind == "data" and changed == ["drivers"]
+
+
+def test_classify_change_a_new_file_is_data(tmp_path):
+    kind, changed = ing.classify_change(make_result(), None)
+    assert kind == "data" and changed == ["<new file>"]
+
+
+def test_content_changed_agrees_with_classify_change_on_the_yes_no_question(tmp_path):
+    path = write_result(tmp_path, make_result(ingestion_pass=1))
+    same = make_result(ingestion_pass=1)
+    bookkeeping = make_result(ingestion_pass=2)
+    data = make_result(ingestion_pass=1, extra={"drivers": [{"driver": "AAA", "finish_position": 2}]})
+    assert ing.content_changed(same, path) is (ing.classify_change(same, path)[0] != "none")
+    assert ing.content_changed(bookkeeping, path) is True and ing.classify_change(bookkeeping, path)[0] == "bookkeeping"
+    assert ing.content_changed(data, path) is True and ing.classify_change(data, path)[0] == "data"
+
+
 # ---------------------------------------------------------------- schedule scoping
 
 def _schedule_row(round_number, event_name, event_date, *, race_date, sprint_date=None, quali_date="2026-01-02T00:00:00Z"):
@@ -246,6 +305,46 @@ def test_main_isolates_one_failing_session_and_still_processes_others(tmp_path, 
     assert rc == 1                                          # non-zero: one session failed
     assert calls == [1, 2]                                  # round 2 still ran despite round 1 failing
     assert (tmp_path / "2026_02_test-gp_R.json").exists()   # round 2's result was actually written
+
+
+def test_main_summary_separates_bookkeeping_from_data_updates(tmp_path, monkeypatch, capsys):
+    """Two due (second-pass) sessions: round 1's underlying data is unchanged -
+    only the pass number moves 1 -> 2 (bookkeeping); round 3's classification
+    actually changed (data). Note there is no reachable "none" case through
+    main()'s normal flow: pass 1 always writes a brand-new file (kind "data",
+    "<new file>"), and a session already at pass 2 is never re-due (see
+    test_pass_two_is_never_re_flagged) - "none" only occurs re-running the
+    identical pass twice, exercised directly against classify_change() above.
+    The summary must count the two real buckets separately, and the data one
+    must be named explicitly - the whole point of the fix, not an internal
+    detail."""
+    write_result(tmp_path, make_result(round_number=1, ingestion_pass=1))
+    write_result(tmp_path, make_result(round_number=3, ingestion_pass=1))
+
+    def fake_extract(schedule):
+        return [candidate(NOW - timedelta(days=8), round_number=n) for n in (1, 3)]
+
+    def fake_build(session, request):
+        if request.round_number == 1:
+            return make_result(round_number=1)                                               # only ingestion_pass differs -> bookkeeping
+        return make_result(round_number=3, extra={"drivers": [{"driver": "AAA", "finish_position": 2}]})  # -> data
+
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", fake_extract)
+    monkeypatch.setattr(ing, "load_session", lambda request, allow_missing_lap1_times: NS())
+    monkeypatch.setattr(ing, "build_session_result", fake_build)
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "Updated (bookkeeping only): 1" in out
+    assert "Updated (data changed): 1" in out
+    assert "Unchanged: 0" in out
+    assert "data changed: drivers" in out                    # the changed top-level key is named in the per-session line
+    assert "R3" in out and "review these" in out              # the round-3 session is called out for review, not buried
 
 
 def test_main_dry_run_never_writes(tmp_path, monkeypatch):
