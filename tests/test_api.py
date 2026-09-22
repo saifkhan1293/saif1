@@ -49,7 +49,7 @@ def test_season_sessions_match_the_files(client):
     assert len(body["sessions"]) == len(files) and body["year"] == 2026
     assert set(body["sessions"][0]) == {
         "year", "round_number", "event_name", "session_type",
-        "event_date", "session_date", "location", "country", "schema_version", "winner",
+        "event_date", "session_date", "location", "country", "schema_version", "winner", "session_lap_count",
     }
     rounds = [s["round_number"] for s in body["sessions"]]
     assert rounds == sorted(rounds)
@@ -66,6 +66,7 @@ def test_season_sessions_metadata_matches_the_file(client):
     assert entry["schema_version"] == doc["schema_version"]
     winner_row = next(d for d in doc["drivers"] if d["finish_position"] == 1)
     assert entry["winner"] == {"driver": winner_row["driver"], "full_name": winner_row["full_name"]}
+    assert entry["session_lap_count"] == winner_row["laps_completed"]
 
 
 def test_no_null_winner_in_the_current_corpus_but_the_field_stays_nullable(client):
@@ -76,6 +77,21 @@ def test_no_null_winner_in_the_current_corpus_but_the_field_stays_nullable(clien
     for year in client.get("/seasons").json()["seasons"]:
         for s in client.get(f"/seasons/{year}/sessions").json()["sessions"]:
             assert s["winner"] is not None, s
+            assert s["session_lap_count"] is not None, s
+
+
+def test_session_lap_count_equals_the_winners_own_laps_completed_on_every_real_session(client):
+    """Confirms the derivation actually agrees with the value the frontend used to
+    read out of race_pace[0].total_laps (via drivers[0].laps_completed, the
+    winner's own count) on the real corpus - a robustness improvement, not a
+    behavior change, verified rather than assumed."""
+    for path in sorted(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        s = doc["session"]
+        entry = next(x for x in client.get(f"/seasons/{s['year']}/sessions").json()["sessions"]
+                     if x["round_number"] == s["round_number"] and x["session_type"] == s["session_type"])
+        winner_row = next(d for d in doc["drivers"] if d["finish_position"] == 1)
+        assert entry["session_lap_count"] == winner_row["laps_completed"], path.name
 
 
 def test_a_session_with_no_classified_winner_has_a_null_winner_field(tmp_path):
@@ -91,6 +107,25 @@ def test_a_session_with_no_classified_winner_has_a_null_winner_field(tmp_path):
     c = TestClient(create_app(tmp_path))
     entry = c.get("/seasons/2099/sessions").json()["sessions"][0]
     assert entry["winner"] is None
+    assert entry["session_lap_count"] is None    # no driver has a laps_completed value at all
+
+
+def test_session_lap_count_is_the_max_not_tied_to_the_winners_array_position(tmp_path):
+    """The point of the fix: this must work even when the winner isn't drivers[0]
+    (proving it doesn't quietly depend on array order the way race_pace[0] did)."""
+    doc = {
+        "schema_version": "1.4",
+        "session": {"year": 2099, "round_number": 2, "event_name": "Order Test GP", "session_type": "R",
+                    "location": "Nowhere", "country": "Nowhere", "event_date": "2099-01-01", "session_date": "2099-01-01T00:00:00"},
+        "drivers": [
+            {"driver": "BBB", "full_name": "B B", "finish_position": 2, "laps_completed": 55},
+            {"driver": "AAA", "full_name": "A A", "finish_position": 1, "laps_completed": 57},
+        ],
+    }
+    (tmp_path / "2099_02_order-test-gp_R.json").write_text(json.dumps(doc), encoding="utf-8")
+    c = TestClient(create_app(tmp_path))
+    entry = c.get("/seasons/2099/sessions").json()["sessions"][0]
+    assert entry["session_lap_count"] == 57
 
 
 def test_unknown_season_is_404(client):

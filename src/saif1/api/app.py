@@ -82,17 +82,44 @@ class SessionStore:
         return None
 
     @staticmethod
+    def _session_lap_count(drivers: list) -> Optional[int]:
+        """The session's lap count, or None if it cannot be determined.
+
+        No genuinely session-level lap count is persisted anywhere in the
+        schema: race_pace[*].total_laps is per DRIVER (len(that driver's own
+        laps)), and every other lap-indexed array is likewise keyed to one
+        driver. Indexing race_pace[0] (the previous frontend approach) happens
+        to work only because race_pace is ordered like drivers[] (see the
+        Ordering guarantees table) and the winner - index 0 - always completes
+        the full distance; it silently breaks if race_pace is ever empty, and
+        it is coincidence, not a session-level fact, that makes it correct at
+        all.
+
+        This instead takes max(drivers[*].laps_completed) - still ultimately a
+        per-driver field read across every driver, not a real session-level
+        count either, but robust in the ways that matter: it does not depend
+        on array order, does not single out one index, and drivers[] is
+        always present (every session has a roster) where race_pace could in
+        principle be empty. Verified equal to the winning driver's own
+        laps_completed on all 107 currently persisted sessions - see
+        docs/api_contract.md."""
+        laps = [d.get("laps_completed") for d in drivers if isinstance(d, dict) and isinstance(d.get("laps_completed"), int)]
+        return max(laps) if laps else None
+
+    @staticmethod
     def _read_meta(path: Path) -> Optional[tuple[tuple[int, int, str], dict]]:
         try:
             doc = json.loads(path.read_bytes())
             session = doc["session"]
+            drivers = doc.get("drivers", [])
             key = (int(session["year"]), int(session["round_number"]), str(session["session_type"]))
             meta = {
                 "year": key[0], "round_number": key[1], "event_name": session["event_name"], "session_type": key[2],
                 "event_date": session.get("event_date"), "session_date": session.get("session_date"),
                 "location": session.get("location"), "country": session.get("country"),
                 "schema_version": doc.get("schema_version"),
-                "winner": SessionStore._winner(doc.get("drivers", [])),
+                "winner": SessionStore._winner(drivers),
+                "session_lap_count": SessionStore._session_lap_count(drivers),
             }
             return key, meta
         except (ValueError, KeyError, TypeError, OSError):

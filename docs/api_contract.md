@@ -32,12 +32,12 @@ Every persisted session of that season (races `R` and sprints `S`), ordered by r
   {"year":2026,"round_number":1,"event_name":"Australian Grand Prix","session_type":"R",
    "event_date":"2026-03-08","session_date":"2026-03-08T04:00:00",
    "location":"Melbourne","country":"Australia","schema_version":"1.4",
-   "winner":{"driver":"NOR","full_name":"Lando Norris"}},
+   "winner":{"driver":"RUS","full_name":"George Russell"},"session_lap_count":58},
   ...
   {"year":2026,"round_number":13,"event_name":"Italian Grand Prix","session_type":"R",
    "event_date":"2026-09-06","session_date":"2026-09-06T13:00:00",
    "location":"Monza","country":"Italy","schema_version":"1.4",
-   "winner":{"driver":"ANT","full_name":"Kimi Antonelli"}}
+   "winner":{"driver":"ANT","full_name":"Kimi Antonelli"},"session_lap_count":53}
 ]}
 ```
 A round can appear twice (its `R` and its `S`). `session_type` is `"R"` or `"S"`. A season is only as complete as what has been ingested (2026 stops at round 14 as of this writing).
@@ -52,6 +52,7 @@ A round can appear twice (its `R` and its `S`). `session_type` is `"R"` or `"S"`
 | `location`, `country` | The circuit, from `session.location` / `session.country`. |
 | `schema_version` | The persisted schema version of this file (e.g. `"1.4"`). |
 | `winner` | `{driver, full_name}` of the `drivers` row with `finish_position == 1`, computed server-side (never in the frontend), or **`null`**. `null` means no row in that session's `drivers` is classified 1st - e.g. an abandoned race. **No session in the current 107-session corpus has a null winner** (checked directly, not assumed) - the field stays nullable regardless, since a future session could produce one, and the frontend must handle it. |
+| `session_lap_count` | The session's lap count, computed server-side as `max(drivers[*].laps_completed)`, or **`null`** if no driver has a `laps_completed` value. No genuinely session-level lap count is persisted anywhere in the schema (every candidate field - `race_pace[*].total_laps`, lap-indexed arrays - is per DRIVER); this is the most robust available derivation, not a stored fact. **Do not read `race_pace[0].total_laps` for this** - it depends on `race_pace` being non-empty and on array order (see Ordering guarantees) happening to put the winner first; `session_lap_count` does not. Verified equal to the winning driver's own `laps_completed` on all 107 currently persisted sessions. |
 
 ### GET /sessions/{year}/{round_number}/{session_type}
 One full persisted result, e.g. `/sessions/2026/13/R` (Italian GP: 297 KB; the largest session, Monaco 2026 round 6, is 448 KB; see "Session file" below). `session_type` is case sensitive: `R`, `S`.
