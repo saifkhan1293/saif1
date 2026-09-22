@@ -1,10 +1,20 @@
 name: Diagnose F1 livetiming reachability (throwaway)
 
-# One-off diagnostic, requested by the advisor after the 49-session catch-up
-# failed with what looked like every livetiming.formula1.com fetch failing
-# while Jolpica (results-source) fetches succeeded. Confirms or refutes "the
-# GitHub-hosted runner cannot reach livetiming.formula1.com" DIRECTLY, before
-# any architecture decision is made on an inference from a log pattern.
+# One-off diagnostic, requested by the advisor. Round 1 (root + one real path,
+# default curl User-Agent) found: livetiming.formula1.com answers with
+# CloudFront 403 "Request blocked" (TCP connect + TLS both succeeded - a WAF
+# decision, not a network block); the mirror's root 404s (host alive, nothing
+# more); Jolpica 200s.
+#
+# Round 2 adds the two follow-ups that actually decide the next step:
+#   - is the 403 keyed on User-Agent, not source IP? (curl's default UA is a
+#     common WAF trigger; FastF1 itself deliberately sends 'User-Agent:
+#     BestHTTP' - not a default requests/curl UA - specifically to avoid this)
+#   - does the MIRROR serve the real resource path (not just its root, which
+#     404s on any path)? FastF1 falls back to the mirror on any HTTP status
+#     >= 400, so a 403 from the primary should have triggered it - this either
+#     confirms the fallback works and something else is the problem, or shows
+#     the fallback itself is blocked the same way.
 #
 # No FastF1, no quota consumed, no results touched. Delete this workflow once
 # the question is settled either way.
@@ -15,45 +25,62 @@ on:
 permissions:
   contents: read
 
+env:
+  RESOURCE_PATH: "/static/2024/2024-03-02_Bahrain_Grand_Prix/2024-03-02_Race/SessionInfo.json"
+  BROWSER_UA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+  FASTF1_UA: "BestHTTP"
+
 jobs:
   diagnose:
     runs-on: ubuntu-latest
     steps:
-      - name: curl the F1 livetiming host (primary)
+      - name: TEST 1a - primary resource with a browser User-Agent
         run: |
-          echo "=== https://livetiming.formula1.com/ ==="
-          curl -sS -D - -o /tmp/body_primary --max-time 15 \
-            -w "\nHTTP_STATUS:%{http_code}\nTIME_NAMELOOKUP:%{time_namelookup}\nTIME_CONNECT:%{time_connect}\nTIME_APPCONNECT:%{time_appconnect}\nTIME_TOTAL:%{time_total}\n" \
-            "https://livetiming.formula1.com/" || echo "CURL EXIT CODE: $?"
-          echo "--- body (first 500 bytes) ---"
-          head -c 500 /tmp/body_primary; echo
-
-      - name: curl the F1 livetiming mirror (fastf1.dev fallback)
-        run: |
-          echo "=== https://livetiming-mirror.fastf1.dev/ ==="
-          curl -sS -D - -o /tmp/body_mirror --max-time 15 \
-            -w "\nHTTP_STATUS:%{http_code}\nTIME_NAMELOOKUP:%{time_namelookup}\nTIME_CONNECT:%{time_connect}\nTIME_APPCONNECT:%{time_appconnect}\nTIME_TOTAL:%{time_total}\n" \
-            "https://livetiming-mirror.fastf1.dev/" || echo "CURL EXIT CODE: $?"
-          echo "--- body (first 500 bytes) ---"
-          head -c 500 /tmp/body_mirror; echo
-
-      - name: curl a real livetiming static resource (2024 Bahrain SessionInfo.json)
-        run: |
-          echo "=== a real static resource, not just the host root ==="
-          curl -sS -D - -o /tmp/body_resource --max-time 15 \
+          echo "=== https://livetiming.formula1.com${RESOURCE_PATH}  (User-Agent: browser) ==="
+          curl -sS -D - -o /tmp/body_ua_browser --max-time 15 \
+            -H "User-Agent: ${BROWSER_UA}" \
             -w "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}\n" \
-            "https://livetiming.formula1.com/static/2024/2024-03-02_Bahrain_Grand_Prix/2024-03-02_Race/SessionInfo.json" || echo "CURL EXIT CODE: $?"
+            "https://livetiming.formula1.com${RESOURCE_PATH}" || echo "CURL EXIT CODE: $?"
           echo "--- body (first 500 bytes) ---"
-          head -c 500 /tmp/body_resource; echo
+          head -c 500 /tmp/body_ua_browser; echo
 
-      - name: curl Jolpica for comparison (results source that DID succeed in the real run)
+      - name: TEST 1b - primary resource with FastF1's own User-Agent (BestHTTP)
         run: |
-          echo "=== https://api.jolpi.ca/ergast/f1/2024/1/results.json (comparison only) ==="
-          curl -sS -D - -o /tmp/body_jolpica --max-time 15 \
+          echo "=== https://livetiming.formula1.com${RESOURCE_PATH}  (User-Agent: ${FASTF1_UA}, what real ingestion actually sends) ==="
+          curl -sS -D - -o /tmp/body_ua_fastf1 --max-time 15 \
+            -H "User-Agent: ${FASTF1_UA}" \
             -w "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}\n" \
-            "https://api.jolpi.ca/ergast/f1/2024/1/results.json" || echo "CURL EXIT CODE: $?"
-          echo "--- body (first 300 bytes) ---"
-          head -c 300 /tmp/body_jolpica; echo
+            "https://livetiming.formula1.com${RESOURCE_PATH}" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 500 bytes) ---"
+          head -c 500 /tmp/body_ua_fastf1; echo
+
+      - name: TEST 1c - primary resource with curl's default User-Agent (control, repeats round 1)
+        run: |
+          echo "=== https://livetiming.formula1.com${RESOURCE_PATH}  (User-Agent: curl default, the control) ==="
+          curl -sS -D - -o /tmp/body_ua_default --max-time 15 \
+            -w "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}\n" \
+            "https://livetiming.formula1.com${RESOURCE_PATH}" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 500 bytes) ---"
+          head -c 500 /tmp/body_ua_default; echo
+
+      - name: TEST 2a - mirror, the REAL resource path (not root)
+        run: |
+          echo "=== https://livetiming-mirror.fastf1.dev${RESOURCE_PATH}  (default UA) ==="
+          curl -sS -D - -o /tmp/body_mirror_default --max-time 15 \
+            -w "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}\n" \
+            "https://livetiming-mirror.fastf1.dev${RESOURCE_PATH}" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 500 bytes) ---"
+          head -c 500 /tmp/body_mirror_default; echo
+
+      - name: TEST 2b - mirror, the real resource path, with FastF1's own User-Agent
+        run: |
+          echo "=== https://livetiming-mirror.fastf1.dev${RESOURCE_PATH}  (User-Agent: ${FASTF1_UA}) ==="
+          curl -sS -D - -o /tmp/body_mirror_fastf1 --max-time 15 \
+            -H "User-Agent: ${FASTF1_UA}" \
+            -w "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}\n" \
+            "https://livetiming-mirror.fastf1.dev${RESOURCE_PATH}" || echo "CURL EXIT CODE: $?"
+          echo "--- body (first 500 bytes) ---"
+          head -c 500 /tmp/body_mirror_fastf1; echo
 
       - name: runner network identity (for context, not part of the verdict)
         run: |

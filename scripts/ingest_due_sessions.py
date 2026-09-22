@@ -98,6 +98,17 @@ handled separately from the per-session try/except:
     of racing to the wall and then failing a string of sessions in a fraction
     of a second each.
 
+CONSEQUENCE: A LARGE CATCH-UP IS NEVER A ONE-RUN JOB.
+This is a hard, host-independent ceiling - it applies exactly the same on
+GitHub Actions, the user's laptop, or anywhere else this script runs, because
+it is FastF1's own client-side limiter, not something a specific host imposes.
+The 49-session backlog that first surfaced this needs roughly 10-18 calls per
+session (~500-880 calls total) against a 500-calls/h budget, so it hits the
+ceiling partway through (observed: around session 27) regardless of where it
+runs. Expect a backlog that size to take two or three runs spaced about an
+hour apart, not one. Steady-state (one or two sessions a week) never comes
+close to this.
+
 NO SECRETS
 Ingestion touches no LLM and needs no API key. If a future change to this
 script would need one, stop and report rather than adding it.
