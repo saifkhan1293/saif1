@@ -4,9 +4,10 @@
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
     "saif1_methodology_version": "1.7.0",
-    "generated_at": "2026-09-21T17:58:23.475057+00:00",
+    "generated_at": "2026-09-22T20:04:52.367982+00:00",
     "session_identifier": "2026-05-R",
-    "lap1_times_source": "ergast"
+    "lap1_times_source": "ergast",
+    "ingestion_pass": 2
   },
   "session": {
     "year": 2026,
