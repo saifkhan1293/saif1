@@ -357,6 +357,18 @@ just whichever drivers `--drivers` chose to print/chart. Filename:
 same session however it was invoked overwrites the same file rather than
 creating duplicates.
 
+**Non-session files in `data/results/`** (currently just
+`_ingest_status.json`, written by `scripts/ingest_due_sessions.py` - see
+"Automated ingestion" in `docs/api_contract.md`) are prefixed with an
+underscore, which a session filename never starts with. A consumer that needs
+"every session" either matches the session filename pattern
+(`[0-9][0-9][0-9][0-9]_*.json` - what `saif1.aggregation.load_season_index`,
+`scripts/persist_season.py` and the test suite do) or reads file content and
+skips anything that doesn't parse as a session, logging that it did (what
+`saif1.api.app.SessionStore` does). The content-based check is the better
+default where you can afford it: a filename match can't tell a genuine session
+file from a malformed one, and the content check catches that too.
+
 ```jsonc
 {
   "schema_version": "1.4",

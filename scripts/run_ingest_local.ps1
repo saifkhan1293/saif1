@@ -18,11 +18,23 @@
 #
 # FAILURE VISIBILITY: there is no CI dashboard for a local run. The ingestion
 # script itself writes data/results/_ingest_status.json on every invocation -
-# success, failure, or rate-limited - and this wrapper commits it along with
-# any changed result files. That status file, not this wrapper's own exit
-# code, is the record: staleness is visible directly in its timestamp with no
-# alerting needed, and it survives the machine never waking up at all (which
-# a CI red-run signal cannot detect either).
+# success, failure, or rate-limited - and this wrapper ALWAYS checks it in
+# regardless of the ingestion script's exit code (the commit below is gated
+# only on "did anything under data/results actually change", never on
+# success/failure) - a failed run's status must reach the repo just as
+# reliably as a successful run's, or a stale timestamp becomes ambiguous
+# between "investigate this" and "the laptop was simply off". That status
+# file, not this wrapper's own exit code, is the record: staleness is visible
+# directly in its timestamp with no alerting needed, and it survives the
+# machine never waking up at all (which a CI red-run signal cannot detect
+# either).
+#
+# KNOWN PROPERTY: the scheduled task that invokes this runs only while the
+# user is logged in (LogonType Interactive - see register_ingest_task.ps1).
+# A week with no login is a week with no ingestion; StartWhenAvailable and
+# state-based due-ness make the eventual catch-up safe, but the status file's
+# timestamp will simply be a week old until then. That is expected, not a
+# failure to investigate.
 
 $ErrorActionPreference = "Continue"
 

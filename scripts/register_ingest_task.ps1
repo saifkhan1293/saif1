@@ -10,6 +10,15 @@
 #     credentials already configured for this repo, without storing a
 #     Windows account password for the task - the simpler, more reliable
 #     choice for a developer's own always-logged-in machine.
+#
+#     KNOWN PROPERTY, NOT A BUG: because of this, ingestion only runs while
+#     the user is logged in. If they do not log in for a week, NOTHING runs
+#     that week - StartWhenAvailable fires it on next logon and state-based
+#     due-ness (provenance.ingestion_pass) makes that catch-up safe, but the
+#     data stays stale until then. That is the accepted trade against storing
+#     a Windows password for the task, and it is why data/results/_ingest_
+#     status.json's timestamp matters: a week-old timestamp means exactly
+#     this - the laptop wasn't logged into, not that something is broken.
 #   - Never prompts or blocks: run_ingest_local.ps1 is run hidden
 #     ($ErrorActionPreference = "Continue" inside it, no read-host anywhere).
 #   - No new credentials of any kind - it reuses the git push access this
