@@ -134,6 +134,7 @@ Verified programmatically across all 107 persisted files (`tests/test_result_ord
 | `drivers` | Ascending `finish_position`; unclassified drivers (`finish_position: null`) sort last. |
 | `stints`, `tyre_degradation`, `pit_stops` | Alphabetical by `driver`. |
 | `race_pace.representative_race_pace`, `race_pace.green_flag_pace`, `position_progression`, `gap_progression`, `lap_exclusions` | Same order as the top-level `drivers` array in the same file. |
+| `stints`, `tyre_degradation`, `pit_stops` - **rows of the same driver** | A driver's rows are **contiguous** (never interleaved with another driver's) and **strictly ascending**: `stints` and `tyre_degradation` by `stint_number`, `pit_stops` by `in_lap`. So a driver's second pit stop always follows their first, and source order is safe to render - no client-side sort needed. `tyre_degradation` is exactly one row per stint, in the same `(driver, stint_number)` order as `stints`. **Basis: by construction, and re-verified.** `stints` are sorted on `(driver, stint_number)` in `analysis/stints.py`; `pit_stops` are built from a sort on `(Driver, LapNumber)` in `analysis/strategy.py`; `tyre_degradation` is emitted by iterating the already-sorted `stints`, so it inherits that order. Measured on all 107 sessions: 0 exceptions for each. |
 | `position_changes` | Descending `positions_gained` - biggest gain first, biggest loss last. |
 | `session_status` | Chronological by `time_s`. |
 | `track_conditions` | Chronological by `start_lap`. |

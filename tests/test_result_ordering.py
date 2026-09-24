@@ -106,3 +106,48 @@ def test_race_control_messages_ordering_exceptions_are_exactly_the_documented_tw
         if times != sorted(times):
             out_of_order_files.add(path.name)
     assert out_of_order_files == KNOWN_RACE_CONTROL_EXCEPTIONS
+
+
+# ---- within-driver ordering (rows of the SAME driver inside stints / tyre_degradation / pit_stops)
+#
+# BY CONSTRUCTION, not merely observed: stints are sorted on (driver, stint_number)
+# in analysis/stints.py; pit stops are built from a sort_values(["Driver", "LapNumber"])
+# in analysis/strategy.py; tyre_degradation is one row per stint emitted by iterating
+# the already-sorted stints list (persistence._build_tyre_degradation), so it inherits
+# that order. These tests re-verify it on every file, so an ingested file that
+# somehow broke it (or a refactor that dropped a sort) fails CI.
+
+def _by_driver(rows):
+    grouped: dict[str, list] = {}
+    for row in rows:
+        grouped.setdefault(row["driver"], []).append(row)
+    return grouped
+
+
+@pytest.mark.parametrize("field,key", [("stints", "stint_number"), ("tyre_degradation", "stint_number"), ("pit_stops", "in_lap")])
+def test_rows_of_the_same_driver_are_strictly_ascending(docs, field, key):
+    for path, d in docs:
+        for driver, rows in _by_driver(d.get(field, [])).items():
+            values = [r[key] for r in rows]
+            assert values == sorted(set(values)), (field, driver, path.name)      # ascending AND no duplicates
+
+
+def test_each_drivers_rows_are_contiguous_not_interleaved(docs):
+    """Alphabetical-by-driver plus within-driver ascending only means 'rows in source
+    order' if a driver's rows are also adjacent - pin that too."""
+    for path, d in docs:
+        for field in ("stints", "tyre_degradation", "pit_stops"):
+            seen_closed = set()
+            previous = None
+            for row in d.get(field, []):
+                if row["driver"] != previous:
+                    assert row["driver"] not in seen_closed, (field, row["driver"], path.name)
+                    if previous is not None:
+                        seen_closed.add(previous)
+                    previous = row["driver"]
+
+
+def test_tyre_degradation_is_one_row_per_stint_in_the_same_order(docs):
+    for path, d in docs:
+        assert [(r["driver"], r["stint_number"]) for r in d["tyre_degradation"]] == \
+               [(s["driver"], s["stint_number"]) for s in d["stints"]], path.name
