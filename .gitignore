@@ -30,3 +30,8 @@ dist/
 
 .ipynb_checkpoints/
 data/agent_findings_claude/
+
+# Toolchain leftovers from the frontend session's move - not project files.
+.agents/
+.claude/
+skills-lock.json
