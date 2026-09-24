@@ -1,9 +1,10 @@
 """Product track, milestone 1: a minimal READ-ONLY service over the persisted
 result files.
 
-It SERVES the persisted JSON. It does not compute, derive, aggregate or filter
-anything the analysis layer did not already produce: a session response is the
-persisted file's bytes, returned unchanged. No writes, no auth, no database, no
+It SERVES the persisted JSON. A session response is the persisted file's bytes,
+returned unchanged. The two derived responses - the session-list metadata and
+the season standings (saif1.standings) - are plain aggregations in Python over
+fields already persisted; they add no data the analysis layer did not produce. No writes, no auth, no database, no
 agent or question endpoint.
 
 Import discipline (same as saif1.agent.tools): this module must never import
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 from pathlib import Path
 from typing import Iterable, Optional
@@ -34,6 +36,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from saif1.config import DEFAULT_RESULTS_DIR
+from saif1.standings import compute_standings
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +45,26 @@ LOCAL_DEV_ORIGINS = (
     "http://localhost:3000", "http://127.0.0.1:3000",
     "http://localhost:5173", "http://127.0.0.1:5173",
 )
+
+# Extra allowed origins for a frontend served from somewhere else on the dev
+# network (e.g. the machine's LAN IP): a comma-separated list in this
+# environment variable, added to LOCAL_DEV_ORIGINS. Read when the app is
+# created - restart the server after changing it. A bare "*" is refused, and
+# every entry must be an explicit http(s) origin: this stays an allowlist.
+CORS_ORIGINS_ENV = "SAIF1_CORS_ORIGINS"
+
+
+def extra_origins_from_env(environ=None) -> tuple[str, ...]:
+    raw = (environ if environ is not None else os.environ).get(CORS_ORIGINS_ENV, "")
+    origins = []
+    for item in raw.split(","):
+        item = item.strip().rstrip("/")
+        if not item:
+            continue
+        if item == "*" or not item.startswith(("http://", "https://")) or "*" in item:
+            raise ValueError(f"{CORS_ORIGINS_ENV}: {item!r} is not an explicit http(s) origin (wildcards are refused)")
+        origins.append(item)
+    return tuple(origins)
 
 
 class SessionStore:
@@ -67,6 +90,7 @@ class SessionStore:
         self._dir_mtime: Optional[int] = None
         self._lock = threading.Lock()
         self.files_parsed = 0            # cumulative; lets tests prove nothing is re-parsed
+        self._standings_cache: dict[int, tuple[tuple, Optional[dict]]] = {}
         self.refresh(force=True)
 
     @staticmethod
@@ -168,6 +192,33 @@ class SessionStore:
         self.refresh()
         return [self._meta[k] for k in sorted(self._meta) if k[0] == year]
 
+    def standings(self, year: int) -> Optional[dict]:
+        """Season driver standings (saif1.standings), or None if the season has
+        no Race or Sprint. Cached per season, keyed on every contributing file's
+        (path, mtime, size): unlike the session list, an in-place overwrite by
+        a correction pass must show up here, because it can change points."""
+        self.refresh()
+        paths = [self._paths[k] for k in sorted(self._paths) if k[0] == year and k[2] in ("R", "S")]
+        if not paths:
+            return None
+        try:
+            signature = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in paths)
+        except OSError:
+            self.refresh(force=True)
+            return None
+        cached = self._standings_cache.get(year)
+        if cached and cached[0] == signature:
+            return cached[1]
+        docs = []
+        for p in paths:
+            try:
+                docs.append(json.loads(p.read_bytes()))
+            except (OSError, ValueError):
+                logger.warning("Standings: skipping unreadable %s", p.name)
+        result = compute_standings(year, docs)
+        self._standings_cache[year] = (signature, result)
+        return result
+
     def raw(self, year: int, round_number: int, session_type: str) -> Optional[bytes]:
         self.refresh()
         path = self._paths.get((year, round_number, session_type))
@@ -180,7 +231,9 @@ class SessionStore:
             return None
 
 
-def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Iterable[str] = LOCAL_DEV_ORIGINS) -> FastAPI:
+def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[Iterable[str]] = None) -> FastAPI:
+    if cors_origins is None:
+        cors_origins = (*LOCAL_DEV_ORIGINS, *extra_origins_from_env())
     store = SessionStore(results_dir)
     app = FastAPI(title="SAIF1 read API", version="0.1.0", description="Read-only access to persisted SAIF1 session results.")
     app.add_middleware(CORSMiddleware, allow_origins=list(cors_origins), allow_methods=["GET"], allow_headers=[], allow_credentials=False)
@@ -199,6 +252,13 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Iterable[s
         if not sessions:
             raise HTTPException(status_code=404, detail=f"No persisted sessions for season {year}")
         return {"year": year, "sessions": sessions}
+
+    @app.get("/seasons/{year}/standings")
+    def season_standings(year: int) -> dict:
+        standings = store.standings(year)
+        if standings is None:
+            raise HTTPException(status_code=404, detail=f"No persisted sessions for season {year}")
+        return standings
 
     @app.get("/sessions/{year}/{round_number}/{session_type}")
     def session(year: int, round_number: int, session_type: str) -> Response:

@@ -14,7 +14,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from saif1.api.app import LOCAL_DEV_ORIGINS, SessionStore, create_app  # noqa: E402
+from saif1.api.app import CORS_ORIGINS_ENV, LOCAL_DEV_ORIGINS, SessionStore, create_app, extra_origins_from_env  # noqa: E402
 from saif1.config import DEFAULT_RESULTS_DIR  # noqa: E402
 
 RESULTS = Path(DEFAULT_RESULTS_DIR)
@@ -157,14 +157,14 @@ def test_bad_path_types_are_rejected_not_crashed(client):
 
 
 @pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
-@pytest.mark.parametrize("url", ["/health", "/seasons", "/seasons/2026/sessions", "/sessions/2026/13/R"])
+@pytest.mark.parametrize("url", ["/health", "/seasons", "/seasons/2026/sessions", "/seasons/2026/standings", "/sessions/2026/13/R"])
 def test_no_write_methods(client, method, url):
     assert getattr(client, method)(url).status_code == 405
 
 
 def test_no_agent_or_question_endpoint(client):
     paths = set(client.app.openapi()["paths"])
-    assert paths == {"/health", "/seasons", "/seasons/{year}/sessions", "/sessions/{year}/{round_number}/{session_type}"}
+    assert paths == {"/health", "/seasons", "/seasons/{year}/sessions", "/seasons/{year}/standings", "/sessions/{year}/{round_number}/{session_type}"}
 
 
 def test_cors_allows_local_dev_origin_only(client):
@@ -254,3 +254,26 @@ def test_response_time_for_a_full_session_file(client):
 def test_trailing_slash_redirects_with_307(client):
     r = client.get("/sessions/2026/13/R/", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"].endswith("/sessions/2026/13/R")
+
+
+def test_extra_cors_origins_come_from_the_environment_and_are_added_to_the_defaults(monkeypatch, tmp_path):
+    monkeypatch.setenv(CORS_ORIGINS_ENV, "http://192.168.70.164:5173, http://192.168.70.164:3000/")
+    c = TestClient(create_app(tmp_path))
+    ok = c.get("/health", headers={"Origin": "http://192.168.70.164:5173"})
+    assert ok.headers.get("access-control-allow-origin") == "http://192.168.70.164:5173"
+    assert c.get("/health", headers={"Origin": "http://192.168.70.164:3000"}).headers.get("access-control-allow-origin")
+    assert c.get("/health", headers={"Origin": LOCAL_DEV_ORIGINS[0]}).headers.get("access-control-allow-origin") == LOCAL_DEV_ORIGINS[0]
+    other = c.get("/health", headers={"Origin": "http://192.168.70.165:5173"})   # a different LAN address is still refused
+    assert "access-control-allow-origin" not in other.headers
+
+
+def test_no_env_var_means_only_the_local_defaults(monkeypatch, tmp_path):
+    monkeypatch.delenv(CORS_ORIGINS_ENV, raising=False)
+    c = TestClient(create_app(tmp_path))
+    assert "access-control-allow-origin" not in c.get("/health", headers={"Origin": "http://192.168.70.164:5173"}).headers
+
+
+@pytest.mark.parametrize("bad", ["*", "http://*.example.com", "192.168.70.164:5173", "ftp://x"])
+def test_wildcards_and_non_origins_are_refused(bad):
+    with pytest.raises(ValueError):
+        extra_origins_from_env({CORS_ORIGINS_ENV: bad})
