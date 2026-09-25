@@ -126,6 +126,19 @@ def compare_driver_pace(laps: Laps, driver_1: str, driver_2: str) -> dict:
     """Compare representative race pace (the `representative_race_pace`
     policy) between two drivers.
 
+    WHICH COMPARISON TO USE: this recomputes both drivers' statistics from RAW
+    FastF1 laps, so it is for code that already holds a live `Laps` object -
+    today the `scripts/analyze_race.py` CLI. It is NOT the API path. For
+    anything served from persisted results, `saif1.comparison.compare_drivers`
+    is authoritative: it subtracts the persisted per-driver statistics (no
+    fastf1/pandas), carries the policy, the exclusion breakdown and the
+    same-team caveat, and is what the read API returns. The two are kept
+    consistent by construction (same subtraction, same sign convention) and by
+    a cross-check test, `tests/test_comparison.py::
+    test_persisted_comparison_agrees_with_compare_driver_pace_on_the_same_laps`,
+    which fails if they ever drift apart. Do not add features here that the API
+    comparison lacks, or the other way round, without extending that test.
+
     Returns:
         {
             "driver_1": str,

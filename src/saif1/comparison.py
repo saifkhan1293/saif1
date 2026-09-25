@@ -10,8 +10,11 @@ only API path. What it computes, though, is exactly a subtraction of two
 persisted per-driver statistics (median_lap_time_s, mean_lap_time_s under the
 `representative_race_pace` policy), so this module does that subtraction on the
 persisted values and keeps the same sign convention: a POSITIVE difference means
-driver A was SLOWER than driver B. The two agree by construction, and
-tests/test_comparison.py pins the convention and the real Bahrain 2024 figure.
+driver A was SLOWER than driver B. The two are held together by
+tests/test_comparison.py::test_persisted_comparison_agrees_with_compare_driver_pace_on_the_same_laps,
+which runs both on the same laps and fails if they drift; this module is the
+authoritative one for persisted data (compare_driver_pace is for code holding
+live FastF1 laps - see its docstring). The real Bahrain 2024 figure is also pinned.
 
 THE CAVEAT IS PART OF THE ANSWER. Race pace reflects driver pace AND track
 position, and the two cannot be separated from this data. A teammate comparison

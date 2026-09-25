@@ -223,3 +223,29 @@ def test_route_rejects_bad_requests(client):
     assert client.get("/sessions/2024/1/R/compare?driver_a=VER").status_code == 422
     assert client.get("/sessions/2024/1/R/compare").status_code == 422
     assert client.post("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER").status_code == 405
+
+
+# ------------------------------------------------------------ the duplicate: analysis.pace.compare_driver_pace
+
+def test_persisted_comparison_agrees_with_compare_driver_pace_on_the_same_laps(two_driver_race_laps):
+    """Two implementations of 'the pace difference between two drivers' exist:
+    compare_driver_pace (raw FastF1 laps, the CLI) and compare_drivers (persisted
+    values, the API). They must never drift apart, so both are run on the SAME
+    laps - the persisted race_pace rows are built by the real persistence code -
+    and their differences, sign and usable-lap counts are required to match."""
+    from saif1.analysis.pace import compare_driver_pace
+    from saif1.persistence import _build_race_pace
+
+    laps = two_driver_race_laps
+    doc = {
+        "session": {"year": 2099, "round_number": 1, "session_type": "R"},
+        "drivers": [{"driver": "VER", "team": "Red Bull Racing"}, {"driver": "HAM", "team": "Mercedes"}],
+        "race_pace": _build_race_pace(laps, ["VER", "HAM"]),
+    }
+    for first, second in (("VER", "HAM"), ("HAM", "VER")):
+        raw = compare_driver_pace(laps, first, second)
+        persisted = compare_drivers(doc, first, second)["pace"]["policies"]["representative_race_pace"]
+        assert persisted["median_difference_s"] == pytest.approx(raw["median_pace_difference_s"], abs=1e-4)
+        assert persisted["mean_difference_s"] == pytest.approx(raw["mean_pace_difference_s"], abs=1e-4)
+        assert persisted["usable_laps"] == {"a": raw["usable_laps_driver_1"], "b": raw["usable_laps_driver_2"]}
+        assert (persisted["median_difference_s"] < 0) == (raw["median_pace_difference_s"] < 0)      # same sign convention
