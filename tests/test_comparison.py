@@ -78,6 +78,10 @@ def test_a_driver_with_no_usable_laps_gives_a_null_difference_and_says_why():
     p = r["pace"]["policies"]["representative_race_pace"]
     assert p["median_difference_s"] is None and p["mean_difference_s"] is None and p["faster_by_median"] is None
     assert p["not_computable"] == {"reason": "no_usable_laps", "drivers": ["BBB"]}
+    # exactly these six fields go null, and median_and_mean_agree is null - not false - so it is boolean | null
+    assert [k for k in ("median_difference_s", "mean_difference_s", "faster_by_median", "faster_by_mean", "margin_by_median_s", "median_and_mean_agree")
+            if p[k] is None] == ["median_difference_s", "mean_difference_s", "faster_by_median", "faster_by_mean", "margin_by_median_s", "median_and_mean_agree"]
+    assert p["median_and_mean_agree"] is None and compare_drivers(make_doc(), "AAA", "BBB")["pace"]["policies"]["representative_race_pace"]["not_computable"] is None
     assert r["drivers"]["b"]["pace"]["representative_race_pace"]["total_laps"] == 57          # the rest of the comparison is still there
     assert r["drivers"]["a"]["pit_stops"]["count"] == 1
 
@@ -249,3 +253,12 @@ def test_persisted_comparison_agrees_with_compare_driver_pace_on_the_same_laps(t
         assert persisted["mean_difference_s"] == pytest.approx(raw["mean_pace_difference_s"], abs=1e-4)
         assert persisted["usable_laps"] == {"a": raw["usable_laps_driver_1"], "b": raw["usable_laps_driver_2"]}
         assert (persisted["median_difference_s"] < 0) == (raw["median_pace_difference_s"] < 0)      # same sign convention
+
+
+@real
+def test_2023_bahrain_ver_vs_per_is_the_documented_median_mean_disagreement():
+    """The example the contract quotes for why median_and_mean_agree exists."""
+    doc = json.loads((RESULTS / "2023_01_bahrain-grand-prix_R.json").read_text(encoding="utf-8"))
+    p = compare_drivers(doc, "VER", "PER")["pace"]["policies"]["representative_race_pace"]
+    assert (p["faster_by_median"], p["faster_by_mean"], p["median_and_mean_agree"]) == ("PER", "VER", False)
+    assert p["median_difference_s"] == 0.183 and p["mean_difference_s"] == -0.2316       # A = VER here, so the signs flip vs PER-first

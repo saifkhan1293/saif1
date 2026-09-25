@@ -698,6 +698,11 @@ against the same 50 entries, so generalisation to new answers is untested.
   (about $1.10-1.40); Italian GP 2026 (red flag), 11 rounds, 342k in / 16.7k out,
   **$2.13**. Cost varies roughly 2x with race complexity. The critic adds about
   $0.05 per Sonnet review.
+- **Future candidate (not built): the lap-by-lap gap BETWEEN two compared
+  drivers.** It is the question a head-to-head actually asks, but it is not
+  simply the difference of two gap-to-leader values once lapped cars are
+  involved. If built it belongs in Python (not the frontend), with that
+  complication handled explicitly.
 - **Noted for later - prompt caching (do not build yet).** The full message
   history is re-sent every round, so input grows from 9k to 36k tokens per
   round and dominates cost (the first real Claude run: about 170k input tokens
