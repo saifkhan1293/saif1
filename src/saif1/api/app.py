@@ -2,8 +2,9 @@
 result files.
 
 It SERVES the persisted JSON. A session response is the persisted file's bytes,
-returned unchanged. The two derived responses - the session-list metadata and
-the season standings (saif1.standings) - are plain aggregations in Python over
+returned unchanged. The derived responses - the session-list metadata, the
+season standings (saif1.standings) and the two-driver comparison
+(saif1.comparison) - are plain aggregations in Python over
 fields already persisted; they add no data the analysis layer did not produce. No writes, no auth, no database, no
 agent or question endpoint.
 
@@ -32,10 +33,11 @@ import threading
 from pathlib import Path
 from typing import Iterable, Optional
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from saif1.config import DEFAULT_RESULTS_DIR
+from saif1.comparison import ComparisonRefused, compare_drivers
 from saif1.standings import compute_standings
 
 logger = logging.getLogger(__name__)
@@ -266,6 +268,18 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[I
         if raw is None:
             raise HTTPException(status_code=404, detail=f"No persisted session {year} round {round_number} {session_type}")
         return Response(content=raw, media_type="application/json")
+
+    @app.get("/sessions/{year}/{round_number}/{session_type}/compare")
+    def compare(year: int, round_number: int, session_type: str,
+                driver_a: str = Query(..., min_length=2, max_length=4), driver_b: str = Query(..., min_length=2, max_length=4)) -> dict:
+        a, b = driver_a.upper(), driver_b.upper()
+        if a == b:
+            raise HTTPException(status_code=422, detail="driver_a and driver_b must be two different drivers")
+        raw = store.raw(year, round_number, session_type)
+        try:
+            return compare_drivers(json.loads(raw) if raw is not None else None, a, b)
+        except ComparisonRefused as refusal:
+            raise HTTPException(status_code=404, detail={"status": "no_data", "reason": refusal.reason, "driver": refusal.driver})
 
     return app
 

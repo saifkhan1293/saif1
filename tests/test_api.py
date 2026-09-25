@@ -164,7 +164,8 @@ def test_no_write_methods(client, method, url):
 
 def test_no_agent_or_question_endpoint(client):
     paths = set(client.app.openapi()["paths"])
-    assert paths == {"/health", "/seasons", "/seasons/{year}/sessions", "/seasons/{year}/standings", "/sessions/{year}/{round_number}/{session_type}"}
+    assert paths == {"/health", "/seasons", "/seasons/{year}/sessions", "/seasons/{year}/standings", "/sessions/{year}/{round_number}/{session_type}",
+                     "/sessions/{year}/{round_number}/{session_type}/compare"}
 
 
 def test_cors_allows_local_dev_origin_only(client):
