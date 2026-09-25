@@ -35,3 +35,6 @@ data/agent_findings_claude/
 .agents/
 .claude/
 skills-lock.json
+
+# Virtual environment (both spellings)
+venv/
