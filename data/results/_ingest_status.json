@@ -1,16 +1,18 @@
 {
-  "timestamp": "2026-09-24T14:14:15.844993+00:00",
+  "timestamp": "2026-09-29T01:20:48.432649+00:00",
   "outcome": "ok",
   "sessions": {
-    "due": 0,
+    "due": 1,
     "updated_bookkeeping": 0,
-    "updated_data": 0,
+    "updated_data": 1,
     "unchanged": 0,
     "failed": 0,
     "still_due": 0
   },
   "error_summary": [],
-  "data_changed_sessions": [],
+  "data_changed_sessions": [
+    "2026 R15 R (Azerbaijan Grand Prix, pass 1)"
+  ],
   "fastf1_version": "3.8.3",
   "methodology_version": "1.7.0"
 }
