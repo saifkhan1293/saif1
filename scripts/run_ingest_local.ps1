@@ -50,10 +50,30 @@ Get-ChildItem $logDir -Filter "ingest_*.log" -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -Skip 30 | Remove-Item -ErrorAction SilentlyContinue
 
 $logFile = Join-Path $logDir ("ingest_{0}.log" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
-$python = Join-Path $repoRoot ".venv\Scripts\python.exe"
 $script = Join-Path $repoRoot "scripts\ingest_due_sessions.py"
 
-& $python $script --log-level INFO *>&1 | Tee-Object -FilePath $logFile | Out-Null
+# RESOLVE the interpreter rather than hardcoding one spelling of the venv
+# folder - a hardcoded ".venv\Scripts\python.exe" is exactly what broke
+# silently (exit 0xC0000135-class failure, no ingestion, five days unnoticed)
+# when the venv here was renamed to "venv" on 24 Sep. Check both names; if
+# neither exists, FAIL LOUDLY (write to the log AND stderr, non-zero exit)
+# naming both paths checked, instead of letting `&` on a missing exe produce
+# a cryptic native-command error under $ErrorActionPreference = "Continue".
+$pythonCandidates = @(
+    (Join-Path $repoRoot ".venv\Scripts\python.exe"),
+    (Join-Path $repoRoot "venv\Scripts\python.exe")
+)
+$python = $pythonCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $python) {
+    $msg = "[wrapper] FATAL: no Python interpreter found. Checked:`n  " + ($pythonCandidates -join "`n  ") +
+           "`nCreate or rename the virtual environment to one of these paths, then re-run."
+    Add-Content -Path $logFile -Value $msg
+    Write-Error $msg
+    exit 1
+}
+Add-Content -Path $logFile -Value "[wrapper] using interpreter: $python"
+
+& $python $script --log-level INFO *>&1 | Tee-Object -FilePath $logFile -Append | Out-Null
 $ingestExit = $LASTEXITCODE
 Add-Content -Path $logFile -Value "`n[wrapper] ingest_due_sessions.py exit code: $ingestExit"
 
