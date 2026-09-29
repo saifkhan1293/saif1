@@ -43,6 +43,7 @@ from saif1.config import DEFAULT_RESULTS_DIR
 # Duplicated as a literal, not imported, because that script imports fastf1
 # and this module must not (see the blocked-import test below).
 INGEST_STATUS_FILENAME = "_ingest_status.json"
+from saif1.classification import classify_drivers
 from saif1.comparison import ComparisonRefused, compare_drivers
 from saif1.standings import compute_standings
 
@@ -315,6 +316,14 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[I
         if raw is None:
             raise HTTPException(status_code=404, detail=f"No persisted session {year} round {round_number} {session_type}")
         return Response(content=raw, media_type="application/json")
+
+    @app.get("/sessions/{year}/{round_number}/{session_type}/classification")
+    def classification(year: int, round_number: int, session_type: str) -> dict:
+        raw = store.raw(year, round_number, session_type)
+        if raw is None:
+            raise HTTPException(status_code=404, detail=f"No persisted session {year} round {round_number} {session_type}")
+        doc = json.loads(raw)
+        return {"session": doc["session"], "drivers": classify_drivers(doc.get("drivers", []))}
 
     @app.get("/sessions/{year}/{round_number}/{session_type}/compare")
     def compare(year: int, round_number: int, session_type: str,

@@ -34,6 +34,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from saif1.classification import classify_driver
+
 PRIMARY_POLICY = "representative_race_pace"
 POLICIES = ("representative_race_pace", "green_flag_pace")
 
@@ -109,6 +111,7 @@ def _driver_block(doc: dict, code: str) -> dict:
         "finish_position": roster.get("finish_position"),
         "positions_gained": change.get("positions_gained"),
         "status": roster.get("status"),
+        **classify_driver(roster.get("status"), roster.get("laps_completed")),
         "points": roster.get("points"),
         "laps_completed": roster.get("laps_completed"),
         "pace": {policy: _pace_block(doc, code, policy) for policy in POLICIES},

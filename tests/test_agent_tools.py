@@ -110,6 +110,17 @@ def test_get_session_summary_bahrain():
     assert "position_changes" in result.data
 
 
+def test_get_session_summary_drivers_carry_the_derived_classification_not_just_raw_status():
+    """The agent gets classification/classification_reason alongside status,
+    not a raw status it has to interpret itself - same as the read API."""
+    result = agent_tools.get_session_summary(YEAR, BAHRAIN_ROUND, "R")
+    for row in result.data["drivers"]:
+        assert row["classification"] in ("DNS", "DSQ", "CLASSIFIED", "DNF")
+        assert row["status"]                       # verbatim status is still present
+    finished = [d for d in result.data["drivers"] if d["status"] == "Finished"]
+    assert finished and all(d["classification"] == "CLASSIFIED" for d in finished)
+
+
 def test_get_session_summary_not_persisted():
     result = agent_tools.get_session_summary(YEAR, 99, "R")
     assert result.status == "no_data"

@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Literal, Optional
 
+from saif1.classification import classify_drivers
 from saif1.aggregation import SeasonIndex, load_season_index, teammate_pace_head_to_head
 from saif1.agent.measurement_notes import GAP_AGREEMENT, GAP_DEFINITION
 from saif1.analysis.pit_context import lap_conditions_for_driver, pit_stops_with_conditions
@@ -159,7 +160,12 @@ def get_session_summary(year: int, round_number: int, session_type: str) -> Tool
         status="ok",
         data={
             "session": result["session"],
-            "drivers": result["drivers"],
+            # official classification (DNS/DSQ/CLASSIFIED/DNF), derived from
+            # status + laps_completed - see saif1.classification for why this
+            # is computed rather than looked up (e.g. "Withdrew" means DNS in
+            # one session and DNF in another). The raw `status` string is
+            # still present on each row, untouched.
+            "drivers": classify_drivers(result["drivers"]),
             "track_conditions": result["track_conditions"],
             "position_changes": result["position_changes"],
             # schema 1.4: the session's stoppages are the "Aborted" entries of
