@@ -157,7 +157,7 @@ def test_bad_path_types_are_rejected_not_crashed(client):
 
 
 @pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
-@pytest.mark.parametrize("url", ["/health", "/seasons", "/seasons/2026/sessions", "/seasons/2026/standings", "/sessions/2026/13/R"])
+@pytest.mark.parametrize("url", ["/health", "/seasons", "/seasons/2026/sessions", "/seasons/2026/standings", "/sessions/2026/13/R", "/ingest-status"])
 def test_no_write_methods(client, method, url):
     assert getattr(client, method)(url).status_code == 405
 
@@ -165,7 +165,7 @@ def test_no_write_methods(client, method, url):
 def test_no_agent_or_question_endpoint(client):
     paths = set(client.app.openapi()["paths"])
     assert paths == {"/health", "/seasons", "/seasons/{year}/sessions", "/seasons/{year}/standings", "/sessions/{year}/{round_number}/{session_type}",
-                     "/sessions/{year}/{round_number}/{session_type}/compare"}
+                     "/sessions/{year}/{round_number}/{session_type}/compare", "/ingest-status"}
 
 
 def test_cors_allows_local_dev_origin_only(client):
@@ -278,3 +278,51 @@ def test_no_env_var_means_only_the_local_defaults(monkeypatch, tmp_path):
 def test_wildcards_and_non_origins_are_refused(bad):
     with pytest.raises(ValueError):
         extra_origins_from_env({CORS_ORIGINS_ENV: bad})
+
+
+def test_ingest_status_route_serves_the_real_status_file(client):
+    import json as _json
+    status_path = RESULTS / "_ingest_status.json"
+    if not status_path.exists():
+        pytest.skip("no _ingest_status.json present")
+    on_disk = _json.loads(status_path.read_text(encoding="utf-8"))
+    body = client.get("/ingest-status").json()
+    assert body["timestamp"] == on_disk["timestamp"] and body["outcome"] == on_disk["outcome"]
+    assert isinstance(body["age_seconds"], (int, float)) and body["age_seconds"] >= 0
+    assert isinstance(body["age"], str) and body["age"]
+
+
+def test_ingest_status_404s_when_no_status_file_exists(tmp_path):
+    c = TestClient(create_app(tmp_path))
+    r = c.get("/ingest-status")
+    assert r.status_code == 404
+
+
+def test_ingest_status_age_is_derived_fresh_not_cached(tmp_path, monkeypatch):
+    import json as _json
+    from datetime import datetime, timedelta, timezone
+    old = (datetime.now(timezone.utc) - timedelta(days=5, hours=3)).isoformat()
+    (tmp_path / "_ingest_status.json").write_text(_json.dumps({"timestamp": old, "outcome": "ok", "sessions": {}}), encoding="utf-8")
+    c = TestClient(create_app(tmp_path))
+    body = c.get("/ingest-status").json()
+    assert body["age_seconds"] > 5 * 86400
+    assert "5 day" in body["age"]
+
+
+def test_ingest_status_with_a_malformed_or_missing_timestamp_still_returns_the_rest(tmp_path):
+    import json as _json
+    (tmp_path / "_ingest_status.json").write_text(_json.dumps({"outcome": "ok", "sessions": {}}), encoding="utf-8")
+    c = TestClient(create_app(tmp_path))
+    body = c.get("/ingest-status").json()
+    assert body["outcome"] == "ok" and body["age_seconds"] is None and body["age"] is None
+
+
+def test_ingest_status_reads_the_file_fresh_on_every_request_not_cached_at_store_creation(tmp_path):
+    import json as _json
+    import time
+    (tmp_path / "_ingest_status.json").write_text(_json.dumps({"timestamp": "2020-01-01T00:00:00+00:00", "outcome": "failed", "sessions": {}}), encoding="utf-8")
+    c = TestClient(create_app(tmp_path))
+    assert c.get("/ingest-status").json()["outcome"] == "failed"
+    time.sleep(0.01)
+    (tmp_path / "_ingest_status.json").write_text(_json.dumps({"timestamp": "2020-01-01T00:00:00+00:00", "outcome": "ok", "sessions": {}}), encoding="utf-8")
+    assert c.get("/ingest-status").json()["outcome"] == "ok"

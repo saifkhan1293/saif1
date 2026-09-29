@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -37,10 +38,49 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from saif1.config import DEFAULT_RESULTS_DIR
+
+# Written by scripts/ingest_due_sessions.py (DEFAULT_STATUS_FILENAME there).
+# Duplicated as a literal, not imported, because that script imports fastf1
+# and this module must not (see the blocked-import test below).
+INGEST_STATUS_FILENAME = "_ingest_status.json"
 from saif1.comparison import ComparisonRefused, compare_drivers
 from saif1.standings import compute_standings
 
 logger = logging.getLogger(__name__)
+
+
+def _humanize_age(seconds: float) -> str:
+    """"5 days, 3 hours ago"-style text, coarse (two units) on purpose - the
+    point is to be glanceable, not precise to the minute."""
+    seconds = max(0, int(seconds))
+    days, rem = divmod(seconds, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes = rem // 60
+    parts = [(days, "day"), (hours, "hour"), (minutes, "minute")]
+    parts = [(n, u) for n, u in parts if n > 0]
+    if not parts:
+        return "just now"
+    n, u = parts[0]
+    return f"{n} {u}{'s' if n != 1 else ''} ago"
+
+
+def read_ingest_status(results_dir: Path) -> Optional[dict]:
+    """The last-known outcome of scripts/ingest_due_sessions.py, with derived
+    age fields - or None if it has never run against this results_dir. This is
+    a direct file read (no SessionStore caching): the status file is small,
+    read only when this endpoint is called, and must never show a cached age
+    from an earlier request."""
+    path = Path(results_dir) / INGEST_STATUS_FILENAME
+    try:
+        status = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        ts = datetime.fromisoformat(status["timestamp"])
+    except (KeyError, TypeError, ValueError):
+        return {**status, "age_seconds": None, "age": None}
+    age_seconds = (datetime.now(timezone.utc) - ts).total_seconds()
+    return {**status, "age_seconds": age_seconds, "age": _humanize_age(age_seconds)}
 
 # Local frontend development only. Never "*".
 LOCAL_DEV_ORIGINS = (
@@ -243,6 +283,13 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[I
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok", "sessions": len(store)}
+
+    @app.get("/ingest-status")
+    def ingest_status() -> dict:
+        status = read_ingest_status(results_dir)
+        if status is None:
+            raise HTTPException(status_code=404, detail="No ingestion has run against this results directory yet.")
+        return status
 
     @app.get("/seasons")
     def seasons() -> dict:
