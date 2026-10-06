@@ -39,6 +39,50 @@
 $ErrorActionPreference = "Continue"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+
+# ATTEMPT MARKER - the very first thing this script does, before anything that
+# can throw or be killed (interpreter resolution, logging, git, Python).
+# WHY: the status file (_ingest_status.json) is written by the Python script,
+# so a run that dies before Python starts - or that powershell.exe itself is
+# killed during - leaves it UNTOUCHED, and "last run" silently means "last
+# SUCCESSFUL run": a string of dead runs looks exactly like a quiet period with
+# nothing due. This marker records that an attempt STARTED, and how far it got
+# (stage), so "started but never completed" is visible instead of invisible.
+# It is local-only (gitignored - see .gitignore) and served by GET
+# /ingest-status as `last_attempt`. Written without a BOM so json.loads can
+# read it; every write is wrapped so the marker can never itself break the run.
+$attemptFile = Join-Path $repoRoot "data\results\_ingest_attempt.json"
+$script:startedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss") + "+00:00"
+$script:previousIncomplete = $false
+$script:previousStartedAt = $null
+try {
+    if (Test-Path $attemptFile) {
+        $prev = Get-Content $attemptFile -Raw | ConvertFrom-Json
+        if ($prev -and -not $prev.completed_at) {
+            $script:previousIncomplete = $true
+            $script:previousStartedAt = $prev.started_at
+        }
+    }
+} catch { }
+
+function Write-Attempt([string]$stage, $exitCode = $null, [bool]$completed = $false) {
+    try {
+        $doc = [ordered]@{
+            started_at                  = $script:startedAt
+            stage                       = $stage
+            completed_at                = $null
+            exit_code                   = $exitCode
+            pid                         = $PID
+            previous_attempt_incomplete = $script:previousIncomplete
+            previous_attempt_started_at = $script:previousStartedAt
+        }
+        if ($completed) { $doc.completed_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss") + "+00:00" }
+        New-Item -ItemType Directory -Force -Path (Split-Path $attemptFile) | Out-Null
+        [System.IO.File]::WriteAllText($attemptFile, ($doc | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
+    } catch { }
+}
+Write-Attempt "started"
+
 Set-Location $repoRoot
 
 $logDir = Join-Path $repoRoot "data\ingest_logs"
@@ -68,13 +112,16 @@ if (-not $python) {
     $msg = "[wrapper] FATAL: no Python interpreter found. Checked:`n  " + ($pythonCandidates -join "`n  ") +
            "`nCreate or rename the virtual environment to one of these paths, then re-run."
     Add-Content -Path $logFile -Value $msg
+    Write-Attempt "failed_no_interpreter" 1 $true
     Write-Error $msg
     exit 1
 }
+Write-Attempt "interpreter_resolved"
 Add-Content -Path $logFile -Value "[wrapper] using interpreter: $python"
 
 & $python $script --log-level INFO *>&1 | Tee-Object -FilePath $logFile -Append | Out-Null
 $ingestExit = $LASTEXITCODE
+Write-Attempt "ingest_finished" $ingestExit
 Add-Content -Path $logFile -Value "`n[wrapper] ingest_due_sessions.py exit code: $ingestExit"
 
 # Commit and push only if something under data/results actually changed
@@ -92,4 +139,5 @@ if ($changed) {
     Add-Content -Path $logFile -Value "[wrapper] nothing changed under data/results; no commit."
 }
 
+Write-Attempt "completed" $ingestExit $true
 exit $ingestExit

@@ -38,3 +38,6 @@ skills-lock.json
 
 # Virtual environment (both spellings)
 venv/
+
+# Local run-attempt marker written by scripts/run_ingest_local.ps1 (served by /ingest-status; never committed).
+data/results/_ingest_attempt.json

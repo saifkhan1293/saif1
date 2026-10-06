@@ -267,6 +267,20 @@ Every ingestion run, success or failure, writes `data/results/_ingest_status.jso
 ```
 `outcome` is `"ok"`, `"failed"` or `"rate_limited"` (see `scripts/ingest_due_sessions.py`). **404** (plain-text detail, no `status`/`reason` envelope - this is infrastructure metadata, not a data query) if ingestion has never run against this results directory at all. `age_seconds`/`age` are `null` if the status file's own `timestamp` field is missing or unparseable, though every file this project writes has one. Read fresh from disk on every request, never cached, so it never shows a stale age from an earlier call.
 
+**`last_attempt` - did a scheduled run even START? (added after the second silent failure.)** The status file above is written by the Python script, so a run that dies EARLIER (the wrapper killed at launch, the interpreter missing, the machine going back to sleep) leaves it untouched: `age` then means "time since the last SUCCESSFUL run", and a string of dead runs looks exactly like a quiet period with nothing due. So the scheduled wrapper writes a marker as its very first action and updates it as it goes; this endpoint returns it as `last_attempt` (or `null` if the marker has never been written):
+
+```json
+"last_attempt":{"started_at":"2026-10-06T14:18:18+00:00","stage":"started","completed_at":null,"exit_code":null,
+  "pid":5120,"previous_attempt_incomplete":false,"previous_attempt_started_at":null,
+  "state":"incomplete","never_completed":true,"age_seconds":3600.2,"age":"1 hour ago"}
+```
+- `stage`: `started` -> `interpreter_resolved` -> `ingest_finished` -> `completed`, or `failed_no_interpreter`. It names how far the run got before dying.
+- `state`: `"completed"` (the wrapper reached its end - this says nothing about success; read `exit_code`, 0 = ok) or `"incomplete"` (started, no `completed_at`).
+- **`never_completed: true`** = incomplete AND started more than 30 minutes ago, so it cannot just be a run in progress (a large catch-up can take ~25 minutes). **This is the field that means "a run started and died."** Surface it prominently, next to `age`.
+- `previous_attempt_incomplete` / `previous_attempt_started_at`: set on the NEXT run when the one before it never completed, so a death is still on record after a later run succeeds.
+- If there is no status file but there is a marker, the response is 200 with `outcome: null`, `timestamp: null` and the `last_attempt` - attempts without a single success is exactly the case worth showing, not a 404.
+- The marker is local-only (gitignored, never committed): it is real only where the API runs on the same machine as the ingestion task, which is how this project is deployed today. If the API is ever hosted elsewhere it will be `null` there.
+
 **THIS IS THE STALENESS SIGNAL — SURFACE IT, DO NOT JUST STORE IT.** The status file is the only thing that told anyone ingestion had silently failed for five days (24-29 Sep 2026, a venv rename broke the local scheduled task's interpreter path): the timestamp was correct throughout, but nothing rendered it, so nobody looked until a race the user had watched was missing from the site. Render `age` (or compute your own threshold off `age_seconds`) somewhere a visitor will see it by default - a quiet "data updated N ago" line that reads as wrong once N is large - not behind a settings page nobody opens.
 
 **Deployment gap (noted, not built):** ingestion commits results to this git repo; a deployed API instance needs to either pull new commits periodically or read from shared storage. Not designed yet - see the forward note above, since it may share a solution with the CI-reachability problem.

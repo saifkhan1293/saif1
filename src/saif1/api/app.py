@@ -43,6 +43,12 @@ from saif1.config import DEFAULT_RESULTS_DIR
 # Duplicated as a literal, not imported, because that script imports fastf1
 # and this module must not (see the blocked-import test below).
 INGEST_STATUS_FILENAME = "_ingest_status.json"
+# Written by scripts/run_ingest_local.ps1 at the very start of every scheduled
+# attempt (local only, gitignored): proof that a run STARTED, and how far it got.
+INGEST_ATTEMPT_FILENAME = "_ingest_attempt.json"
+# An attempt that started but has no completed_at is "incomplete"; past this age
+# it is flagged never_completed (a long catch-up can legitimately run ~25 min).
+ATTEMPT_RUNNING_GRACE_SECONDS = 1800
 from saif1.classification import classify_drivers
 from saif1.comparison import ComparisonRefused, compare_drivers
 from saif1.standings import compute_standings
@@ -65,23 +71,52 @@ def _humanize_age(seconds: float) -> str:
     return f"{n} {u}{'s' if n != 1 else ''} ago"
 
 
+def _read_last_attempt(results_dir: Path) -> Optional[dict]:
+    """The wrapper's attempt marker with derived fields, or None if there is no
+    marker (the wrapper has not run since the marker was introduced). The point
+    of the marker: the status file only changes when the Python script runs, so
+    a run that dies earlier leaves it untouched - and `state: "incomplete"` here
+    is the evidence that something started and never finished."""
+    try:
+        attempt = json.loads((Path(results_dir) / INGEST_ATTEMPT_FILENAME).read_text(encoding="utf-8"))
+        started = datetime.fromisoformat(attempt["started_at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    age_seconds = (datetime.now(timezone.utc) - started).total_seconds()
+    completed = bool(attempt.get("completed_at"))
+    return {
+        **attempt,
+        "state": "completed" if completed else "incomplete",
+        "age_seconds": age_seconds,
+        "age": _humanize_age(age_seconds),
+        # started, never finished, and old enough that it cannot just be a run in progress
+        "never_completed": (not completed) and age_seconds > ATTEMPT_RUNNING_GRACE_SECONDS,
+    }
+
+
 def read_ingest_status(results_dir: Path) -> Optional[dict]:
     """The last-known outcome of scripts/ingest_due_sessions.py, with derived
-    age fields - or None if it has never run against this results_dir. This is
-    a direct file read (no SessionStore caching): the status file is small,
-    read only when this endpoint is called, and must never show a cached age
-    from an earlier request."""
+    age fields, plus `last_attempt` (the wrapper's start marker, or null) - or
+    None if there is no status file for this results_dir. This is a direct file
+    read (no SessionStore caching): both files are small, read only when this
+    endpoint is called, and must never show a cached age from an earlier request."""
     path = Path(results_dir) / INGEST_STATUS_FILENAME
     try:
         status = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
+        # No status file. If an attempt marker exists, runs HAVE been attempted and
+        # never produced a status - exactly the case worth showing, not a 404.
+        attempt = _read_last_attempt(results_dir)
+        if attempt is None:
+            return None
+        return {"timestamp": None, "outcome": None, "age_seconds": None, "age": None, "last_attempt": attempt}
+    last_attempt = _read_last_attempt(results_dir)
     try:
         ts = datetime.fromisoformat(status["timestamp"])
     except (KeyError, TypeError, ValueError):
-        return {**status, "age_seconds": None, "age": None}
+        return {**status, "age_seconds": None, "age": None, "last_attempt": last_attempt}
     age_seconds = (datetime.now(timezone.utc) - ts).total_seconds()
-    return {**status, "age_seconds": age_seconds, "age": _humanize_age(age_seconds)}
+    return {**status, "age_seconds": age_seconds, "age": _humanize_age(age_seconds), "last_attempt": last_attempt}
 
 # Local frontend development only. Never "*".
 LOCAL_DEV_ORIGINS = (
