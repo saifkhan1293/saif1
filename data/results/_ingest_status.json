@@ -1,16 +1,19 @@
 {
-  "timestamp": "2026-10-11T04:00:20.273895+00:00",
+  "timestamp": "2026-10-12T22:45:01.218386+00:00",
   "outcome": "ok",
   "sessions": {
-    "due": 0,
-    "updated_bookkeeping": 0,
-    "updated_data": 0,
+    "due": 3,
+    "updated_bookkeeping": 1,
+    "updated_data": 2,
     "unchanged": 0,
     "failed": 0,
     "still_due": 0
   },
   "error_summary": [],
-  "data_changed_sessions": [],
+  "data_changed_sessions": [
+    "2026 R17 R (Singapore Grand Prix, pass 1)",
+    "2026 R17 S (Singapore Grand Prix, pass 1)"
+  ],
   "fastf1_version": "3.8.3",
   "methodology_version": "1.7.0"
 }
