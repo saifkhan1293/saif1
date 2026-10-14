@@ -182,5 +182,5 @@ def test_route_404s_for_an_unknown_session(client):
 @real
 def test_comparison_endpoint_also_carries_classification(client):
     body = client.get("/sessions/2023/1/R/compare?driver_a=VER&driver_b=PER").json()
-    assert body["drivers"]["a"]["classification"] == "CLASSIFIED"
-    assert body["drivers"]["a"]["status"] == "Finished"          # verbatim status still present, unchanged
+    assert body["drivers"][0]["classification"] == "CLASSIFIED"
+    assert body["drivers"][0]["status"] == "Finished"          # verbatim status still present, unchanged

@@ -10,11 +10,21 @@ only API path. What it computes, though, is exactly a subtraction of two
 persisted per-driver statistics (median_lap_time_s, mean_lap_time_s under the
 `representative_race_pace` policy), so this module does that subtraction on the
 persisted values and keeps the same sign convention: a POSITIVE difference means
-driver A was SLOWER than driver B. The two are held together by
+the first driver of a pair was SLOWER than the second. The two are held together by
 tests/test_comparison.py::test_persisted_comparison_agrees_with_compare_driver_pace_on_the_same_laps,
 which runs both on the same laps and fails if they drift; this module is the
 authoritative one for persisted data (compare_driver_pace is for code holding
 live FastF1 laps - see its docstring). The real Bahrain 2024 figure is also pinned.
+
+TWO OR THREE DRIVERS, ONE SHAPE. Two drivers is n=2 of the general case: a
+`drivers` list in requested order and a `pairs` list - (1,2), (1,3), (2,3) over
+that order. The caveat and `same_team` live ON EACH PAIR, because they genuinely
+differ between pairs: no team fields more than two drivers (verified over every
+persisted session), so three drivers is either three different teams or exactly
+one same-team pair plus two cross-team pairs, and one top-level caveat would be
+wrong for two of the three. Every pair is computed independently from the
+persisted per-driver values - never from another pair - so the 4dp rounding
+cannot compound; sums of pair differences therefore agree only within rounding.
 
 THE CAVEAT IS PART OF THE ANSWER. Race pace reflects driver pace AND track
 position, and the two cannot be separated from this data. A teammate comparison
@@ -32,6 +42,7 @@ null with an explicit `not_computable` reason instead of a number.
 
 from __future__ import annotations
 
+from itertools import combinations
 from typing import Any, Optional
 
 from saif1.classification import classify_driver
@@ -75,7 +86,7 @@ def _sub(a: Optional[float], b: Optional[float]) -> Optional[float]:
 
 
 def _faster(diff: Optional[float], a: str, b: str) -> Optional[str]:
-    """Who was faster given `diff` = A minus B (a lower lap time is faster)."""
+    """Who was faster given `diff` = a minus b (a lower lap time is faster)."""
     if diff is None:
         return None
     return "level" if diff == 0 else (a if diff < 0 else b)
@@ -129,34 +140,30 @@ def _driver_block(doc: dict, code: str) -> dict:
     }
 
 
-def compare_drivers(doc: Optional[dict], driver_a: str, driver_b: str) -> dict:
-    """The comparison response body for two drivers in one persisted session
-    document. Raises ComparisonRefused (session_not_persisted /
-    driver_not_in_session / driver_did_not_run); raises ValueError if the two
-    codes are the same (a caller error, not a data outcome)."""
-    if driver_a == driver_b:
-        raise ValueError("driver_a and driver_b must be two different drivers")
-    if doc is None:
-        raise ComparisonRefused("session_not_persisted")
-    roster = doc.get("drivers", [])
-    for code in (driver_a, driver_b):
-        if _row(roster, code) is None:
-            raise ComparisonRefused("driver_not_in_session", code)
-    # persistence omits a roster driver from race_pace only when they have zero laps at all
-    for code in (driver_a, driver_b):
-        if _row(doc.get("race_pace", {}).get(PRIMARY_POLICY, []), code) is None:
-            raise ComparisonRefused("driver_did_not_run", code)
+MIN_DRIVERS, MAX_DRIVERS = 2, 3
 
-    a, b = _driver_block(doc, driver_a), _driver_block(doc, driver_b)
+PAIR_ORDER_RULE = (
+    "pairs are (1,2), (1,3), (2,3) over the requested driver order; within a pair, `first` is the earlier-requested "
+    "driver and `second` the later one"
+)
+SIGN_CONVENTION = (
+    "difference = first minus second for each pair; positive means `first` was slower (a higher lap time), "
+    "negative means `first` was faster"
+)
+
+
+def _pair_block(a: dict, b: dict) -> dict:
+    """One pair, computed independently from the two drivers' PERSISTED values
+    (never derived from other pairs: the 4dp rounding in _sub would compound)."""
+    first, second = a["driver"], b["driver"]
     same_team = bool(a["team"]) and a["team"] == b["team"]
-
     policies: dict[str, dict] = {}
     for policy in POLICIES:
         pa, pb = a["pace"][policy], b["pace"][policy]
         median = _sub(pa["median_lap_time_s"], pb["median_lap_time_s"])
         mean = _sub(pa["mean_lap_time_s"], pb["mean_lap_time_s"])
-        no_laps = [c for c, p in ((driver_a, pa), (driver_b, pb)) if not p["usable_laps"]]   # driver codes
-        by_median, by_mean = _faster(median, driver_a, driver_b), _faster(mean, driver_a, driver_b)
+        no_laps = [c for c, p in ((first, pa), (second, pb)) if not p["usable_laps"]]
+        by_median, by_mean = _faster(median, first, second), _faster(mean, first, second)
         policies[policy] = {
             "policy": policy,
             "median_difference_s": median,
@@ -165,23 +172,75 @@ def compare_drivers(doc: Optional[dict], driver_a: str, driver_b: str) -> dict:
             "faster_by_mean": by_mean,
             "margin_by_median_s": None if median is None else abs(median),
             "median_and_mean_agree": None if by_median is None or by_mean is None else by_median == by_mean,
-            "usable_laps": {"a": pa["usable_laps"], "b": pb["usable_laps"]},
+            "usable_laps": {first: pa["usable_laps"], second: pb["usable_laps"]},
             "not_computable": {"reason": "no_usable_laps", "drivers": no_laps} if median is None and mean is None else None,
         }
+    return {
+        "first": first,
+        "second": second,
+        "same_team": same_team,
+        "caveat": {"kind": "same_team" if same_team else "different_team",
+                   "text": CAVEAT_SAME_TEAM if same_team else CAVEAT_DIFFERENT_TEAM},
+        "policies": policies,
+    }
+
+
+def _ranking(blocks: list[dict], policy: str) -> dict:
+    """Drivers ordered fastest-first by each statistic, for one policy. Safe to
+    expose: every difference is a subtraction of single persisted per-driver
+    values, so the ordering is internally consistent (no intransitivity).
+    Drivers with no usable laps are listed in `not_ranked`, never placed."""
+    rows = [(b["driver"], b["pace"][policy]["median_lap_time_s"], b["pace"][policy]["mean_lap_time_s"]) for b in blocks]
+    ranked = [r for r in rows if r[1] is not None and r[2] is not None]
+    by_median = [r[0] for r in sorted(ranked, key=lambda r: r[1])]
+    by_mean = [r[0] for r in sorted(ranked, key=lambda r: r[2])]
+    return {
+        "by_median": by_median,
+        "by_mean": by_mean,
+        "median_and_mean_orderings_agree": (by_median == by_mean) if len(ranked) >= 2 else None,
+        "not_ranked": [r[0] for r in rows if r[1] is None or r[2] is None],
+    }
+
+
+def compare_drivers(doc: Optional[dict], *drivers: str) -> dict:
+    """The comparison response body for two or three drivers in one persisted
+    session document.
+
+    Raises ComparisonRefused (session_not_persisted / driver_not_in_session /
+    driver_did_not_run - naming the FIRST requested driver at fault; nothing is
+    ever silently dropped); raises ValueError for a caller error (fewer than 2
+    or more than 3 drivers, or a repeated code). Two drivers is simply n=2 of the
+    general case: one pair."""
+    codes = list(drivers)
+    if not MIN_DRIVERS <= len(codes) <= MAX_DRIVERS:
+        raise ValueError(f"compare takes {MIN_DRIVERS} to {MAX_DRIVERS} drivers, got {len(codes)}")
+    if len(set(codes)) != len(codes):
+        raise ValueError("every requested driver must be a different driver")
+    if doc is None:
+        raise ComparisonRefused("session_not_persisted")
+    roster = doc.get("drivers", [])
+    for code in codes:
+        if _row(roster, code) is None:
+            raise ComparisonRefused("driver_not_in_session", code)
+    # persistence omits a roster driver from race_pace only when they have zero laps at all
+    for code in codes:
+        if _row(doc.get("race_pace", {}).get(PRIMARY_POLICY, []), code) is None:
+            raise ComparisonRefused("driver_did_not_run", code)
+
+    blocks = [_driver_block(doc, code) for code in codes]
+    pairs = [_pair_block(blocks[i], blocks[j]) for i, j in combinations(range(len(blocks)), 2)]
 
     s = doc["session"]
     return {
         "session": {k: s.get(k) for k in ("year", "round_number", "session_type", "event_name", "session_date")},
-        "driver_a": driver_a,
-        "driver_b": driver_b,
-        "same_team": same_team,
-        "caveat": {"kind": "same_team" if same_team else "different_team",
-                   "text": CAVEAT_SAME_TEAM if same_team else CAVEAT_DIFFERENT_TEAM},
+        "requested": codes,
+        "drivers": blocks,
+        "pair_order": PAIR_ORDER_RULE,
+        "pairs": pairs,
         "pace": {
             "primary_policy": PRIMARY_POLICY,
             "primary_statistic": "median",
-            "sign_convention": "difference = driver_a minus driver_b; positive means driver_a was slower (a higher lap time)",
-            "policies": policies,
+            "sign_convention": SIGN_CONVENTION,
+            "ranking": {policy: _ranking(blocks, policy) for policy in POLICIES},
         },
-        "drivers": {"a": a, "b": b},
     }

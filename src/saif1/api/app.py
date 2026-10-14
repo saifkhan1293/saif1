@@ -34,7 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from saif1.config import DEFAULT_RESULTS_DIR
@@ -361,14 +361,21 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[I
         return {"session": doc["session"], "drivers": classify_drivers(doc.get("drivers", []))}
 
     @app.get("/sessions/{year}/{round_number}/{session_type}/compare")
-    def compare(year: int, round_number: int, session_type: str,
-                driver_a: str = Query(..., min_length=2, max_length=4), driver_b: str = Query(..., min_length=2, max_length=4)) -> dict:
-        a, b = driver_a.upper(), driver_b.upper()
-        if a == b:
-            raise HTTPException(status_code=422, detail="driver_a and driver_b must be two different drivers")
+    def compare(request: Request, year: int, round_number: int, session_type: str,
+                driver_a: str = Query(..., min_length=2, max_length=4), driver_b: str = Query(..., min_length=2, max_length=4),
+                driver_c: Optional[str] = Query(None, min_length=2, max_length=4)) -> dict:
+        # Strict about the query string: a fourth driver (driver_d) or any stray
+        # parameter is rejected, never silently ignored - the caller must not get
+        # a comparison of fewer drivers than they asked for without being told.
+        unknown = sorted(set(request.query_params) - {"driver_a", "driver_b", "driver_c"})
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"unsupported query parameter(s) {unknown}: compare takes driver_a, driver_b and an optional driver_c (at most three drivers)")
+        codes = [c.upper() for c in (driver_a, driver_b, driver_c) if c is not None]
+        if len(set(codes)) != len(codes):
+            raise HTTPException(status_code=422, detail="every requested driver must be a different driver")
         raw = store.raw(year, round_number, session_type)
         try:
-            return compare_drivers(json.loads(raw) if raw is not None else None, a, b)
+            return compare_drivers(json.loads(raw) if raw is not None else None, *codes)
         except ComparisonRefused as refusal:
             raise HTTPException(status_code=404, detail={"status": "no_data", "reason": refusal.reason, "driver": refusal.driver})
 
