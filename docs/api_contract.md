@@ -87,48 +87,210 @@ A driver who appears mid-season simply has a shorter record. `team` is the drive
 ### GET /sessions/{year}/{round_number}/{session_type}
 One full persisted result, e.g. `/sessions/2026/13/R` (Italian GP: 297 KB; the largest session, Monaco 2026 round 6, is 448 KB; see "Session file" below). `session_type` is case sensitive: `R`, `S`.
 
-### GET /sessions/{year}/{round_number}/{session_type}/compare?driver_a=X&driver_b=Y
-Two drivers in ONE persisted session, side by side. All deltas are computed here, in Python, from persisted values (the frontend computes nothing). Driver codes are case-insensitive (`ver` = `VER`). Real response, 2024 Bahrain (`/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER`), shortened with `...`:
+### GET /sessions/{year}/{round_number}/{session_type}/compare?driver_a=X&driver_b=Y[&driver_c=Z]
+Two or THREE drivers in ONE persisted session, side by side. All deltas are computed here, in Python, from persisted values (the frontend computes nothing). Driver codes are case-insensitive (`ver` = `VER`). `driver_c` is optional; with two drivers the call is exactly the two-driver call it always was. **Two drivers is simply n=2 of one shape** - there is no second endpoint and no `a`/`b` slot anywhere in the body.
+
+> **BREAKING CHANGE (October 2026).** The old body had `driver_a`, `driver_b`, a top-level `same_team`, a top-level `caveat`, `usable_laps: {"a","b"}` and `drivers: {"a","b"}`. All of those are gone. Migration: `drivers` is now a LIST in requested order (`drivers[0]` was `drivers.a`); the pace numbers, `same_team` and `caveat` moved onto each entry of `pairs` (`pairs[0]` was the whole old body for two drivers, `pairs[0].policies` was `pace.policies`); `usable_laps` is keyed by driver code.
+
+Real response, 2024 Bahrain, a same-team pair plus an outsider (`/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=HAM`), shortened with `...` (the API shortens nothing; the full body is ~9.7 KB for three drivers against ~5.9 KB for two):
 ```json
-{"session":{"year":2024,"round_number":1,"session_type":"R","event_name":"Bahrain Grand Prix","session_date":"2024-03-02T15:00:00"},
- "driver_a":"VER","driver_b":"PER",
- "same_team":true,
- "caveat":{"kind":"same_team","text":"Same team, same car: the gap reflects driver pace AND track position, which this method cannot separate. Traffic, tyre strategy and stint timing all move a driver's median lap time, so read the difference as a description of this session, not as a verdict on which driver is faster."},
- "pace":{"primary_policy":"representative_race_pace","primary_statistic":"median",
-   "sign_convention":"difference = driver_a minus driver_b; positive means driver_a was slower (a higher lap time)",
-   "policies":{
-     "representative_race_pace":{"policy":"representative_race_pace","median_difference_s":-0.6375,"mean_difference_s":-0.3568,
-       "faster_by_median":"VER","faster_by_mean":"VER","margin_by_median_s":0.6375,"median_and_mean_agree":true,
-       "usable_laps":{"a":51,"b":52},"not_computable":null},
-     "green_flag_pace":{"policy":"green_flag_pace", "...":"same shape, stricter lap filter"}}},
- "drivers":{
-   "a":{"driver":"VER","full_name":"Max Verstappen","team":"Red Bull Racing","grid_position":1,"finish_position":1,"positions_gained":0,
-        "status":"Finished","points":26.0,"laps_completed":57,
-        "pace":{"representative_race_pace":{"median_lap_time_s":95.581,"mean_lap_time_s":95.68305882352942,"best_lap_time_s":92.608,
-                  "usable_laps":51,"total_laps":57,"excluded_laps":6,
-                  "excluded_by_reason":{"pit_in":{"count":2,"lap_numbers":[17,37]},"pit_out":{"count":2,"lap_numbers":[18,38]},"deleted":{"count":1,"lap_numbers":[46]},"...":"..."}},
-                "green_flag_pace":{"...":"..."}},
-        "stints":{"count":3,"compounds":["SOFT","HARD","SOFT"],"items":[{"stint_number":1,"compound":"SOFT","start_lap":1,"end_lap":17,"stint_length":17}, "..."]},
-        "pit_stops":{"count":2,"in_laps":[17,37],"items":[{"in_lap":17,"compound_before":"SOFT","compound_after":"HARD","pit_lane_time_s":25.088,"tyre_life_in_lap":20,"tyre_life_out_lap":1,"fresh_before":false,"fresh_after":true}, "..."]}},
-   "b":{"...":"same shape for PER"}}}
+{
+ "session": {
+  "year": 2024,
+  "round_number": 1,
+  "session_type": "R",
+  "event_name": "Bahrain Grand Prix",
+  "session_date": "2024-03-02T15:00:00"
+ },
+ "requested": [
+  "VER",
+  "PER",
+  "HAM"
+ ],
+ "drivers": [
+  {
+   "driver": "VER",
+   "full_name": "Max Verstappen",
+   "team": "Red Bull Racing",
+   "grid_position": 1,
+   "finish_position": 1,
+   "positions_gained": 0,
+   "status": "Finished",
+   "classification": "CLASSIFIED",
+   "classification_reason": null,
+   "points": 26.0,
+   "laps_completed": 57,
+   "pace": {
+    "representative_race_pace": {
+     "median_lap_time_s": 95.581,
+     "mean_lap_time_s": 95.68305882352942,
+     "best_lap_time_s": 92.608,
+     "usable_laps": 51,
+     "total_laps": 57,
+     "excluded_laps": 6,
+     "excluded_by_reason": {
+      "pit_in": {
+       "count": 2,
+       "lap_numbers": [
+        17,
+        37
+       ]
+      },
+      "...": "..."
+     }
+    },
+    "green_flag_pace": "... same shape ..."
+   },
+   "stints": {
+    "count": 3,
+    "compounds": [
+     "SOFT",
+     "HARD",
+     "SOFT"
+    ],
+    "items": [
+     "..."
+    ]
+   },
+   "pit_stops": {
+    "count": 2,
+    "in_laps": [
+     17,
+     37
+    ],
+    "items": [
+     "..."
+    ]
+   }
+  },
+  "... the same block for PER ...",
+  "... and for HAM ..."
+ ],
+ "pair_order": "pairs are (1,2), (1,3), (2,3) over the requested driver order; within a pair, `first` is the earlier-requested driver and `second` the later one",
+ "pairs": [
+  {
+   "first": "VER",
+   "second": "PER",
+   "same_team": true,
+   "caveat": {
+    "kind": "same_team",
+    "text": "<see the two texts below>"
+   },
+   "policies": {
+    "representative_race_pace": {
+     "policy": "representative_race_pace",
+     "median_difference_s": -0.6375,
+     "mean_difference_s": -0.3568,
+     "faster_by_median": "VER",
+     "faster_by_mean": "VER",
+     "margin_by_median_s": 0.6375,
+     "median_and_mean_agree": true,
+     "usable_laps": {
+      "VER": 51,
+      "PER": 52
+     },
+     "not_computable": null
+    },
+    "green_flag_pace": "... same shape ..."
+   }
+  },
+  {
+   "first": "VER",
+   "second": "HAM",
+   "same_team": false,
+   "caveat": {
+    "kind": "different_team",
+    "text": "<see the two texts below>"
+   },
+   "policies": {
+    "representative_race_pace": {
+     "policy": "representative_race_pace",
+     "median_difference_s": -1.0685,
+     "mean_difference_s": -0.8232,
+     "faster_by_median": "VER",
+     "faster_by_mean": "VER",
+     "margin_by_median_s": 1.0685,
+     "median_and_mean_agree": true,
+     "usable_laps": {
+      "VER": 51,
+      "HAM": 50
+     },
+     "not_computable": null
+    },
+    "green_flag_pace": "... same shape ..."
+   }
+  },
+  {
+   "first": "PER",
+   "second": "HAM",
+   "same_team": false,
+   "caveat": {
+    "kind": "different_team",
+    "text": "<see the two texts below>"
+   },
+   "policies": {
+    "representative_race_pace": {
+     "policy": "representative_race_pace",
+     "median_difference_s": -0.431,
+     "mean_difference_s": -0.4664,
+     "faster_by_median": "PER",
+     "faster_by_mean": "PER",
+     "margin_by_median_s": 0.431,
+     "median_and_mean_agree": true,
+     "usable_laps": {
+      "PER": 52,
+      "HAM": 50
+     },
+     "not_computable": null
+    },
+    "green_flag_pace": "... same shape ..."
+   }
+  }
+ ],
+ "pace": {
+  "primary_policy": "representative_race_pace",
+  "primary_statistic": "median",
+  "sign_convention": "difference = first minus second for each pair; positive means `first` was slower (a higher lap time), negative means `first` was faster",
+  "ranking": {
+   "representative_race_pace": {
+    "by_median": [
+     "VER",
+     "PER",
+     "HAM"
+    ],
+    "by_mean": [
+     "VER",
+     "PER",
+     "HAM"
+    ],
+    "median_and_mean_orderings_agree": true,
+    "not_ranked": []
+   },
+   "green_flag_pace": "... same shape ..."
+  }
+ }
+}
 ```
+
 **Reading it.**
-- **`a` / `b`** are `driver_a` / `driver_b` as you passed them (uppercased).
-- **Sign:** `median_difference_s` and `mean_difference_s` are **A minus B**; **positive means A was slower** (same convention as the Phase 1 `compare_driver_pace`). Use `faster_by_median` and `margin_by_median_s` to say who was ahead without reasoning about the sign.
-- **Lead with the median**, the project's primary statistic. `median_and_mean_agree: false` means the mean points the other way - say so rather than picking the flattering one.
-- **Policy is always named.** `representative_race_pace` is the headline; `green_flag_pace` is the stricter check (a gap that survives it is more defensible).
-- **Null, not zero.** If a driver ran but had no usable laps under a policy, that policy is **not computable**, and EXACTLY these six fields of its block are `null`: `median_difference_s`, `mean_difference_s`, `faster_by_median`, `faster_by_mean`, `margin_by_median_s` and **`median_and_mean_agree`** (so it is `boolean | null`: `null` means "cannot say", never `false`). `not_computable` is then `{"reason":"no_usable_laps","drivers":["LEC"]}` (it is `null` in every computable policy), and that driver's own `drivers.a|b.pace.<policy>` block has `median_lap_time_s`, `mean_lap_time_s` and `best_lap_time_s` all `null` with `usable_laps` `0` (real example: LEC, 2023 Australian GP - one lap recorded, none usable). Everything else in the response is unaffected and still valid. Never render a null difference as 0. 985 of the 20,663 driver pairs across the 107 persisted sessions are not computable under `representative_race_pace`.
-- **Other fields that can be `null`** (the persisted value is null; independent of `not_computable`): `pit_stops.items[].compound_after`, `pit_lane_time_s`, `tyre_life_out_lap` and `fresh_after` (no out lap - e.g. the stop came on the driver's last recorded lap; about 123-131 of the 3,369 persisted pit stops), and, rarely, `tyre_life_in_lap` (3 of 3,369). `full_name`, `team`, `grid_position`, `finish_position`, `positions_gained`, `status`, `points` and `laps_completed` are read from the persisted classification and are typed nullable, though none was null in any comparable pair in the current corpus. `faster_by_median` / `faster_by_mean` can be the string `"level"` (an exact tie) as well as a driver code or `null`.
-- **Why `median_and_mean_agree` exists.** Across all 107 persisted sessions, 1,748 of the 19,678 computable driver pairs (8.9%) have the median and the mean disagreeing about who was faster - 179 of them same-team pairs. Example: 2023 Bahrain, VER vs PER, teammates in the season opener: the median has PER faster by 0.183 s, the mean has VER faster by 0.232 s. It is not a rare edge case, and each such pair lets a consumer tell either story by quoting the flattering statistic. So the response says which statistic leads (the median) and whether the mean agrees; when `median_and_mean_agree` is `false`, say so rather than picking one. (Counts exclude exact ties, where one statistic is level: 7 more pairs.)
-- **Exclusions:** `excluded_by_reason` counts overlap - a pit-in lap is also `inaccurate` - so the counts do not sum to `excluded_laps`. `usable_laps` and `total_laps` are what make a median defensible; show them.
-- **`same_team`** is the most important field. It selects `caveat`, whose text is written and chosen on the server - **display `caveat.text` verbatim next to any pace difference; do not write your own or choose between them.** The two texts:
+- **`requested` / `drivers`**: the codes in the order you asked, and one full block per driver in that same order (today's block: result, `classification`, per-policy pace with usable/total laps and exclusion breakdown, stints, pit stops).
+- **`pairs`**: every pair, in a DOCUMENTED, deterministic order: **(1,2), (1,3), (2,3) over the requested order**. Two drivers gives one pair, three gives three. Within a pair `first` is the earlier-requested driver and `second` the later one.
+- **Sign**: each pair's `median_difference_s` / `mean_difference_s` is **`first` minus `second`**; **positive means `first` was slower** (a higher lap time), negative means `first` was faster. Use `faster_by_median` and `margin_by_median_s` to say who was ahead without reasoning about the sign.
+- **Every pair is computed independently** from the two drivers' persisted per-driver values - never from another pair. Differences are rounded to 4 decimals, so `d(1,2) + d(2,3)` equals `d(1,3)` only **within rounding (about 2e-4)**, not exactly. Do not derive one pair from the other two.
+- **Lead with the median**, the project's primary statistic. `median_and_mean_agree: false` on a pair means the mean points the other way for THAT pair - say so rather than picking the flattering one. Across all persisted sessions about 1 in 12 driver pairs disagree (1,748 of 19,678 computable pairs, 179 same-team), so with three drivers a disagreement on at least one of the three pairs is routine. `pace.ranking.<policy>` gives the drivers fastest-first by median (`by_median`) and by mean (`by_mean`) and `median_and_mean_orderings_agree` - when that is `false` the two statistics produce DIFFERENT orderings of the drivers; the median ordering is the headline. A driver with no usable laps is never placed: they are listed in `not_ranked`. The ordering is safe to show because every difference is a subtraction of single persisted per-driver medians.
+- **Policy is always named** (`policy` on each pair's per-policy block). `representative_race_pace` is the headline; `green_flag_pace` the stricter check.
+- **Null, not zero.** If a driver ran but had no usable laps under a policy, then every pair that INVOLVES that driver is not computable for that policy and EXACTLY these six fields of that pair's policy block are `null`: `median_difference_s`, `mean_difference_s`, `faster_by_median`, `faster_by_mean`, `margin_by_median_s` and `median_and_mean_agree` (`boolean | null`: `null` means "cannot say", never `false`); `not_computable` is `{"reason":"no_usable_laps","drivers":["LEC"]}` (it is `null` in every computable block). **The other pair still carries real numbers**: with three drivers, one of whom has no usable laps, two pairs are not computable and the third is numeric. That driver's own block has `median_lap_time_s`, `mean_lap_time_s` and `best_lap_time_s` all `null` with `usable_laps` `0` (real example: LEC, 2023 Australian GP). Never render a null difference as 0. Everything else (result, stints, pit stops) is unaffected.
+- **Other fields that can be `null`** (the persisted value is null; independent of `not_computable`): `pit_stops.items[].compound_after`, `pit_lane_time_s`, `tyre_life_out_lap` and `fresh_after` (no out lap; about 123-131 of the 3,369 persisted pit stops), and rarely `tyre_life_in_lap`. `full_name`, `team`, `grid_position`, `finish_position`, `positions_gained`, `status`, `points` and `laps_completed` are read from the persisted classification and typed nullable though none was null in any comparable pair. `faster_by_median` / `faster_by_mean` can be the string `"level"` (an exact tie) as well as a driver code or `null`.
+- **Exclusions:** `excluded_by_reason` counts overlap - a pit-in lap is also `inaccurate` - so they do not sum to `excluded_laps`. `usable_laps` and `total_laps` are what make a median defensible; show them.
+- **`same_team` and `caveat` are PER PAIR, and they genuinely differ between pairs.** No team fields more than two drivers in any persisted session (verified, and pinned by a test), so three drivers is either three different teams, or exactly one same-team pair plus two cross-team pairs - and in that second case a single caveat would be wrong for two of the three pairs. **Display each pair's `caveat.text` verbatim next to that pair's pace difference; do not write your own, choose between them, or reuse one pair's caveat for another.** A missing team is never treated as the same team. The two texts:
   - same team (`kind: "same_team"`): *"Same team, same car: the gap reflects driver pace AND track position, which this method cannot separate. Traffic, tyre strategy and stint timing all move a driver's median lap time, so read the difference as a description of this session, not as a verdict on which driver is faster."*
   - different team (`kind: "different_team"`): *"Different teams, different cars: this is a comparison of session OUTCOMES, NOT of driver performance. The gap mixes car performance, driver pace, strategy and track position, and this method cannot separate them."*
-- A missing team is never treated as the same team.
 
-**Refusals** use the existing no-data vocabulary. HTTP 404 with `{"detail":{"status":"no_data","reason":R,"driver":D}}`: `session_not_persisted` (`driver` null), `driver_not_in_session` (the code is not in that session's roster; `driver` names it), `driver_did_not_run` (in the roster but zero laps, e.g. did not start; `driver` names it). Other errors: 422 if `driver_a` = `driver_b`, or a query parameter is missing or not 2-4 characters.
+**Refusals are strict - the caller never gets less than they asked for without being told.**
+- HTTP **404** `{"detail":{"status":"no_data","reason":R,"driver":D}}`: `session_not_persisted` (`driver` null), `driver_not_in_session` (the code is not in that session's roster; `driver` names it), `driver_did_not_run` (in the roster but zero laps, e.g. did not start; `driver` names it). If the THIRD driver is the absent one, the 404 names the third driver - the comparison of the other two is NOT returned instead.
+- HTTP **422**: two requested codes are equal (case-insensitive); `driver_a` or `driver_b` is missing; a code is not 2-4 characters; a FOURTH driver (`driver_d`) or any other query parameter is supplied - **at most three drivers**, and an unsupported parameter is rejected rather than silently ignored.
 
-Out of scope: comparisons across races, season-long pairs, and matched-conditions comparison.
+Out of scope: comparisons across races, season-long pairs, matched-conditions comparison, and the lap-by-lap gap between two drivers.
 
 ## Errors (LIVE)
 

@@ -52,42 +52,42 @@ def make_doc(a=("AAA", "Red", 90.0, 90.5), b=("BBB", "Red", 91.0, 91.2), b_usabl
 
 def test_difference_is_a_minus_b_so_positive_means_a_was_slower():
     r = compare_drivers(make_doc(), "AAA", "BBB")
-    p = r["pace"]["policies"]["representative_race_pace"]
+    p = r["pairs"][0]["policies"]["representative_race_pace"]
     assert p["median_difference_s"] == -1.0 and p["mean_difference_s"] == -0.7      # A (90.0) is quicker than B (91.0)
     assert p["faster_by_median"] == "AAA" and p["margin_by_median_s"] == 1.0
-    swapped = compare_drivers(make_doc(), "BBB", "AAA")["pace"]["policies"]["representative_race_pace"]
+    swapped = compare_drivers(make_doc(), "BBB", "AAA")["pairs"][0]["policies"]["representative_race_pace"]
     assert swapped["median_difference_s"] == 1.0 and swapped["faster_by_median"] == "AAA"      # same fact, opposite sign
 
 
 def test_every_policy_is_named_and_the_primary_statistic_is_the_median():
     r = compare_drivers(make_doc(), "AAA", "BBB")
-    assert set(r["pace"]["policies"]) == {"representative_race_pace", "green_flag_pace"}
-    assert all(v["policy"] == k for k, v in r["pace"]["policies"].items())
+    assert set(r["pairs"][0]["policies"]) == {"representative_race_pace", "green_flag_pace"}
+    assert all(v["policy"] == k for k, v in r["pairs"][0]["policies"].items())
     assert r["pace"]["primary_policy"] == "representative_race_pace" and r["pace"]["primary_statistic"] == "median"
-    assert "positive means driver_a was slower" in r["pace"]["sign_convention"]
+    assert "positive means `first` was slower" in r["pace"]["sign_convention"]
 
 
 def test_the_flag_says_when_mean_and_median_disagree_about_who_was_faster():
     doc = make_doc(a=("AAA", "Red", 90.0, 91.5), b=("BBB", "Red", 90.4, 90.9))         # A better on median, worse on mean
-    p = compare_drivers(doc, "AAA", "BBB")["pace"]["policies"]["representative_race_pace"]
+    p = compare_drivers(doc, "AAA", "BBB")["pairs"][0]["policies"]["representative_race_pace"]
     assert p["faster_by_median"] == "AAA" and p["faster_by_mean"] == "BBB" and p["median_and_mean_agree"] is False
 
 
 def test_a_driver_with_no_usable_laps_gives_a_null_difference_and_says_why():
     r = compare_drivers(make_doc(b_usable=0), "AAA", "BBB")
-    p = r["pace"]["policies"]["representative_race_pace"]
+    p = r["pairs"][0]["policies"]["representative_race_pace"]
     assert p["median_difference_s"] is None and p["mean_difference_s"] is None and p["faster_by_median"] is None
     assert p["not_computable"] == {"reason": "no_usable_laps", "drivers": ["BBB"]}
     # exactly these six fields go null, and median_and_mean_agree is null - not false - so it is boolean | null
     assert [k for k in ("median_difference_s", "mean_difference_s", "faster_by_median", "faster_by_mean", "margin_by_median_s", "median_and_mean_agree")
             if p[k] is None] == ["median_difference_s", "mean_difference_s", "faster_by_median", "faster_by_mean", "margin_by_median_s", "median_and_mean_agree"]
-    assert p["median_and_mean_agree"] is None and compare_drivers(make_doc(), "AAA", "BBB")["pace"]["policies"]["representative_race_pace"]["not_computable"] is None
-    assert r["drivers"]["b"]["pace"]["representative_race_pace"]["total_laps"] == 57          # the rest of the comparison is still there
-    assert r["drivers"]["a"]["pit_stops"]["count"] == 1
+    assert p["median_and_mean_agree"] is None and compare_drivers(make_doc(), "AAA", "BBB")["pairs"][0]["policies"]["representative_race_pace"]["not_computable"] is None
+    assert r["drivers"][1]["pace"]["representative_race_pace"]["total_laps"] == 57          # the rest of the comparison is still there
+    assert r["drivers"][0]["pit_stops"]["count"] == 1
 
 
 def test_a_level_result_is_level_not_a_winner():
-    p = compare_drivers(make_doc(a=("AAA", "Red", 90.0, 90.5), b=("BBB", "Red", 90.0, 90.5)), "AAA", "BBB")["pace"]["policies"]["representative_race_pace"]
+    p = compare_drivers(make_doc(a=("AAA", "Red", 90.0, 90.5), b=("BBB", "Red", 90.0, 90.5)), "AAA", "BBB")["pairs"][0]["policies"]["representative_race_pace"]
     assert p["median_difference_s"] == 0 and p["faster_by_median"] == "level"
 
 
@@ -96,8 +96,8 @@ def test_a_level_result_is_level_not_a_winner():
 def test_same_team_gets_the_same_car_caveat_and_different_team_gets_the_different_car_one():
     same = compare_drivers(make_doc(), "AAA", "BBB")
     diff = compare_drivers(make_doc(b=("BBB", "Blue", 91.0, 91.2)), "AAA", "BBB")
-    assert same["same_team"] is True and same["caveat"] == {"kind": "same_team", "text": CAVEAT_SAME_TEAM}
-    assert diff["same_team"] is False and diff["caveat"] == {"kind": "different_team", "text": CAVEAT_DIFFERENT_TEAM}
+    assert same["pairs"][0]["same_team"] is True and same["pairs"][0]["caveat"] == {"kind": "same_team", "text": CAVEAT_SAME_TEAM}
+    assert diff["pairs"][0]["same_team"] is False and diff["pairs"][0]["caveat"] == {"kind": "different_team", "text": CAVEAT_DIFFERENT_TEAM}
     assert CAVEAT_SAME_TEAM != CAVEAT_DIFFERENT_TEAM
     assert "cannot separate" in CAVEAT_SAME_TEAM and "NOT of driver performance" in CAVEAT_DIFFERENT_TEAM
 
@@ -106,14 +106,14 @@ def test_a_missing_team_is_never_treated_as_the_same_team():
     doc = make_doc()
     for row in doc["drivers"]:
         row["team"] = None
-    assert compare_drivers(doc, "AAA", "BBB")["same_team"] is False
+    assert compare_drivers(doc, "AAA", "BBB")["pairs"][0]["same_team"] is False
 
 
 # ------------------------------------------------------------ the evidence per driver
 
 def test_each_driver_carries_result_stints_pit_stops_and_the_exclusion_breakdown():
     r = compare_drivers(make_doc(), "AAA", "BBB")
-    a, b = r["drivers"]["a"], r["drivers"]["b"]
+    a, b = r["drivers"][0], r["drivers"][1]
     assert (a["driver"], a["grid_position"], a["finish_position"], a["positions_gained"], a["status"], a["points"]) == ("AAA", 1, 1, 0, "Finished", 25)
     assert a["stints"]["count"] == 2 and a["stints"]["compounds"] == ["SOFT", "HARD"] and b["stints"]["count"] == 1
     assert a["pit_stops"]["count"] == 1 and a["pit_stops"]["in_laps"] == [20] and b["pit_stops"]["count"] == 0
@@ -168,18 +168,18 @@ def test_bahrain_2024_ver_vs_per_is_0_6375_seconds_with_verstappen_ahead():
     assert next(x for x in rp if x["driver"] == "VER")["median_lap_time_s"] == 95.581                # the persisted inputs
     assert next(x for x in rp if x["driver"] == "PER")["median_lap_time_s"] == 96.2185
     r = compare_drivers(doc, "VER", "PER")
-    p = r["pace"]["policies"]["representative_race_pace"]
+    p = r["pairs"][0]["policies"]["representative_race_pace"]
     assert p["median_difference_s"] == -0.6375 and p["margin_by_median_s"] == 0.6375 and p["faster_by_median"] == "VER"
     assert p["mean_difference_s"] == -0.3568 and p["median_and_mean_agree"] is True
-    assert p["usable_laps"] == {"a": 51, "b": 52}
-    assert r["same_team"] is True and r["caveat"]["kind"] == "same_team"
-    assert r["drivers"]["a"]["pit_stops"]["in_laps"] == [17, 37] and r["drivers"]["b"]["pit_stops"]["in_laps"] == [12, 36]
+    assert p["usable_laps"] == {"VER": 51, "PER": 52}
+    assert r["pairs"][0]["same_team"] is True and r["pairs"][0]["caveat"]["kind"] == "same_team"
+    assert r["drivers"][0]["pit_stops"]["in_laps"] == [17, 37] and r["drivers"][1]["pit_stops"]["in_laps"] == [12, 36]
 
 
 @real
 def test_bahrain_2024_ver_vs_ham_is_a_different_team_comparison():
     r = compare_drivers(bahrain(), "VER", "HAM")
-    assert r["same_team"] is False and r["caveat"]["text"] == CAVEAT_DIFFERENT_TEAM
+    assert r["pairs"][0]["same_team"] is False and r["pairs"][0]["caveat"]["text"] == CAVEAT_DIFFERENT_TEAM
 
 
 @real
@@ -208,7 +208,7 @@ def client():
 def test_route_returns_the_comparison_and_accepts_lowercase_codes(client):
     body = client.get("/sessions/2024/1/R/compare?driver_a=ver&driver_b=per").json()
     assert body == compare_drivers(bahrain(), "VER", "PER")
-    assert body["pace"]["policies"]["representative_race_pace"]["median_difference_s"] == -0.6375
+    assert body["pairs"][0]["policies"]["representative_race_pace"]["median_difference_s"] == -0.6375
 
 
 @real
@@ -248,10 +248,10 @@ def test_persisted_comparison_agrees_with_compare_driver_pace_on_the_same_laps(t
     }
     for first, second in (("VER", "HAM"), ("HAM", "VER")):
         raw = compare_driver_pace(laps, first, second)
-        persisted = compare_drivers(doc, first, second)["pace"]["policies"]["representative_race_pace"]
+        persisted = compare_drivers(doc, first, second)["pairs"][0]["policies"]["representative_race_pace"]
         assert persisted["median_difference_s"] == pytest.approx(raw["median_pace_difference_s"], abs=1e-4)
         assert persisted["mean_difference_s"] == pytest.approx(raw["mean_pace_difference_s"], abs=1e-4)
-        assert persisted["usable_laps"] == {"a": raw["usable_laps_driver_1"], "b": raw["usable_laps_driver_2"]}
+        assert persisted["usable_laps"] == {first: raw["usable_laps_driver_1"], second: raw["usable_laps_driver_2"]}
         assert (persisted["median_difference_s"] < 0) == (raw["median_pace_difference_s"] < 0)      # same sign convention
 
 
@@ -259,6 +259,152 @@ def test_persisted_comparison_agrees_with_compare_driver_pace_on_the_same_laps(t
 def test_2023_bahrain_ver_vs_per_is_the_documented_median_mean_disagreement():
     """The example the contract quotes for why median_and_mean_agree exists."""
     doc = json.loads((RESULTS / "2023_01_bahrain-grand-prix_R.json").read_text(encoding="utf-8"))
-    p = compare_drivers(doc, "VER", "PER")["pace"]["policies"]["representative_race_pace"]
+    p = compare_drivers(doc, "VER", "PER")["pairs"][0]["policies"]["representative_race_pace"]
     assert (p["faster_by_median"], p["faster_by_mean"], p["median_and_mean_agree"]) == ("PER", "VER", False)
     assert p["median_difference_s"] == 0.183 and p["mean_difference_s"] == -0.2316       # A = VER here, so the signs flip vs PER-first
+
+
+# ------------------------------------------------------------ three drivers: one shape, caveats per pair
+
+def make_doc3(rows):
+    """rows: [(code, team, median, mean, usable)] - a hand-built session for n drivers."""
+    doc = make_doc()
+    doc["drivers"] = [{"driver": c, "full_name": f"{c} Name", "team": t, "grid_position": i, "finish_position": i, "status": "Finished",
+                       "points": 0, "laps_completed": 57} for i, (c, t, *_rest) in enumerate(rows, start=1)]
+    doc["race_pace"] = {
+        "representative_race_pace": [pace(c, med if u else None, mean if u else None, u) for c, _t, med, mean, u in rows],
+        "green_flag_pace": [pace(c, (med + 0.1) if u else None, (mean + 0.1) if u else None, u) for c, _t, med, mean, u in rows],
+    }
+    doc["lap_exclusions"] = [{"driver": r[0], "laps_recorded": 57, "excluded_laps_detail": [],
+                              "policies": {k: excl() for k in ("representative_race_pace", "green_flag_pace", "all_usable_laps")}} for r in rows]
+    doc["position_changes"] = [{"driver": r[0], "positions_gained": 0} for r in rows]
+    doc["stints"], doc["pit_stops"] = [], []
+    return doc
+
+
+def test_one_shape_two_drivers_is_one_pair_and_three_drivers_is_three_pairs_in_the_documented_order():
+    r2 = compare_drivers(make_doc(), "AAA", "BBB")
+    assert r2["requested"] == ["AAA", "BBB"] and [(p["first"], p["second"]) for p in r2["pairs"]] == [("AAA", "BBB")]
+    r3 = compare_drivers(make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Red", 91.0, 91.2, 50), ("CCC", "Blue", 92.0, 92.1, 50)]), "CCC", "AAA", "BBB")
+    assert r3["requested"] == ["CCC", "AAA", "BBB"] and [d["driver"] for d in r3["drivers"]] == ["CCC", "AAA", "BBB"]   # requested order, not roster order
+    assert [(p["first"], p["second"]) for p in r3["pairs"]] == [("CCC", "AAA"), ("CCC", "BBB"), ("AAA", "BBB")]          # (1,2) (1,3) (2,3)
+    assert "(1,2), (1,3), (2,3)" in r3["pair_order"]
+
+
+def test_no_a_b_slots_survive_anywhere_in_the_new_body():
+    r = compare_drivers(make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Blue", 91.0, 91.2, 50), ("CCC", "Green", 92.0, 92.1, 50)]), "AAA", "BBB", "CCC")
+    text = json.dumps(r)
+    for dead in ('"driver_a"', '"driver_b"', '"a":', '"b":'):
+        assert dead not in text, dead
+    assert "same_team" not in r and "caveat" not in r                                  # no top-level pairwise fields
+
+
+def test_three_drivers_with_a_same_team_pair_carry_the_right_caveat_on_each_pair():
+    r = compare_drivers(make_doc3([("VER", "Red Bull", 95.0, 95.1, 50), ("PER", "Red Bull", 95.6, 95.7, 50), ("HAM", "Mercedes", 96.2, 96.3, 50)]),
+                        "VER", "PER", "HAM")
+    same, cross1, cross2 = r["pairs"]
+    assert same["same_team"] is True and same["caveat"] == {"kind": "same_team", "text": CAVEAT_SAME_TEAM}
+    for cross in (cross1, cross2):
+        assert cross["same_team"] is False and cross["caveat"] == {"kind": "different_team", "text": CAVEAT_DIFFERENT_TEAM}
+
+
+def test_the_same_team_pair_can_be_any_two_of_the_three_not_just_the_first_pair():
+    r = compare_drivers(make_doc3([("HAM", "Mercedes", 96.2, 96.3, 50), ("VER", "Red Bull", 95.0, 95.1, 50), ("PER", "Red Bull", 95.6, 95.7, 50)]),
+                        "HAM", "VER", "PER")
+    assert [p["same_team"] for p in r["pairs"]] == [False, False, True]
+    assert r["pairs"][2]["caveat"]["text"] == CAVEAT_SAME_TEAM and (r["pairs"][2]["first"], r["pairs"][2]["second"]) == ("VER", "PER")
+
+
+def test_three_different_teams_give_three_different_team_caveats():
+    r = compare_drivers(make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Blue", 91.0, 91.2, 50), ("CCC", "Green", 92.0, 92.1, 50)]), "AAA", "BBB", "CCC")
+    assert [p["same_team"] for p in r["pairs"]] == [False, False, False]
+    assert all(p["caveat"] == {"kind": "different_team", "text": CAVEAT_DIFFERENT_TEAM} for p in r["pairs"])
+
+
+def test_a_driver_with_no_usable_laps_makes_two_pairs_not_computable_and_leaves_the_third_numeric():
+    r = compare_drivers(make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Blue", 91.0, 91.2, 0), ("CCC", "Green", 92.0, 92.1, 50)]), "AAA", "BBB", "CCC")
+    ab, ac, bc = (p["policies"]["representative_race_pace"] for p in r["pairs"])
+    for nc in (ab, bc):
+        assert nc["median_difference_s"] is None and nc["median_and_mean_agree"] is None
+        assert nc["not_computable"] == {"reason": "no_usable_laps", "drivers": ["BBB"]}
+    assert ac["median_difference_s"] == -2.0 and ac["not_computable"] is None and ac["faster_by_median"] == "AAA"
+    assert r["pace"]["ranking"]["representative_race_pace"]["not_ranked"] == ["BBB"]
+    assert r["pace"]["ranking"]["representative_race_pace"]["by_median"] == ["AAA", "CCC"]
+
+
+def test_pairwise_differences_are_additive_within_rounding_not_exactly():
+    rows = [("AAA", "Red", 90.12341, 90.5, 50), ("BBB", "Blue", 91.23456, 91.2, 50), ("CCC", "Green", 92.34567, 92.1, 50)]
+    r = compare_drivers(make_doc3(rows), "AAA", "BBB", "CCC")
+    ab, ac, bc = (p["policies"]["representative_race_pace"]["median_difference_s"] for p in r["pairs"])
+    assert ab + bc == pytest.approx(ac, abs=2e-4)                      # three roundings of up to 5e-5 each
+    # each pair comes from the persisted values, not from the other two: 4dp of the exact difference
+    assert ac == round(90.12341 - 92.34567, 4) and ab == round(90.12341 - 91.23456, 4) and bc == round(91.23456 - 92.34567, 4)
+
+
+def test_the_per_pair_median_mean_flag_is_independent_and_the_ranking_flags_orderings_that_differ():
+    rows = [("AAA", "Red", 90.0, 91.5, 50), ("BBB", "Blue", 90.4, 90.9, 50), ("CCC", "Green", 92.0, 92.1, 50)]
+    r = compare_drivers(make_doc3(rows), "AAA", "BBB", "CCC")
+    ab, ac, bc = (p["policies"]["representative_race_pace"]["median_and_mean_agree"] for p in r["pairs"])
+    assert (ab, ac, bc) == (False, True, True)                         # only the AAA/BBB pair disagrees
+    rank = r["pace"]["ranking"]["representative_race_pace"]
+    assert rank["by_median"] == ["AAA", "BBB", "CCC"] and rank["by_mean"] == ["BBB", "AAA", "CCC"]
+    assert rank["median_and_mean_orderings_agree"] is False
+
+
+def test_validation_rejects_fewer_than_two_more_than_three_and_repeated_codes():
+    doc = make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Blue", 91.0, 91.2, 50), ("CCC", "Green", 92.0, 92.1, 50)])
+    for codes in (("AAA",), ("AAA", "AAA"), ("AAA", "BBB", "AAA"), ("AAA", "BBB", "CCC", "DDD")):
+        with pytest.raises(ValueError):
+            compare_drivers(doc, *codes)
+
+
+def test_a_missing_third_driver_refuses_naming_that_driver_never_returning_the_other_two():
+    doc = make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Blue", 91.0, 91.2, 50)])
+    with pytest.raises(ComparisonRefused) as e:
+        compare_drivers(doc, "AAA", "BBB", "ZZZ")
+    assert (e.value.reason, e.value.driver) == ("driver_not_in_session", "ZZZ")
+
+
+@real
+def test_real_bahrain_2024_ver_per_ham_same_team_pair_plus_an_outsider():
+    r = compare_drivers(bahrain(), "VER", "PER", "HAM")
+    ver_per, ver_ham, per_ham = r["pairs"]
+    p = ver_per["policies"]["representative_race_pace"]
+    assert ver_per["same_team"] is True and p["median_difference_s"] == -0.6375 and p["faster_by_median"] == "VER"   # the pinned figure, new shape
+    assert ver_ham["same_team"] is False and per_ham["same_team"] is False
+    assert ver_ham["policies"]["representative_race_pace"]["median_difference_s"] == -1.0685
+    assert r["pace"]["ranking"]["representative_race_pace"]["by_median"] == ["VER", "PER", "HAM"]
+    assert (p["median_difference_s"] + per_ham["policies"]["representative_race_pace"]["median_difference_s"]
+            == pytest.approx(ver_ham["policies"]["representative_race_pace"]["median_difference_s"], abs=2e-4))
+
+
+@real
+def test_no_team_fields_more_than_two_drivers_in_any_persisted_session():
+    """The premise the three-driver design rests on: three drivers is either three
+    teams or exactly one same-team pair plus two cross-team pairs."""
+    from collections import Counter
+    for path in sorted(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        per_team = Counter(d["team"] for d in doc["drivers"] if d.get("team") and d.get("laps_completed"))
+        assert max(per_team.values()) <= 2, (path.name, per_team)
+
+
+@real
+def test_route_three_drivers_and_the_strict_refusals(client):
+    body = client.get("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=HAM").json()
+    assert body == compare_drivers(bahrain(), "VER", "PER", "HAM") and len(body["pairs"]) == 3
+    assert client.get("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=per").status_code == 422        # duplicate, case-insensitive
+    four = client.get("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=HAM&driver_d=LEC")
+    assert four.status_code == 422 and "driver_d" in four.json()["detail"]
+    missing = client.get("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=ZZZ")
+    assert missing.status_code == 404 and missing.json()["detail"] == {"status": "no_data", "reason": "driver_not_in_session", "driver": "ZZZ"}
+    not_run = client.get("/sessions/2026/2/R/compare?driver_a=VER&driver_b=RUS&driver_c=NOR")
+    assert not_run.status_code == 404 and not_run.json()["detail"]["driver"] == "NOR"
+
+
+@real
+def test_response_size_two_vs_three_drivers_is_recorded(client):
+    two = len(client.get("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER").content)
+    three = len(client.get("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=HAM").content)
+    assert two < three < 3 * two                                       # one more driver block and two more pairs, not a blow-up
+    print(f"\nSIZE two={two} B three={three} B ratio={three / two:.2f}")
