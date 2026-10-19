@@ -39,9 +39,16 @@ def assert_importable_with_blocked(module_to_import: str, blocked_packages: list
         f"import {module_to_import}\n"
         "print('OK')\n"
     )
+    # Generous on purpose. This limit exists ONLY to stop a genuinely hung
+    # subprocess wedging the suite forever - it asserts nothing about speed, and
+    # a slow import is not a failure. At 30s it flaked: one of these imports
+    # takes ~14s cold on a 2-core machine, and under a full-suite run a
+    # different one of the 26 call sites crossed 30s on each of two consecutive
+    # runs (test_question_mode, then test_milestone3_tools - both passed in
+    # isolation). A timeout here must mean "hung", never "the machine was busy".
     result = subprocess.run(
         [sys.executable, "-c", script],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, timeout=300,
     )
     assert result.returncode == 0, f"stdout={result.stdout!r} stderr={result.stderr!r}"
     assert "OK" in result.stdout
