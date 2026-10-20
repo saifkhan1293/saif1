@@ -139,7 +139,7 @@ def test_build_session_result_top_level_keys(fake_session, request_obj):
         "schema_version", "provenance", "session", "drivers", "race_pace",
         "stints", "tyre_degradation", "compound_performance", "pit_stops",
         "position_changes", "position_progression", "race_control_messages",
-        "lap_exclusions", "track_conditions", "quality_policy_definitions",
+        "lap_exclusions", "track_conditions", "weather", "quality_policy_definitions",
     }
     assert expected_keys.issubset(result.keys())
 
@@ -160,7 +160,7 @@ def test_build_session_result_race_control_messages_are_resolved_against_the_ros
 
 def test_schema_and_methodology_versions_were_bumped_for_the_new_sections():
     from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
-    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.4", "1.7.0")
+    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.5", "1.8.0")
 
 
 def test_build_session_result_drivers_schema(fake_session, request_obj):

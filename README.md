@@ -371,11 +371,11 @@ file from a malformed one, and the content check catches that too.
 
 ```jsonc
 {
-  "schema_version": "1.4",
+  "schema_version": "1.5",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.7.0",
+    "saif1_methodology_version": "1.8.0",
     "generated_at": "2026-08-17T18:04:00+00:00",
     "session_identifier": "2024-01-R",
     "lap1_times_source": "ergast"
@@ -485,6 +485,18 @@ file from a malformed one, and the content check catches that too.
     // session-level UNION across all drivers, sorted by start_lap - NOT a
     // per-driver claim, see "Session-level track conditions" above
   ],
+  // schema 1.5 / methodology 1.8.0. Session-level weather - a confound flag for
+  // pace comparisons, not a lap-level join. Always present (available: false +
+  // reason if the feed was missing). classification is derived, deterministically,
+  // from sustained rain episodes in the race window plus a 30-minute lead-in; the
+  // rule, its measured limits and a wet-to-dry example (2025 Belgium) are in
+  // docs/api_contract.md "Session weather" and src/saif1/analysis/weather.py.
+  "weather": {
+    "available": true, "classification": "mixed",   // "dry" | "wet" | "mixed" | "unknown"
+    "rule": "rain_episodes_v1",
+    "rain": {"flagged_samples": 102, "race_window_coverage": 0.0, "relevant_episodes": [ /* ... */ ]},
+    "air_temp_c": {"min": 14.6, "max": 18.1, "mean": 17.08}, "track_temp_c": {/* ... */}, "humidity_pct": {/* ... */}
+  },
   "unrecognized_compound_laps": {
     "count": 35,
     "by_driver": { "TSU": [36, 37, "..."] }
@@ -805,8 +817,8 @@ questions that were dropped because the data cannot support a ground truth
 
 ## Coverage of `data/results/`
 
-107 persisted sessions under one schema (1.4) and one methodology version
-(1.7.0): every Race and Sprint of **2023** (22 + 6), **2024** (24 + 6) and
+107 persisted sessions under one schema (1.5) and one methodology version
+(1.8.0): every Race and Sprint of **2023** (22 + 6), **2024** (24 + 6) and
 **2025** (24 + 6), and **2026 to date** (14 Races + 5 Sprints, through the
 Spanish Grand Prix, round 14). Qualifying sessions are not persisted and
 2022 and earlier are not covered. 84 Races carry `lap1_times_source: "ergast"`
