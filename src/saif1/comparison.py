@@ -26,6 +26,16 @@ wrong for two of the three. Every pair is computed independently from the
 persisted per-driver values - never from another pair - so the 4dp rounding
 cannot compound; sums of pair differences therefore agree only within rounding.
 
+TWO KINDS OF CAVEAT, AT TWO LEVELS. The team caveat is PER PAIR (same team or
+not genuinely varies between the pairs of a three-driver comparison). The
+CONDITIONS caveat is SESSION-LEVEL, at the top of the response beside `session`:
+whether the track changed state is a property of the session and applies
+identically to every pair, so repeating it per pair would imply a distinction
+that does not exist. It is derived at response time from persisted data
+(`weather` + `stints`) - the stored `weather.classification` is deliberately left
+answering only "was sustained rain recorded"; this answers a different question,
+"could conditions have confounded this comparison". See conditions_block().
+
 THE CAVEAT IS PART OF THE ANSWER. Race pace reflects driver pace AND track
 position, and the two cannot be separated from this data. A teammate comparison
 at least holds the car constant; an arbitrary pair does not, so the same
@@ -202,6 +212,102 @@ def _ranking(blocks: list[dict], policy: str) -> dict:
     }
 
 
+WET_COMPOUNDS = ("INTERMEDIATE", "WET")
+CONDITIONS_KINDS = ("track_changed_state", "wet_session", "wet_tyres_in_dry_classification", "conditions_unknown")
+
+_SAME_RACE_WARNING = (
+    "Laps were not all run in the same conditions, so the compared median lap times may not describe the same race - "
+    "a driver who ran more laps on a wet track than another is not being measured against the same race."
+)
+
+
+def _plural(n: int, noun: str) -> str:
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def _wet_tyre_use(doc: dict, requested: list[str]) -> dict:
+    """Wet-weather tyre use in the WHOLE session by ANY driver (not just the
+    compared ones: the track state is a session fact). Any INTERMEDIATE or WET
+    stint counts - deliberately not a percentage: the error of a low threshold
+    is a caveat nobody needed, the error of a high one is a missed confound."""
+    wet = [s for s in doc.get("stints", []) if isinstance(s, dict) and s.get("compound") in WET_COMPOUNDS]
+    drivers = sorted({s["driver"] for s in wet if s.get("driver")})
+    return {
+        "stints": len(wet),
+        "drivers": drivers,
+        "requested_drivers": [c for c in requested if c in drivers],
+    }
+
+
+def _wet_tyre_sentence(use: dict, n_requested: int) -> str:
+    if not use["stints"]:
+        return "No driver in the session ran wet-weather tyres."
+    s = f"Wet-weather tyres were used by {_plural(len(use['drivers']), 'driver')} in the session ({_plural(use['stints'], 'stint')})"
+    if use["requested_drivers"]:
+        return s + f", including {' and '.join(use['requested_drivers'])} of the compared drivers."
+    return s + f". {'Neither' if n_requested == 2 else 'None'} of the compared drivers did."
+
+
+def _rain_detail(weather: dict) -> str:
+    episodes = (weather.get("rain") or {}).get("relevant_episodes") or []
+    if any(e.get("relation") in ("during_race", "spans_start") for e in episodes):
+        return "during the race"
+    gap = (weather.get("rain") or {}).get("seconds_between_last_relevant_rain_and_start")
+    if gap is not None:
+        return f"that stopped about {round(gap / 60)} minutes before the start, leaving the track wet"
+    return "in the lead-up to the race"
+
+
+def conditions_block(doc: dict, requested: list[str]) -> dict:
+    """The SESSION-LEVEL conditions caveat for a comparison. Always returned; its
+    `caveat` is null only when the session was dry by classification AND no driver
+    ran wet-weather tyres.
+
+    TRIGGER: weather.classification != "dry"  OR  any INTERMEDIATE/WET stint by any
+    driver. Both, because each catches what the other misses: the classification
+    records sustained RAIN, and two persisted sessions are dry by that rule although
+    wet tyres were used (Canada 2026 R, Bahrain 2026 R - damp, the rain ended
+    outside the lead-in) - the dangerous direction, no caveat where one was needed.
+    `unknown` is NOT dry: absent evidence is never read as evidence of absence."""
+    weather = doc.get("weather") if isinstance(doc.get("weather"), dict) else None
+    available = bool(weather and weather.get("available"))
+    classification = weather.get("classification") if available else "unknown"
+    if classification not in ("dry", "wet", "mixed"):
+        classification = "unknown"
+    use = _wet_tyre_use(doc, requested)
+    triggers = {
+        "weather_available": available,
+        "weather_classification": classification,
+        "weather_unavailable_reason": (weather or {}).get("unavailable_reason") if not available else None,
+        "wet_tyre_stints": use["stints"],
+        "wet_tyre_drivers": use["drivers"],
+        "requested_drivers_on_wet_tyres": use["requested_drivers"],
+    }
+    tyres = _wet_tyre_sentence(use, len(requested))
+
+    if classification == "unknown":
+        kind = "conditions_unknown"
+        text = ("Track conditions for this session could not be determined (no usable weather data). This is NOT a clean dry race: "
+                "it is a weaker-confidence comparison, because laps may have been run in different conditions without the data showing it. "
+                f"{tyres}")
+    elif classification == "mixed":
+        kind = "track_changed_state"
+        text = (f"Track conditions changed during this session: sustained rain was recorded {_rain_detail(weather)}. "
+                f"{_SAME_RACE_WARNING} {tyres}")
+    elif classification == "wet":
+        kind = "wet_session"
+        text = ("Rain was recorded for at least half of this race, so much of it was run on a wet or damp track, and the track state still "
+                f"varied across the session. {_SAME_RACE_WARNING} {tyres}")
+    elif use["stints"]:
+        kind = "wet_tyres_in_dry_classification"
+        text = ("The weather data recorded no sustained rain for this session, but wet-weather tyres were used, so the track was not uniformly "
+                f"dry for at least part of the race (the rain flag can miss a damp track). {_SAME_RACE_WARNING} {tyres}")
+    else:
+        kind, text = None, None
+
+    return {**triggers, "caveat": None if kind is None else {"kind": kind, "text": text}}
+
+
 def compare_drivers(doc: Optional[dict], *drivers: str) -> dict:
     """The comparison response body for two or three drivers in one persisted
     session document.
@@ -233,6 +339,7 @@ def compare_drivers(doc: Optional[dict], *drivers: str) -> dict:
     s = doc["session"]
     return {
         "session": {k: s.get(k) for k in ("year", "round_number", "session_type", "event_name", "session_date")},
+        "conditions": conditions_block(doc, codes),
         "requested": codes,
         "drivers": blocks,
         "pair_order": PAIR_ORDER_RULE,
