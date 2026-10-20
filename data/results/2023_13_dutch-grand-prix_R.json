@@ -1,9 +1,9 @@
 {
-  "schema_version": "1.4",
+  "schema_version": "1.5",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.7.0",
+    "saif1_methodology_version": "1.8.0",
     "generated_at": "2026-09-21T18:03:51.547869+00:00",
     "session_identifier": "2023-13-R",
     "lap1_times_source": "ergast"
@@ -18359,6 +18359,79 @@
       "end_lap": 66
     }
   ],
+  "weather": {
+    "available": true,
+    "unavailable_reason": null,
+    "classification": "mixed",
+    "rule": "rain_episodes_v1",
+    "window": {
+      "start_s": 3724.96,
+      "finish_s": 12369.619,
+      "source": "session_status",
+      "lead_in_s": 1800.0
+    },
+    "rain": {
+      "flagged_samples": 48,
+      "samples": 209,
+      "unknown_samples": 0,
+      "episodes": 4,
+      "relevant_episodes": [
+        {
+          "start_s": 3826.5,
+          "end_s": 4186.6,
+          "flagged_samples": 7,
+          "relation": "during_race",
+          "seconds_during_race": 360.1
+        },
+        {
+          "start_s": 4846.6,
+          "end_s": 5266.7,
+          "flagged_samples": 8,
+          "relation": "during_race",
+          "seconds_during_race": 420.0
+        },
+        {
+          "start_s": 8866.9,
+          "end_s": 10427.0,
+          "flagged_samples": 27,
+          "relation": "during_race",
+          "seconds_during_race": 1560.1
+        },
+        {
+          "start_s": 12107.2,
+          "end_s": 12407.2,
+          "flagged_samples": 5,
+          "relation": "during_race",
+          "seconds_during_race": 262.4
+        }
+      ],
+      "race_window_coverage": 0.301,
+      "seconds_between_last_relevant_rain_and_start": null
+    },
+    "air_temp_c": {
+      "min": 14.6,
+      "max": 18.4,
+      "mean": 16.65
+    },
+    "track_temp_c": {
+      "min": 19.0,
+      "max": 30.8,
+      "mean": 24.75
+    },
+    "humidity_pct": {
+      "min": 60.0,
+      "max": 85.0,
+      "mean": 71.33
+    },
+    "stats_window": "race_window_with_lead_in",
+    "samples": {
+      "total": 209,
+      "used": 209,
+      "first_s": 46.3,
+      "last_s": 12527.2,
+      "rejected": {}
+    }
+  },
   "unrecognized_compound_laps": {
     "count": 0,
     "by_driver": {}

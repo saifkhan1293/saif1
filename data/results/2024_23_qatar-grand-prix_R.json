@@ -1,9 +1,9 @@
 {
-  "schema_version": "1.4",
+  "schema_version": "1.5",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.7.0",
+    "saif1_methodology_version": "1.8.0",
     "generated_at": "2026-09-21T17:42:02.687468+00:00",
     "session_identifier": "2024-23-R",
     "lap1_times_source": "ergast"
@@ -15085,6 +15085,50 @@
       "end_lap": 40
     }
   ],
+  "weather": {
+    "available": true,
+    "unavailable_reason": null,
+    "classification": "dry",
+    "rule": "rain_episodes_v1",
+    "window": {
+      "start_s": 3289.896,
+      "finish_s": 8755.462,
+      "source": "session_status",
+      "lead_in_s": 1800.0
+    },
+    "rain": {
+      "flagged_samples": 0,
+      "samples": 151,
+      "unknown_samples": 0,
+      "episodes": 0,
+      "relevant_episodes": [],
+      "race_window_coverage": 0.0,
+      "seconds_between_last_relevant_rain_and_start": null
+    },
+    "air_temp_c": {
+      "min": 18.2,
+      "max": 19.5,
+      "mean": 18.83
+    },
+    "track_temp_c": {
+      "min": 21.9,
+      "max": 23.5,
+      "mean": 22.63
+    },
+    "humidity_pct": {
+      "min": 54.0,
+      "max": 64.0,
+      "mean": 57.06
+    },
+    "stats_window": "race_window_with_lead_in",
+    "samples": {
+      "total": 151,
+      "used": 151,
+      "first_s": 56.1,
+      "last_s": 9056.4,
+      "rejected": {}
+    }
+  },
   "unrecognized_compound_laps": {
     "count": 0,
     "by_driver": {}
