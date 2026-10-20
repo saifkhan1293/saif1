@@ -31,12 +31,12 @@ Every persisted session of that season (races `R` and sprints `S`), ordered by r
 {"year":2026,"sessions":[
   {"year":2026,"round_number":1,"event_name":"Australian Grand Prix","session_type":"R",
    "event_date":"2026-03-08","session_date":"2026-03-08T04:00:00",
-   "location":"Melbourne","country":"Australia","schema_version":"1.4",
+   "location":"Melbourne","country":"Australia","schema_version":"1.5",
    "winner":{"driver":"RUS","full_name":"George Russell"},"session_lap_count":58},
   ...
   {"year":2026,"round_number":13,"event_name":"Italian Grand Prix","session_type":"R",
    "event_date":"2026-09-06","session_date":"2026-09-06T13:00:00",
-   "location":"Monza","country":"Italy","schema_version":"1.4",
+   "location":"Monza","country":"Italy","schema_version":"1.5",
    "winner":{"driver":"ANT","full_name":"Kimi Antonelli"},"session_lap_count":53}
 ]}
 ```
@@ -50,7 +50,7 @@ A round can appear twice (its `R` and its `S`). `session_type` is `"R"` or `"S"`
 | `event_date` | The event's calendar date, from `session.event_date` (e.g. `"2026-09-06"`). |
 | `session_date` | This specific session's date/time, from `session.session_date`. |
 | `location`, `country` | The circuit, from `session.location` / `session.country`. |
-| `schema_version` | The persisted schema version of this file (e.g. `"1.4"`). |
+| `schema_version` | The persisted schema version of this file (e.g. `"1.5"`). |
 | `winner` | `{driver, full_name}` of the `drivers` row with `finish_position == 1`, computed server-side (never in the frontend), or **`null`**. `null` means no row in that session's `drivers` is classified 1st - e.g. an abandoned race. **No session in the current 107-session corpus has a null winner** (checked directly, not assumed) - the field stays nullable regardless, since a future session could produce one, and the frontend must handle it. |
 | `session_lap_count` | The session's lap count, computed server-side as `max(drivers[*].laps_completed)`, or **`null`** if no driver has a `laps_completed` value. No genuinely session-level lap count is persisted anywhere in the schema (every candidate field - `race_pace[*].total_laps`, lap-indexed arrays - is per DRIVER); this is the most robust available derivation, not a stored fact. **Do not read `race_pace[0].total_laps` for this** - it depends on `race_pace` being non-empty and on array order (see Ordering guarantees) happening to put the winner first; `session_lap_count` does not. Verified equal to the winning driver's own `laps_completed` on all 107 currently persisted sessions. |
 
@@ -358,8 +358,8 @@ Every session is one JSON object. Shown: what each top-level key holds, in file 
 
 | Key | Holds |
 |---|---|
-| `schema_version` | `"1.4"`. The persisted schema version. |
-| `provenance` | Where and when it came from: `data_source`, `fastf1_version`, `saif1_methodology_version` (`"1.7.0"`), `generated_at`, `session_identifier` (`"2026-13-R"`), `lap1_times_source` (`ergast`, `unavailable`, `not_applicable` or `unknown`; how lap-1 times were obtained), `ingestion_pass` (`1`, `2`, or absent/`null`). `ingestion_pass` is ingestion-only bookkeeping, unrelated to `schema_version` or `saif1_methodology_version`: it records which automated ingestion pass (first, ~24-48h after the session, or the correction pass, ~7+ days later) produced this file. Absent/`null` means the file predates automated ingestion or came from a manual run (`persist_season.py`, `investigate_race.py`) - every one of the 107 files persisted before this field existed has it absent, and such a file is treated exactly like `ingestion_pass: 1` (still eligible for a correction pass). |
+| `schema_version` | `"1.5"`. The persisted schema version (1.5 added `weather`). |
+| `provenance` | Where and when it came from: `data_source`, `fastf1_version`, `saif1_methodology_version` (`"1.8.0"`), `generated_at`, `session_identifier` (`"2026-13-R"`), `lap1_times_source` (`ergast`, `unavailable`, `not_applicable` or `unknown`; how lap-1 times were obtained), `ingestion_pass` (`1`, `2`, or absent/`null`). `ingestion_pass` is ingestion-only bookkeeping, unrelated to `schema_version` or `saif1_methodology_version`: it records which automated ingestion pass (first, ~24-48h after the session, or the correction pass, ~7+ days later) produced this file. Absent/`null` means the file predates automated ingestion or came from a manual run (`persist_season.py`, `investigate_race.py`) - every one of the 107 files persisted before this field existed has it absent, and such a file is treated exactly like `ingestion_pass: 1` (still eligible for a correction pass). |
 | `session` | `year`, `event_name`, `round_number`, `session_type`, `location`, `country`, `event_date` (`"2026-09-06"`), `session_date` (`"2026-09-06T13:00:00"`). |
 | `drivers` | One row per driver: `driver`, `driver_number`, `full_name`, `team`, `grid_position`, `finish_position`, `status` (`Finished`, `Retired`, ...), `points`, `laps_completed`, `finish_time_s` (winner's total time; for others the gap behind the winner; `null` if none). |
 | `race_pace` | `{"representative_race_pace": [...], "green_flag_pace": [...]}`: two lap-quality policies, one row per driver with `mean_lap_time_s`, `median_lap_time_s` (the primary statistic), `best_lap_time_s`, `usable_laps`, `total_laps`. |
@@ -375,6 +375,7 @@ Every session is one JSON object. Shown: what each top-level key holds, in file 
 | `race_control_messages` | Every race-control message (154 at the Italian GP): `time`, `lap`, `category`, `message`, `flag`, `scope`, `sector`, `status`, `racing_number`, `drivers`. |
 | `lap_exclusions` | Per driver: which laps were excluded from pace and why (`excluded_laps_detail: [{lap_number, reasons, primary_reason}]`). |
 | `track_conditions` | Lap ranges of `red_flag`, `safety_car`, `virtual_safety_car`, `yellow_flag`, ... `[{condition, code, start_lap, end_lap}]`. A range means the condition was present on SOME driver's lap in it, not every driver's. |
+| `weather` | **Session-level** conditions and a derived `dry` / `wet` / `mixed` classification (see "Session weather" below). A top-level key of its own - NOT part of `track_conditions`, which means safety-car / VSC / red-flag periods. Always present (schema 1.5): `available: false` with a reason if the feed was missing, never omitted. |
 | `unrecognized_compound_laps` | `{count, by_driver}`. |
 | `quality_policy_definitions` | Plain-English text of the three lap-quality policies (`all_usable_laps`, `representative_race_pace`, `green_flag_pace`). Show these where pace is shown. |
 
@@ -393,6 +394,142 @@ Real fragments (2026 Italian GP, `/sessions/2026/13/R`):
 ```
 
 Presentation rules the data imposes: show `median_lap_time_s` before the mean; a negative `positions_gained` is a loss (display "lost 6 places", not "gained -6"); a retired driver's position change is a retirement, not an on-track loss (check `status`); qualifying is not persisted - `grid_position` is the race grid.
+
+## Session weather (LIVE, schema 1.5)
+
+**Why it is there: a confound flag, not a display feature.** Race pace is a median lap time over the session. If the track changed state during it - wet to dry, or the reverse - two drivers' medians can describe different races (one ran more laps on a wet track than the other), which is a larger confound than car or track position. `weather.classification` says whether that could have happened. It is a SESSION-level fact: it does not say which laps were wet, and weather is deliberately NOT joined to individual laps (that needs its own methodology).
+
+`weather` is a top-level key on every session. It is **never omitted**: if the weather feed was absent or unusable it is still there with `"available": false`, `"classification": "unknown"`, an `unavailable_reason` (`"no_weather_data"` or `"no_usable_samples"`) and an `unavailable_detail` - not `null`. (Today all 111 persisted sessions have a usable feed.)
+
+**The classification rule** (`saif1/analysis/weather.py`, rule id `rain_episodes_v1`, deterministic, computed in Python - never left to a consumer):
+1. **Race window** = first `Started` to last `Finished` in the session's own `session_status` (same session clock as the weather samples); the whole weather feed if there is no usable pair (`window.source` says which).
+2. **Rain episodes.** FastF1's `Rainfall` flag is noisy - isolated single samples flag in dry races, and it flickers off for a sample or two inside one real shower - so it is never read straight off. Flagged samples are merged into one episode across gaps of up to **3** unflagged samples; an episode counts only if it holds at least **3** flagged samples (samples are about a minute apart, so 1-2 isolated flags are noise).
+3. **Relevant episodes** overlap the interval from **1800 s before the race start** to the finish. The lead-in is there because a track stays wet after the rain stops (Belgium 2025: the last rain flag is ~15 min before the start and drivers still opened on intermediates).
+4. **`dry`**: no relevant episode - no sustained rain was *recorded* from 30 min before the start to the finish. **`wet`**: relevant rain flagged for at least **50 %** of the race window itself. **`mixed`**: a relevant episode, but under 50 % of the race window flagged - the track changed state (wet at the start and drying, drying then re-wetting, or an intermittent shower), so **laps were not all run in the same conditions**. `mixed` is the confound flag; treat `wet` the same way for any comparison unless the rain covered the whole window. **`unknown`**: no usable feed.
+
+Air/track temperature and humidity are recorded as **descriptive ranges only**. They were tested as a classifier input and rejected: the track-minus-air gap that marks a wet track by day is also what a dry night race produces (Las Vegas, Qatar, Singapore, Abu Dhabi), so it does not separate wet from dry.
+
+**What the rule gets wrong, measured over the 111 persisted sessions** (use of wet tyres - at least 5 % of stints on INTERMEDIATE/WET - as outside corroboration, never an input): **95 dry, 14 mixed, 2 wet.** Of the 97 sessions with no wet tyres, 93 are `dry`; of the 14 with wet tyres, 12 are `mixed` or `wet`. Two sessions are `dry` although wet tyres were used (Canada 2026 R and Bahrain 2026 R: damp track, no rain flag inside the lead-in) - **`dry` means "no sustained rain recorded", not "certainly dry"**. Four are `mixed`/`wet` although no wet tyres were used (Belgium 2023 R, Sao Paulo 2024 S, Miami 2025 R, Dutch 2026 R: showers dry tyres coped with) - **`mixed` means rain was recorded, not that it forced a tyre change.** `wet` is rare (2 of 111: Sao Paulo 2024 R and S) because the flag flickers.
+
+**Fields** (all under `weather`):
+
+| Field | Meaning |
+|---|---|
+| `available`, `unavailable_reason`, `classification`, `rule` | As above. `rule` is the rule id, so a future change is detectable. |
+| `window` | `{start_s, finish_s, source, lead_in_s}` - the race window used (`source`: `"session_status"` or `"weather_feed"`), in seconds on the session clock. |
+| `rain.flagged_samples`, `rain.samples`, `rain.unknown_samples` | Raw counts: flagged samples, all usable samples, samples with no rain value. A raw flagged count is NOT "did it rain" - use `classification`. |
+| `rain.episodes` | How many sustained episodes (after merging and the 3-sample minimum) in the whole feed. |
+| `rain.relevant_episodes` | Episodes that count: `{start_s, end_s, flagged_samples, relation, seconds_during_race}`. `relation` is `"before_start"` (rain ended before the lights went out), `"spans_start"` or `"during_race"`. |
+| `rain.race_window_coverage` | Fraction (0-1) of the race window itself covered by relevant episodes. `0.0` with a `before_start` episode is the Belgium 2025 shape. |
+| `rain.seconds_between_last_relevant_rain_and_start` | For a `before_start` episode, how long before the start the rain stopped; else `null`. |
+| `air_temp_c`, `track_temp_c`, `humidity_pct` | `{min, max, mean}` over the race window plus lead-in (`stats_window` says which window; the whole feed if that slice is too thin), or `null` if no valid reading. Invalid readings (a 0.0 track temperature beside 25 C air - a sensor dropout - or out-of-range values) are excluded and counted, never used. |
+| `samples` | `{total, used, first_s, last_s, rejected}` - `rejected` counts samples/readings excluded, so nothing is dropped silently. |
+
+**Real example - wet-to-dry: 2025 Belgian GP, round 13 (`classification: "mixed"`).** Rain stopped 955 s before the start (`relation: "before_start"`, `race_window_coverage: 0.0`); the track dried during the race, ALO and HUL both ran INTERMEDIATE then MEDIUM:
+```json
+{
+ "available": true,
+ "unavailable_reason": null,
+ "classification": "mixed",
+ "rule": "rain_episodes_v1",
+ "window": {
+  "start_s": 8072.096,
+  "finish_s": 13194.858,
+  "source": "session_status",
+  "lead_in_s": 1800.0
+ },
+ "rain": {
+  "flagged_samples": 102,
+  "samples": 223,
+  "unknown_samples": 0,
+  "episodes": 3,
+  "relevant_episodes": [
+   {
+    "start_s": 4236.8,
+    "end_s": 7117.0,
+    "flagged_samples": 47,
+    "relation": "before_start",
+    "seconds_during_race": 0.0
+   }
+  ],
+  "race_window_coverage": 0.0,
+  "seconds_between_last_relevant_rain_and_start": 955.1
+ },
+ "air_temp_c": {
+  "min": 14.6,
+  "max": 18.1,
+  "mean": 17.08
+ },
+ "track_temp_c": {
+  "min": 21.4,
+  "max": 26.8,
+  "mean": 24.75
+ },
+ "humidity_pct": {
+  "min": 78.0,
+  "max": 93.0,
+  "mean": 82.87
+ },
+ "stats_window": "race_window_with_lead_in",
+ "samples": {
+  "total": 223,
+  "used": 223,
+  "first_s": 36.2,
+  "last_s": 13357.6,
+  "rejected": {}
+ }
+}
+```
+
+**Real example - a plainly dry race: 2024 Bahrain GP, round 1 (`classification: "dry"`):**
+```json
+{
+ "available": true,
+ "unavailable_reason": null,
+ "classification": "dry",
+ "rule": "rain_episodes_v1",
+ "window": {
+  "start_s": 3599.911,
+  "finish_s": 9104.878,
+  "source": "session_status",
+  "lead_in_s": 1800.0
+ },
+ "rain": {
+  "flagged_samples": 0,
+  "samples": 157,
+  "unknown_samples": 0,
+  "episodes": 0,
+  "relevant_episodes": [],
+  "race_window_coverage": 0.0,
+  "seconds_between_last_relevant_rain_and_start": null
+ },
+ "air_temp_c": {
+  "min": 17.6,
+  "max": 18.6,
+  "mean": 18.12
+ },
+ "track_temp_c": {
+  "min": 21.9,
+  "max": 25.0,
+  "mean": 23.2
+ },
+ "humidity_pct": {
+  "min": 46.0,
+  "max": 51.0,
+  "mean": 49.41
+ },
+ "stats_window": "race_window_with_lead_in",
+ "samples": {
+  "total": 157,
+  "used": 157,
+  "first_s": 14.1,
+  "last_s": 9374.3,
+  "rejected": {}
+ }
+}
+```
+
+**Not in this change:** wiring `weather.classification` into the `/compare` caveat (the next step), and lap-indexed weather.
 
 ## Ordering guarantees (LIVE) - the frontend derives rank from array position, so read this before doing that
 
@@ -424,7 +561,7 @@ Every ingestion run, success or failure, writes `data/results/_ingest_status.jso
 {"timestamp":"2026-09-29T01:20:48.432649+00:00","outcome":"ok",
  "sessions":{"due":1,"updated_bookkeeping":0,"updated_data":1,"unchanged":0,"failed":0,"still_due":0},
  "error_summary":[],"data_changed_sessions":["2026 R15 R (Azerbaijan Grand Prix, pass 1)"],
- "fastf1_version":"3.8.3","methodology_version":"1.7.0",
+ "fastf1_version":"3.8.3","methodology_version":"1.8.0",
  "age_seconds":90.3,"age":"1 minute ago"}
 ```
 `outcome` is `"ok"`, `"failed"` or `"rate_limited"` (see `scripts/ingest_due_sessions.py`). **404** (plain-text detail, no `status`/`reason` envelope - this is infrastructure metadata, not a data query) if ingestion has never run against this results directory at all. `age_seconds`/`age` are `null` if the status file's own `timestamp` field is missing or unparseable, though every file this project writes has one. Read fresh from disk on every request, never cached, so it never shows a stale age from an earlier call.

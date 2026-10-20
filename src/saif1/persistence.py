@@ -29,6 +29,7 @@ from pathlib import Path
 import fastf1
 import pandas as pd
 from fastf1.core import Session
+from fastf1.exceptions import DataNotLoadedError
 
 from saif1.analysis.pace import calculate_green_flag_pace, calculate_race_pace
 from saif1.analysis.quality import POLICY_DEFINITIONS, summarize_exclusions_by_policy, summarize_track_conditions
@@ -43,6 +44,7 @@ from saif1.analysis.strategy import (
 )
 from saif1.analysis.stints import extract_stints
 from saif1.analysis.tyres import compound_performance, stint_degradation
+from saif1.analysis.weather import summarize_weather
 from saif1.config import DEFAULT_RESULTS_DIR, KNOWN_TYRE_COMPOUNDS, SessionRequest, slugify
 from saif1.exceptions import DriverNotFoundError
 
@@ -67,8 +69,16 @@ logger = logging.getLogger(__name__)
 # laps_completed and finish_time_s; pit_stops[] gained four tyre fields. New
 # persisted content, so the methodology version is bumped and the aggregation
 # layer refuses any half-regenerated mix.
-SCHEMA_VERSION = "1.4"
-METHODOLOGY_VERSION = "1.7.0"
+#
+# schema 1.5 / methodology 1.8.0 (session-level weather): a new top-level `weather`
+# key (air/track temperature and humidity ranges, rain episodes, and a derived
+# dry / wet / mixed classification - rule documented in analysis/weather.py).
+# New derived classification, so the methodology version is bumped; every other
+# number is computed exactly as under 1.7.0, which is why existing files could be
+# BACKFILLED with only this key and the two version fields (scripts/
+# backfill_weather.py) rather than regenerated.
+SCHEMA_VERSION = "1.5"
+METHODOLOGY_VERSION = "1.8.0"
 
 # If unrecognized-compound laps make up at least this fraction of either
 # the whole session or a single driver's own laps, log a warning
@@ -101,6 +111,38 @@ def _build_provenance(request: SessionRequest, round_number: int, lap1_times_sou
         # (a session that did not come through data.loader.load_session).
         "lap1_times_source": lap1_times_source,
     }
+
+
+def weather_samples_from_frame(weather_data) -> list[dict]:
+    """FastF1's weather DataFrame -> the plain sample dicts analysis.weather
+    works on. Everything is converted to plain Python so that module needs no
+    pandas; NaN becomes None (never a number). A missing or empty frame is an
+    empty list - analysis.weather turns that into an explicit `available: false`."""
+    if weather_data is None or len(weather_data) == 0:
+        return []
+    cols = set(weather_data.columns)
+
+    def col(name):
+        return weather_data[name].tolist() if name in cols else [None] * len(weather_data)
+
+    times = [_seconds_or_none(t) for t in col("Time")]
+    out = []
+    for t, air, track, hum, rain in zip(times, col("AirTemp"), col("TrackTemp"), col("Humidity"), col("Rainfall")):
+        out.append({
+            "time_s": t, "air_temp_c": _to_float_or_none(air), "track_temp_c": _to_float_or_none(track),
+            "humidity_pct": _to_float_or_none(hum), "rainfall": bool(rain) if rain is not None and not pd.isna(rain) else None,
+        })
+    return out
+
+
+def build_weather(session: Session, session_status: list) -> dict:
+    """The `weather` block for a loaded session. An unloaded or absent weather
+    feed still yields the key (available: false + reason) - never omitted."""
+    try:
+        frame = session.weather_data
+    except (AttributeError, DataNotLoadedError):
+        frame = None
+    return summarize_weather(weather_samples_from_frame(frame), session_status)
 
 
 def _build_session_metadata(session: Session, request: SessionRequest) -> dict:
@@ -251,6 +293,7 @@ def build_session_result(session: Session, request: SessionRequest) -> dict:
 
     stints = extract_stints(laps)
     drivers = _build_drivers(session)
+    session_status = extract_session_status(getattr(session, "session_status", None))
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -267,11 +310,12 @@ def build_session_result(session: Session, request: SessionRequest) -> dict:
         "position_changes": position_changes(session),
         "position_progression": build_position_progression(laps, driver_codes),
         "gap_progression": build_gap_progression(laps, driver_codes),
-        "session_status": extract_session_status(getattr(session, "session_status", None)),
+        "session_status": session_status,
         "fastest_lap": fastest_lap(laps),
         "race_control_messages": extract_race_control_messages(session.race_control_messages, drivers),
         "lap_exclusions": _build_lap_exclusions(laps, driver_codes),
         "track_conditions": summarize_track_conditions(laps),
+        "weather": build_weather(session, session_status),
         "unrecognized_compound_laps": _build_unrecognized_compound_summary(laps),
         "quality_policy_definitions": dict(POLICY_DEFINITIONS),
     }
