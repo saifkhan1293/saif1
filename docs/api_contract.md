@@ -102,6 +102,15 @@ Real response, 2024 Bahrain, a same-team pair plus an outsider (`/sessions/2024/
   "event_name": "Bahrain Grand Prix",
   "session_date": "2024-03-02T15:00:00"
  },
+ "conditions": {
+  "weather_available": true,
+  "weather_classification": "dry",
+  "weather_unavailable_reason": null,
+  "wet_tyre_stints": 0,
+  "wet_tyre_drivers": [],
+  "requested_drivers_on_wet_tyres": [],
+  "caveat": null
+ },
  "requested": [
   "VER",
   "PER",
@@ -285,6 +294,61 @@ Real response, 2024 Bahrain, a same-team pair plus an outsider (`/sessions/2024/
 - **`same_team` and `caveat` are PER PAIR, and they genuinely differ between pairs.** No team fields more than two drivers in any persisted session (verified, and pinned by a test), so three drivers is either three different teams, or exactly one same-team pair plus two cross-team pairs - and in that second case a single caveat would be wrong for two of the three pairs. **Display each pair's `caveat.text` verbatim next to that pair's pace difference; do not write your own, choose between them, or reuse one pair's caveat for another.** A missing team is never treated as the same team. The two texts:
   - same team (`kind: "same_team"`): *"Same team, same car: the gap reflects driver pace AND track position, which this method cannot separate. Traffic, tyre strategy and stint timing all move a driver's median lap time, so read the difference as a description of this session, not as a verdict on which driver is faster."*
   - different team (`kind: "different_team"`): *"Different teams, different cars: this is a comparison of session OUTCOMES, NOT of driver performance. The gap mixes car performance, driver pace, strategy and track position, and this method cannot separate them."*
+
+**`conditions` - did the track change state? (session-level, top of the response, ADDITIVE: no existing field changed.)** Comparing two drivers' median lap times assumes they ran in the same conditions. If the track changed state during the race (Belgium 2025 was wet-to-dry) one driver can have run more laps on a wet track than the other, and then the two medians do not describe the same race - a larger confound than car or track position. `conditions` says whether that could have happened. It is **one object beside `session`, not per pair**: the opposite of the team caveat, and for a reason - a pair's same-team/different-team status genuinely varies between the pairs of a three-driver comparison, but conditions are a property of the SESSION and apply identically to every pair, so repeating it per pair would imply a distinction that does not exist.
+
+- **Trigger: `weather.classification != "dry"` OR any INTERMEDIATE/WET stint by ANY driver in the session** (not just the compared ones - the track state is a session fact). Both, because each catches what the other misses: the stored classification records sustained *rain*, and two persisted sessions are `dry` by that rule although wet tyres were used (Canada 2026 R, Bahrain 2026 R: damp, with the rain outside the lead-in) - the dangerous direction, no caveat where one was needed. **Any one wet stint triggers; it is not a percentage**, because the error of a low threshold is a caveat nobody needed while the error of a high one is a missed confound, and those are not symmetric.
+- **`unknown` is not `dry`.** If the weather data is missing or unusable the caveat says conditions could not be determined and that this is *not* a clean dry race - a weaker-confidence comparison. Absent evidence is never read as evidence of absence.
+- It is derived **at response time** from persisted data (`weather` + `stints`); nothing is rewritten and the stored `weather.classification` is untouched, still answering only "was sustained rain recorded". The caveat answers a different question.
+- **Fields:** `weather_available`, `weather_classification` (`dry`/`wet`/`mixed`/`unknown`), `weather_unavailable_reason`, `wet_tyre_stints` (count, whole session), `wet_tyre_drivers` (every driver with a wet stint), `requested_drivers_on_wet_tyres` (which of the compared drivers), and `caveat`: **`null` only when the session was dry by classification AND nobody ran wet tyres**, otherwise `{kind, text}`.
+- **`caveat.kind`**: `track_changed_state` (classification `mixed`), `wet_session` (`wet`), `wet_tyres_in_dry_classification` (classified `dry` but wet tyres were used - the case the classification alone misses), `conditions_unknown`. **Render `caveat.text` verbatim whenever `caveat` is not null; do not write your own, decide whether it applies, or repeat it per pair.** The text says what this means for the comparison (the medians may not describe the same race) and what triggered it, so a reader can tell a wet-classified race from a dry-classified one where inters appeared.
+- The per-pair team caveats are unchanged and still render beside each pair; the two kinds of caveat are independent and can both apply.
+- Across the 111 persisted sessions: **18 raise a conditions caveat** - 14 `track_changed_state`, 2 `wet_session`, 2 `wet_tyres_in_dry_classification` (the two the classification alone would have missed); 93 raise none; none is `conditions_unknown` today.
+
+*Real example - mixed (2025 Belgian GP, round 13, ALO vs HUL; both opened on intermediates):*
+```json
+{
+ "weather_available": true,
+ "weather_classification": "mixed",
+ "weather_unavailable_reason": null,
+ "wet_tyre_stints": 20,
+ "wet_tyre_drivers": ["ALB", "ALO", "ANT", "BEA", "BOR", "COL", "GAS", "HAD", "HAM", "HUL", "LAW", "LEC", "NOR", "OCO", "PIA", "RUS", "SAI", "STR", "TSU", "VER"],
+ "requested_drivers_on_wet_tyres": ["ALO", "HUL"],
+ "caveat": {
+  "kind": "track_changed_state",
+  "text": "Track conditions changed during this session: sustained rain was recorded that stopped about 16 minutes before the start, leaving the track wet. Laps were not all run in the same conditions, so the compared median lap times may not describe the same race - a driver who ran more laps on a wet track than another is not being measured against the same race. Wet-weather tyres were used by 20 drivers in the session (20 stints), including ALO and HUL of the compared drivers."
+ }
+}
+```
+
+*Real example - the case the classification alone would miss (2026 Canadian GP, round 5, classified `dry`, wet tyres used by 7 drivers; here `ANT` vs `HAM`, neither on wets):*
+```json
+{
+ "weather_available": true,
+ "weather_classification": "dry",
+ "weather_unavailable_reason": null,
+ "wet_tyre_stints": 7,
+ "wet_tyre_drivers": ["BOR", "BOT", "HUL", "NOR", "PER", "PIA", "SAI"],
+ "requested_drivers_on_wet_tyres": [],
+ "caveat": {
+  "kind": "wet_tyres_in_dry_classification",
+  "text": "The weather data recorded no sustained rain for this session, but wet-weather tyres were used, so the track was not uniformly dry for at least part of the race (the rain flag can miss a damp track). Laps were not all run in the same conditions, so the compared median lap times may not describe the same race - a driver who ran more laps on a wet track than another is not being measured against the same race. Wet-weather tyres were used by 7 drivers in the session (7 stints). Neither of the compared drivers did."
+ }
+}
+```
+
+*Real example - a dry race, no caveat (2024 Bahrain GP, VER vs PER):*
+```json
+{
+ "weather_available": true,
+ "weather_classification": "dry",
+ "weather_unavailable_reason": null,
+ "wet_tyre_stints": 0,
+ "wet_tyre_drivers": [],
+ "requested_drivers_on_wet_tyres": [],
+ "caveat": null
+}
+```
 
 **Refusals are strict - the caller never gets less than they asked for without being told.**
 - HTTP **404** `{"detail":{"status":"no_data","reason":R,"driver":D}}`: `session_not_persisted` (`driver` null), `driver_not_in_session` (the code is not in that session's roster; `driver` names it), `driver_did_not_run` (in the roster but zero laps, e.g. did not start; `driver` names it). If the THIRD driver is the absent one, the 404 names the third driver - the comparison of the other two is NOT returned instead.

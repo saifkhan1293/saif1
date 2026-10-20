@@ -408,3 +408,219 @@ def test_response_size_two_vs_three_drivers_is_recorded(client):
     three = len(client.get("/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=HAM").content)
     assert two < three < 3 * two                                       # one more driver block and two more pairs, not a blow-up
     print(f"\nSIZE two={two} B three={three} B ratio={three / two:.2f}")
+
+
+# ------------------------------------------------------------ the session-level conditions caveat
+
+from saif1.comparison import CONDITIONS_KINDS, WET_COMPOUNDS, conditions_block  # noqa: E402
+
+
+def weather(classification="dry", **over):
+    base = {"available": True, "unavailable_reason": None, "classification": classification,
+            "rain": {"relevant_episodes": [], "seconds_between_last_relevant_rain_and_start": None}}
+    base.update(over)
+    return base
+
+
+def with_conditions(classification="dry", wet_stints=(), weather_override=None, no_weather_key=False):
+    """make_doc() plus a weather block and any wet-compound stints ((driver, compound), ...)."""
+    doc = make_doc()
+    if not no_weather_key:
+        doc["weather"] = weather_override if weather_override is not None else weather(classification)
+    for i, (driver, compound) in enumerate(wet_stints, start=10):
+        doc["stints"].append({"driver": driver, "stint_number": i, "compound": compound, "start_lap": 1, "end_lap": 5, "stint_length": 5})
+    return doc
+
+
+def cond(doc, drivers=("AAA", "BBB")):
+    return compare_drivers(doc, *drivers)["conditions"]
+
+
+def test_a_dry_session_with_no_wet_tyres_raises_no_caveat_but_still_reports_what_it_checked():
+    c = cond(with_conditions("dry"))
+    assert c["caveat"] is None and c["weather_classification"] == "dry" and c["wet_tyre_stints"] == 0 and c["weather_available"] is True
+
+
+def test_a_mixed_session_raises_the_track_changed_state_caveat_and_says_what_it_means_for_the_comparison():
+    ep = {"relation": "before_start", "flagged_samples": 47}
+    c = cond(with_conditions(weather_override=weather("mixed", rain={"relevant_episodes": [ep], "seconds_between_last_relevant_rain_and_start": 955.1})))
+    assert c["caveat"]["kind"] == "track_changed_state"
+    t = c["caveat"]["text"]
+    assert "may not describe the same race" in t and "not all run in the same conditions" in t
+    assert "stopped about 16 minutes before the start" in t                      # what triggered it
+    assert "No driver in the session ran wet-weather tyres" in t
+
+
+def test_a_mixed_session_with_rain_during_the_race_says_so():
+    ep = {"relation": "during_race"}
+    t = cond(with_conditions(weather_override=weather("mixed", rain={"relevant_episodes": [ep]})))["caveat"]["text"]
+    assert "sustained rain was recorded during the race" in t
+
+
+def test_a_wet_session_raises_the_wet_session_caveat():
+    c = cond(with_conditions("wet"))
+    assert c["caveat"]["kind"] == "wet_session" and "may not describe the same race" in c["caveat"]["text"]
+
+
+def test_a_dry_classification_with_wet_tyres_still_raises_a_caveat():
+    """The case the classification alone would miss (Canada 2026 R, Bahrain 2026 R)."""
+    c = cond(with_conditions("dry", wet_stints=[("ZZZ", "INTERMEDIATE")]))
+    assert c["caveat"]["kind"] == "wet_tyres_in_dry_classification"
+    t = c["caveat"]["text"]
+    assert "no sustained rain" in t and "not uniformly dry" in t and "may not describe the same race" in t
+    assert "used by 1 driver in the session (1 stint)" in t and "Neither of the compared drivers did." in t
+
+
+def test_one_wet_stint_by_any_driver_is_enough_not_a_percentage_and_the_driver_need_not_be_compared():
+    c = cond(with_conditions("dry", wet_stints=[("QQQ", "WET")]), ("AAA", "BBB"))          # QQQ is not one of the compared drivers
+    assert c["caveat"] is not None and c["wet_tyre_drivers"] == ["QQQ"] and c["requested_drivers_on_wet_tyres"] == []
+
+
+@pytest.mark.parametrize("compound", list(WET_COMPOUNDS))
+def test_both_wet_compounds_trigger(compound):
+    assert cond(with_conditions("dry", wet_stints=[("AAA", compound)]))["caveat"] is not None
+
+
+@pytest.mark.parametrize("compound", ["SOFT", "MEDIUM", "HARD", "UNRECOGNIZED", None])
+def test_dry_compounds_and_unrecognized_compounds_do_not_trigger(compound):
+    assert cond(with_conditions("dry", wet_stints=[("AAA", compound)]))["caveat"] is None
+
+
+def test_the_compared_drivers_on_wet_tyres_are_named_in_the_text():
+    c = cond(with_conditions("mixed", wet_stints=[("AAA", "INTERMEDIATE"), ("BBB", "INTERMEDIATE"), ("QQQ", "WET")]))
+    assert c["requested_drivers_on_wet_tyres"] == ["AAA", "BBB"] and c["wet_tyre_drivers"] == ["AAA", "BBB", "QQQ"]
+    assert "including AAA and BBB of the compared drivers" in c["caveat"]["text"] and "3 drivers" in c["caveat"]["text"]
+
+
+def test_unknown_conditions_is_never_read_as_a_clean_dry_race():
+    unavailable = {"available": False, "unavailable_reason": "no_weather_data", "classification": "unknown"}
+    c = cond(with_conditions(weather_override=unavailable))
+    assert c["caveat"]["kind"] == "conditions_unknown" and c["weather_available"] is False and c["weather_unavailable_reason"] == "no_weather_data"
+    assert "could not be determined" in c["caveat"]["text"] and "NOT a clean dry race" in c["caveat"]["text"] and "weaker-confidence" in c["caveat"]["text"]
+
+
+def test_a_session_with_no_weather_block_at_all_is_unknown_not_dry():
+    c = cond(with_conditions(no_weather_key=True))
+    assert c["caveat"]["kind"] == "conditions_unknown" and c["weather_classification"] == "unknown"
+
+
+def test_unknown_conditions_that_also_show_wet_tyres_say_so():
+    unavailable = {"available": False, "unavailable_reason": "no_weather_data", "classification": "unknown"}
+    t = cond(with_conditions(weather_override=unavailable, wet_stints=[("AAA", "WET")]))["caveat"]["text"]
+    assert "Wet-weather tyres were used by 1 driver" in t
+
+
+def test_an_unexpected_classification_value_is_treated_as_unknown_not_dry():
+    assert cond(with_conditions(weather_override=weather("sunny?")))["caveat"]["kind"] == "conditions_unknown"
+
+
+def test_every_kind_is_a_documented_kind():
+    for kind in {cond(with_conditions(c))["caveat"]["kind"] for c in ("mixed", "wet")} | {cond(with_conditions(no_weather_key=True))["caveat"]["kind"],
+                                                                                         cond(with_conditions("dry", wet_stints=[("AAA", "WET")]))["caveat"]["kind"]}:
+        assert kind in CONDITIONS_KINDS
+
+
+# ---- placement: session-level, top of the response, never per pair
+
+def test_conditions_is_one_top_level_object_beside_session_not_inside_pairs():
+    doc = with_conditions("mixed")
+    for codes in (("AAA", "BBB"), ):
+        r = compare_drivers(doc, *codes)
+        assert list(r)[:2] == ["session", "conditions"]
+        assert all("conditions" not in json.dumps(p) and "weather" not in json.dumps(p) for p in r["pairs"])
+
+
+def test_with_three_drivers_the_conditions_caveat_appears_exactly_once_not_per_pair():
+    doc = make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Red", 91.0, 91.2, 50), ("CCC", "Blue", 92.0, 92.1, 50)])
+    doc["weather"] = weather("mixed")
+    r = compare_drivers(doc, "AAA", "BBB", "CCC")
+    text = r["conditions"]["caveat"]["text"]
+    assert len(r["pairs"]) == 3 and json.dumps(r).count(text) == 1               # one copy, however many pairs
+
+
+# ---- nothing else changes: the team caveats, the numbers, and the stored classification
+
+def test_the_per_pair_team_caveats_and_every_other_field_are_unchanged_by_conditions():
+    rows = [("VER", "Red Bull", 95.0, 95.1, 50), ("PER", "Red Bull", 95.6, 95.7, 50), ("HAM", "Mercedes", 96.2, 96.3, 50)]
+    dry, wet = make_doc3(rows), make_doc3(rows)
+    dry["weather"], wet["weather"] = weather("dry"), weather("wet")
+    a, b = compare_drivers(dry, "VER", "PER", "HAM"), compare_drivers(wet, "VER", "PER", "HAM")
+    assert a["conditions"]["caveat"] is None and b["conditions"]["caveat"] is not None
+    assert {k: v for k, v in a.items() if k != "conditions"} == {k: v for k, v in b.items() if k != "conditions"}   # pairs, drivers, pace identical
+    assert [p["caveat"]["text"] for p in b["pairs"]] == [CAVEAT_SAME_TEAM, CAVEAT_DIFFERENT_TEAM, CAVEAT_DIFFERENT_TEAM]
+    assert [p["same_team"] for p in b["pairs"]] == [True, False, False]
+
+
+def test_the_stored_weather_classification_is_never_modified_by_the_caveat():
+    doc = with_conditions("dry", wet_stints=[("AAA", "INTERMEDIATE")])
+    before = json.dumps(doc, sort_keys=True)
+    r = compare_drivers(doc, "AAA", "BBB")
+    assert json.dumps(doc, sort_keys=True) == before                              # input untouched
+    assert doc["weather"]["classification"] == "dry" and r["conditions"]["weather_classification"] == "dry"   # still the honest 'rain recorded?' answer
+    assert r["conditions"]["caveat"]["kind"] == "wet_tyres_in_dry_classification"                           # the caveat answers a different question
+
+
+# ---- the real persisted sessions
+
+def stored(name):
+    return json.loads((RESULTS / name).read_text(encoding="utf-8"))
+
+
+@real
+def test_real_belgium_2025_is_the_mixed_case_and_names_the_compared_drivers_on_inters():
+    r = compare_drivers(stored("2025_13_belgian-grand-prix_R.json"), "ALO", "HUL")
+    c = r["conditions"]
+    assert c["weather_classification"] == "mixed" and c["caveat"]["kind"] == "track_changed_state"
+    assert c["requested_drivers_on_wet_tyres"] == ["ALO", "HUL"] and "stopped about 16 minutes before the start" in c["caveat"]["text"]
+
+
+@real
+@pytest.mark.parametrize("name,drivers", [("2026_05_canadian-grand-prix_R.json", None), ("2026_16_bahrain-grand-prix_R.json", None)])
+def test_real_sessions_dry_by_classification_but_on_wet_tyres_still_get_a_caveat(name, drivers):
+    doc = stored(name)
+    ran = [x["driver"] for x in doc["race_pace"]["representative_race_pace"]]
+    c = compare_drivers(doc, ran[0], ran[1])["conditions"]
+    assert c["weather_classification"] == "dry" and c["wet_tyre_stints"] > 0
+    assert c["caveat"]["kind"] == "wet_tyres_in_dry_classification"
+
+
+@real
+def test_a_real_dry_race_raises_no_caveat():
+    doc = stored("2024_01_bahrain-grand-prix_R.json")
+    assert compare_drivers(doc, "VER", "PER")["conditions"]["caveat"] is None
+
+
+@real
+def test_over_the_whole_corpus_the_caveat_is_raised_exactly_when_not_dry_or_wet_tyres_and_never_for_unknown_as_dry():
+    triggered = by_class_only = by_tyres_only = 0
+    for path in sorted(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        ran = [x["driver"] for x in doc["race_pace"]["representative_race_pace"]]
+        c = conditions_block(doc, ran[:2])
+        not_dry = c["weather_classification"] != "dry"
+        wet_tyres = c["wet_tyre_stints"] > 0
+        assert (c["caveat"] is not None) == (not_dry or wet_tyres), path.name
+        if c["caveat"]:
+            triggered += 1
+            by_tyres_only += (not not_dry) and wet_tyres
+            by_class_only += not_dry and not wet_tyres
+    assert triggered >= 18 and by_tyres_only >= 2                                # at least the sessions recorded when this was built
+
+
+@real
+def test_route_carries_the_conditions_caveat(client_cond):
+    body = client_cond.get("/sessions/2025/13/R/compare?driver_a=ALO&driver_b=HUL").json()
+    assert body["conditions"]["caveat"]["kind"] == "track_changed_state" and list(body)[:2] == ["session", "conditions"]
+    assert body == compare_drivers(stored("2025_13_belgian-grand-prix_R.json"), "ALO", "HUL")
+
+
+@pytest.fixture(scope="module")
+def client_cond():
+    return TestClient(create_app(RESULTS))
+
+
+def test_when_none_of_the_compared_drivers_ran_wet_tyres_the_text_says_so():
+    doc = make_doc3([("AAA", "Red", 90.0, 90.5, 50), ("BBB", "Blue", 91.0, 91.2, 50), ("CCC", "Green", 92.0, 92.1, 50)])
+    doc["weather"] = weather("dry")
+    doc["stints"].append({"driver": "QQQ", "stint_number": 1, "compound": "INTERMEDIATE", "start_lap": 1, "end_lap": 3, "stint_length": 3})
+    assert "None of the compared drivers did." in compare_drivers(doc, "AAA", "BBB", "CCC")["conditions"]["caveat"]["text"]
