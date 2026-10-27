@@ -1,15 +1,20 @@
 {
-  "timestamp": "2026-10-24T15:36:33.927655+00:00",
-  "outcome": "ok",
+  "timestamp": "2026-10-27T23:49:53.101658+00:00",
+  "outcome": "failed",
   "sessions": {
-    "due": 0,
+    "due": 1,
     "updated_bookkeeping": 0,
     "updated_data": 0,
     "unchanged": 0,
-    "failed": 0,
+    "failed": 1,
     "still_due": 0
   },
-  "error_summary": [],
+  "error_summary": [
+    {
+      "session": "2026 R18 R (United States Grand Prix, pass 1)",
+      "error": "DataNotLoadedError: The data you are trying to access has not been loaded yet. See `Session.load`"
+    }
+  ],
   "data_changed_sessions": [],
   "fastf1_version": "3.8.3",
   "methodology_version": "1.8.0"
