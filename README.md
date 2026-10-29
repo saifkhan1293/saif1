@@ -111,6 +111,22 @@ sources timing data from the F1 live timing API and Ergast. FastF1's
 on-disk cache is enabled automatically at `data/cache/` to avoid
 re-downloading session data on repeat runs.
 
+### Environment variables
+
+| Variable | Effect |
+|---|---|
+| `SAIF1_CACHE_DIR` | Directory used for FastF1's cache instead of `data/cache/`. Blank counts as unset; read once at import (restart the process after changing it). **A directory that does not exist is refused with an error** rather than created: an empty cache would turn every cached session into a network fetch, and F1's live-timing archive now requires an authenticated account, so those fetches fail. The cache is irreplaceable - in a recovery, mount it and point this at it. |
+| `SAIF1_PYTHON` | Interpreter used by `scripts/run_ingest_local.ps1` instead of searching for `.venv` / `venv`. A path that does not exist fails loudly; it never falls back to another interpreter. |
+
+### Two external dependencies, not one
+
+Loading a session reaches two upstream services besides the F1 timing archive:
+Jolpica (`api.jolpi.ca`, the Ergast successor) and `raw.githubusercontent.com`.
+Measured while regenerating 14 persisted sessions from a cache copy under
+FastF1 3.9.0: 24 requests to `api.jolpi.ca`, 4 to `raw.githubusercontent.com`,
+none to `livetiming.formula1.com` - so loading a *cached* session still
+contacts Jolpica. See the first-lap section below for what depends on it.
+
 ## Event validation
 
 FastF1's own `get_session(year, "some string", session_type)` fuzzy-matches
@@ -787,6 +803,25 @@ What SAIF1 does about it (schema 1.3):
   every pre-existing value against the old copy; anything unexplained aborts
   before a single file is written, so a failure cannot leave a mixed set. This
   guard is what caught the Hungarian difference in the first place.
+
+What breaks if Jolpica goes away (the escape hatch and its limits):
+
+- Every **Race** fails to load with `FirstLapTimesUnavailableError` (Sprints
+  are `"not_applicable"` and are unaffected by this fill).
+- `allow_missing_lap1_times=True` / `--allow-missing-lap1-times` on
+  `persist_season.py` and `analyze_race.py` is the escape hatch: the file is
+  written and marked `lap1_times_source: "unavailable"`.
+- **Scheduled ingestion does not have that escape hatch.**
+  `scripts/ingest_due_sessions.py` always passes `allow_missing_lap1_times=False`
+  (it must never persist a file another run would write differently), so during
+  a Jolpica outage scheduled ingestion of Races fails and is retried, by design.
+- Analytical impact of a missing fill is small by construction: lap 1 is
+  excluded from every pace policy, so the difference is the extra leading
+  `lap_times_s` value on first stints (Hungary 2024 above), not any pace figure.
+- Not measured here: whether results/schedule lookups beyond the lap-1 fill
+  also depend on Jolpica, and how FastF1 3.9.0's client-side rate limit for
+  that host (a 200 requests/hour pattern in its source) behaves during a
+  backlog catch-up.
 
 State of the 33 persisted files: 27 Races `"ergast"`, 6 Sprints
 `"not_applicable"`, none `"unavailable"`, none `"unknown"` (a test asserts it).
