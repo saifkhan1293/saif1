@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -11,7 +12,22 @@ from typing import Optional
 import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CACHE_DIR = PROJECT_ROOT / "data" / "cache"
+# Where FastF1's on-disk cache lives. The cache is IRREPLACEABLE: F1's live-timing archive now needs an
+# authenticated account (unauthenticated requests get a 401, even for races already ingested), so the
+# cached raw data cannot simply be re-downloaded. In a recovery it may have to be mounted from somewhere
+# else, which should not require a code edit: set SAIF1_CACHE_DIR. Read once, when this module is imported -
+# restart the process after changing it.
+CACHE_DIR_ENV = "SAIF1_CACHE_DIR"
+
+
+def resolve_cache_dir(environ=None) -> Path:
+    """SAIF1_CACHE_DIR if set to a non-blank value, else <repo>/data/cache."""
+    raw = ((environ if environ is not None else os.environ).get(CACHE_DIR_ENV) or "").strip()
+    return Path(raw).expanduser() if raw else PROJECT_ROOT / "data" / "cache"
+
+
+CACHE_DIR_FROM_ENV = bool((os.environ.get(CACHE_DIR_ENV) or "").strip())
+DEFAULT_CACHE_DIR = resolve_cache_dir()
 # Deliberately defined here, not in persistence.py: config.py has no
 # fastf1 dependency, so any module that only needs to know where
 # persisted results live (e.g. aggregation.py) can get this path without

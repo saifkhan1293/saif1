@@ -107,6 +107,9 @@ $pythonCandidates = @(
     (Join-Path $repoRoot ".venv\Scripts\python.exe"),
     (Join-Path $repoRoot "venv\Scripts\python.exe")
 )
+# SAIF1_PYTHON overrides the search (a recovery on a rebuilt machine, or a test) - but only if it exists:
+# a mistyped override must fail loudly below, never silently fall back to a different interpreter.
+if ($env:SAIF1_PYTHON) { $pythonCandidates = @($env:SAIF1_PYTHON) }
 $python = $pythonCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $python) {
     $msg = "[wrapper] FATAL: no Python interpreter found. Checked:`n  " + ($pythonCandidates -join "`n  ") +
@@ -129,7 +132,28 @@ Add-Content -Path $logFile -Value "`n[wrapper] ingest_due_sessions.py exit code:
 # file that didn't change; this second check is the repo-level guard that
 # turns "nothing changed" into "no commit", same as the (disabled) GH workflow).
 $changed = git status --porcelain -- data/results
+
+# SUPPRESS AN IDENTICAL REPEAT OF A COMMITTED FAILURE. The status file's timestamp changes every run, so a run
+# that fails the same way every day would otherwise add a commit a day to a public repository saying nothing
+# new. If the ONLY thing that changed is that status file, and it differs from the committed copy by nothing
+# but its timestamp, and the committed copy is itself a failure, skip the COMMIT. The file on disk stays
+# updated (age and last_attempt in GET /ingest-status stay truthful) - only the commit is skipped. The first
+# occurrence, a different error or session, a recovery to "ok", any other changed file, and any doubt at
+# all (the helper fails open) all commit as before. Identical "ok" runs still commit: that timestamp is the
+# repository's heartbeat. See scripts/ingest_status_repeat.py.
+$suppress = $false
 if ($changed) {
+    $others = @($changed | Where-Object { $_ -notmatch '_ingest_status\.json\s*$' })
+    if ($others.Count -eq 0) {
+        $repeatOutput = & $python (Join-Path $repoRoot "scripts\ingest_status_repeat.py") $repoRoot 2>&1
+        if ($LASTEXITCODE -eq 0) { $suppress = $true }
+        Add-Content -Path $logFile -Value "[wrapper] status repeat check (exit $LASTEXITCODE): $repeatOutput"
+    }
+}
+
+if ($changed -and $suppress) {
+    Add-Content -Path $logFile -Value "[wrapper] only the status timestamp changed and it repeats a committed failure; file updated on disk, NOT committed."
+} elseif ($changed) {
     git add data/results
     git -c user.name="saif1-ingest-local" -c user.email="ingest-local@localhost" `
         commit -m "ingest: local scheduled run $(Get-Date -Format o)" | Out-Null
