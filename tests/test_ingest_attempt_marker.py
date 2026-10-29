@@ -131,3 +131,120 @@ def test_a_previous_attempt_that_never_completed_is_recorded_by_the_next_run(tmp
     run_wrapper(tmp_path)
     doc = json.loads((tmp_path / "data" / "results" / "_ingest_attempt.json").read_text(encoding="utf-8"))
     assert doc["previous_attempt_incomplete"] is True and doc["previous_attempt_started_at"] == "2026-10-06T14:18:18+00:00"
+
+
+# ------------------------------------------------------------ the wrapper's COMMIT behaviour (real PowerShell, scratch repo + bare origin)
+#
+# The wrapper commits and pushes to a public repository unattended, so what it does and does not commit is
+# tested by driving the real script: a scratch repo with a local bare "origin" (nothing here can reach the real
+# remote), a stub ingest_due_sessions.py that writes whatever status STUB_OUTCOME/STUB_ERROR ask for, and the
+# real ingest_status_repeat.py. Suppressing a commit that should happen hides staleness; committing one that
+# should not is the daily noise this exists to stop.
+
+import sys  # noqa: E402
+
+STUB = '''
+import json, os, sys
+from datetime import datetime, timezone
+doc = {"timestamp": datetime.now(timezone.utc).isoformat(), "outcome": os.environ["STUB_OUTCOME"],
+       "session": "2026_20_R", "error": os.environ.get("STUB_ERROR"), "sessions": {}}
+open("data/results/_ingest_status.json", "w", encoding="utf-8").write(json.dumps(doc, indent=2))
+if os.environ.get("STUB_EXTRA"):
+    open("data/results/" + os.environ["STUB_EXTRA"], "w", encoding="utf-8").write("{}")
+sys.exit(0 if doc["outcome"] == "ok" else 1)
+'''
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+class Scratch:
+    def __init__(self, base):
+        self.origin = base / "origin.git"
+        self.root = base / "work"
+        git(base, "init", "-q", "--bare", str(self.origin))
+        (self.root / "scripts").mkdir(parents=True)
+        (self.root / "data" / "results").mkdir(parents=True)
+        for name in ("run_ingest_local.ps1", "ingest_status_repeat.py"):
+            shutil.copy(ROOT / "scripts" / name, self.root / "scripts" / name)
+        (self.root / "scripts" / "ingest_due_sessions.py").write_text(STUB, encoding="utf-8")
+        (self.root / ".gitignore").write_text("data/results/_ingest_attempt.json\ndata/ingest_logs/\n", encoding="utf-8")
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "config", "user.email", "t@t")
+        git(self.root, "config", "user.name", "t")
+        git(self.root, "remote", "add", "origin", str(self.origin))
+        git(self.root, "config", "branch.main.remote", "origin")        # the real checkout tracks origin/main, so a bare `git push` works
+        git(self.root, "config", "branch.main.merge", "refs/heads/main")
+        self.status = self.root / "data" / "results" / "_ingest_status.json"
+
+    def run(self, outcome, error=None, extra=None):
+        import os
+        env = {**os.environ, "SAIF1_PYTHON": sys.executable, "STUB_OUTCOME": outcome}
+        env.pop("STUB_ERROR", None)
+        env.pop("STUB_EXTRA", None)
+        if error:
+            env["STUB_ERROR"] = error
+        if extra:
+            env["STUB_EXTRA"] = extra
+        r = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.root / "scripts" / "run_ingest_local.ps1")],
+                           capture_output=True, text=True, timeout=120, env=env, cwd=self.root)
+        return r
+
+    def commits(self):
+        try:
+            return int(git(self.root, "rev-list", "--count", "HEAD"))
+        except subprocess.CalledProcessError:
+            return 0
+
+    def pushed(self):
+        try:
+            return int(git(self.root, "--git-dir", str(self.origin), "rev-list", "--count", "main"))
+        except subprocess.CalledProcessError:
+            return 0
+
+    def disk_ts(self):
+        return json.loads(self.status.read_text(encoding="utf-8"))["timestamp"]
+
+    def committed_ts(self):
+        return json.loads(git(self.root, "show", "HEAD:data/results/_ingest_status.json"))["timestamp"]
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="PowerShell not available")
+def test_wrapper_commit_behaviour_end_to_end(tmp_path):
+    s = Scratch(tmp_path)
+
+    # baseline: first ok run commits and pushes (the heartbeat; also seeds HEAD)
+    s.run("ok")
+    base = s.commits()
+    assert base == 1 and s.pushed() == 1
+
+    # 1. FIRST failure commits
+    s.run("failed", "401")
+    assert s.commits() == base + 1 and s.pushed() == base + 1
+    committed_ts = s.committed_ts()
+
+    # 2. IDENTICAL repeat: no commit, no push, but the file on disk IS updated (so staleness stays visible)
+    r = s.run("failed", "401")
+    assert r.returncode == 1                                         # the ingest exit code still propagates
+    assert s.commits() == base + 1 and s.pushed() == base + 1
+    assert s.disk_ts() > committed_ts and s.committed_ts() == committed_ts
+    assert "NOT committed" in max((s.root / "data" / "ingest_logs").glob("ingest_*.log"), key=lambda p: p.stat().st_mtime).read_text(encoding="utf-8")
+    s.run("failed", "401")                                           # and a third time: still none
+    assert s.commits() == base + 1
+
+    # 3. a CHANGED error commits
+    s.run("failed", "500")
+    assert s.commits() == base + 2 and s.pushed() == base + 2
+
+    # 4. an identical repeat of the NEW error is suppressed, but ANY other changed file commits it
+    s.run("failed", "500")
+    assert s.commits() == base + 2
+    s.run("failed", "500", extra="2026_20_new-session_R.json")
+    assert s.commits() == base + 3 and s.pushed() == base + 3
+
+    # 5. recovery to ok commits; and an identical ok after it ALSO commits (heartbeat kept)
+    s.run("ok")
+    assert s.commits() == base + 4
+    s.run("ok")
+    assert s.commits() == base + 5 and s.pushed() == base + 5
