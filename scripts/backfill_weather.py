@@ -135,8 +135,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     logging.disable(logging.CRITICAL)
     import fastf1  # noqa: PLC0415
 
-    Path(args.cache_dir).mkdir(parents=True, exist_ok=True)
-    fastf1.Cache.enable_cache(args.cache_dir)
+    from saif1.data.cache import enable_cache  # noqa: PLC0415
+
+    enable_cache(args.cache_dir)
     logging.disable(logging.NOTSET)
 
     summary = run(Path(args.results_dir), dry_run=args.dry_run)
