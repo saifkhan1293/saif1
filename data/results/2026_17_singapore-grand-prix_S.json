@@ -1,9 +1,9 @@
 {
-  "schema_version": "1.5",
+  "schema_version": "1.6",
   "provenance": {
     "data_source": "FastF1",
     "fastf1_version": "3.8.3",
-    "saif1_methodology_version": "1.8.0",
+    "saif1_methodology_version": "1.9.0",
     "generated_at": "2026-10-17T13:38:00.979476+00:00",
     "session_identifier": "2026-17-S",
     "lap1_times_source": "not_applicable",
@@ -11415,6 +11415,1296 @@
       "first_s": 15.0,
       "last_s": 7575.7,
       "rejected": {}
+    }
+  },
+  "speed_traps": {
+    "available": true,
+    "unavailable_reason": null,
+    "feed_regime": {
+      "st": {
+        "regime": "deduplicated",
+        "gap_count": 83,
+        "equal_adjacent_pairs": 0
+      },
+      "i1": {
+        "regime": "mixed",
+        "gap_count": 48,
+        "equal_adjacent_pairs": 1
+      },
+      "i2": {
+        "regime": "complete",
+        "gap_count": 0,
+        "equal_adjacent_pairs": 34
+      },
+      "fl": {
+        "regime": "complete",
+        "gap_count": 0,
+        "equal_adjacent_pairs": 37
+      }
+    },
+    "policies": [
+      {
+        "policy": "representative_race_pace",
+        "drivers": [
+          {
+            "driver": "VER",
+            "policy_laps": 14,
+            "st": {
+              "laps": 14,
+              "carried_forward": 2,
+              "median_kmh": 273.5,
+              "max_kmh": 275.0
+            },
+            "i1": {
+              "laps": 14,
+              "carried_forward": 1,
+              "median_kmh": 268.5,
+              "max_kmh": 277.0
+            },
+            "i2": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 255.5,
+              "max_kmh": 261.0
+            },
+            "fl": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 241.0,
+              "max_kmh": 243.0
+            }
+          },
+          {
+            "driver": "HAM",
+            "policy_laps": 13,
+            "st": {
+              "laps": 13,
+              "carried_forward": 1,
+              "median_kmh": 265.0,
+              "max_kmh": 269.0
+            },
+            "i1": {
+              "laps": 13,
+              "carried_forward": 6,
+              "median_kmh": 272.0,
+              "max_kmh": 276.0
+            },
+            "i2": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 259.0,
+              "max_kmh": 262.0
+            },
+            "fl": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 238.0,
+              "max_kmh": 241.0
+            }
+          },
+          {
+            "driver": "LEC",
+            "policy_laps": 12,
+            "st": {
+              "laps": 12,
+              "carried_forward": 4,
+              "median_kmh": 268.5,
+              "max_kmh": 273.0
+            },
+            "i1": {
+              "laps": 12,
+              "carried_forward": 3,
+              "median_kmh": 274.0,
+              "max_kmh": 280.0
+            },
+            "i2": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 260.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 237.0,
+              "max_kmh": 239.0
+            }
+          },
+          {
+            "driver": "ANT",
+            "policy_laps": 13,
+            "st": {
+              "laps": 13,
+              "carried_forward": 2,
+              "median_kmh": 274.0,
+              "max_kmh": 276.0
+            },
+            "i1": {
+              "laps": 13,
+              "carried_forward": 2,
+              "median_kmh": 266.0,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 262.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 239.0,
+              "max_kmh": 241.0
+            }
+          },
+          {
+            "driver": "LAW",
+            "policy_laps": 14,
+            "st": {
+              "laps": 14,
+              "carried_forward": 1,
+              "median_kmh": 269.0,
+              "max_kmh": 277.0
+            },
+            "i1": {
+              "laps": 14,
+              "carried_forward": 3,
+              "median_kmh": 275.5,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 258.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 238.5,
+              "max_kmh": 242.0
+            }
+          },
+          {
+            "driver": "BEA",
+            "policy_laps": 13,
+            "st": {
+              "laps": 13,
+              "carried_forward": 1,
+              "median_kmh": 267.0,
+              "max_kmh": 271.0
+            },
+            "i1": {
+              "laps": 13,
+              "carried_forward": 4,
+              "median_kmh": 274.0,
+              "max_kmh": 275.0
+            },
+            "i2": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 259.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 238.0,
+              "max_kmh": 240.0
+            }
+          },
+          {
+            "driver": "HUL",
+            "policy_laps": 12,
+            "st": {
+              "laps": 12,
+              "carried_forward": 1,
+              "median_kmh": 272.0,
+              "max_kmh": 274.0
+            },
+            "i1": {
+              "laps": 12,
+              "carried_forward": 4,
+              "median_kmh": 278.0,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 256.0,
+              "max_kmh": 262.0
+            },
+            "fl": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 235.0,
+              "max_kmh": 241.0
+            }
+          },
+          {
+            "driver": "NOR",
+            "policy_laps": 14,
+            "st": {
+              "laps": 14,
+              "carried_forward": 2,
+              "median_kmh": 273.0,
+              "max_kmh": 276.0
+            },
+            "i1": {
+              "laps": 14,
+              "carried_forward": 2,
+              "median_kmh": 273.0,
+              "max_kmh": 277.0
+            },
+            "i2": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 258.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 236.0,
+              "max_kmh": 239.0
+            }
+          },
+          {
+            "driver": "GAS",
+            "policy_laps": 13,
+            "st": {
+              "laps": 13,
+              "carried_forward": 2,
+              "median_kmh": 262.0,
+              "max_kmh": 277.0
+            },
+            "i1": {
+              "laps": 13,
+              "carried_forward": 5,
+              "median_kmh": 271.0,
+              "max_kmh": 274.0
+            },
+            "i2": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 254.0,
+              "max_kmh": 257.0
+            },
+            "fl": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 232.0,
+              "max_kmh": 239.0
+            }
+          },
+          {
+            "driver": "OCO",
+            "policy_laps": 14,
+            "st": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 266.0,
+              "max_kmh": 268.0
+            },
+            "i1": {
+              "laps": 14,
+              "carried_forward": 2,
+              "median_kmh": 272.5,
+              "max_kmh": 274.0
+            },
+            "i2": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 257.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 237.5,
+              "max_kmh": 240.0
+            }
+          },
+          {
+            "driver": "ALO",
+            "policy_laps": 14,
+            "st": {
+              "laps": 14,
+              "carried_forward": 7,
+              "median_kmh": 269.0,
+              "max_kmh": 270.0
+            },
+            "i1": {
+              "laps": 14,
+              "carried_forward": 2,
+              "median_kmh": 266.5,
+              "max_kmh": 274.0
+            },
+            "i2": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 252.0,
+              "max_kmh": 258.0
+            },
+            "fl": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 228.5,
+              "max_kmh": 231.0
+            }
+          },
+          {
+            "driver": "SAI",
+            "policy_laps": 13,
+            "st": {
+              "laps": 13,
+              "carried_forward": 2,
+              "median_kmh": 271.0,
+              "max_kmh": 275.0
+            },
+            "i1": {
+              "laps": 13,
+              "carried_forward": 2,
+              "median_kmh": 274.0,
+              "max_kmh": 277.0
+            },
+            "i2": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 258.0,
+              "max_kmh": 264.0
+            },
+            "fl": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 233.0,
+              "max_kmh": 237.0
+            }
+          },
+          {
+            "driver": "LIN",
+            "policy_laps": 14,
+            "st": {
+              "laps": 14,
+              "carried_forward": 1,
+              "median_kmh": 272.5,
+              "max_kmh": 275.0
+            },
+            "i1": {
+              "laps": 14,
+              "carried_forward": 5,
+              "median_kmh": 278.0,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 255.0,
+              "max_kmh": 256.0
+            },
+            "fl": {
+              "laps": 14,
+              "carried_forward": 0,
+              "median_kmh": 235.0,
+              "max_kmh": 238.0
+            }
+          },
+          {
+            "driver": "PIA",
+            "policy_laps": 13,
+            "st": {
+              "laps": 13,
+              "carried_forward": 4,
+              "median_kmh": 276.0,
+              "max_kmh": 276.0
+            },
+            "i1": {
+              "laps": 13,
+              "carried_forward": 5,
+              "median_kmh": 270.0,
+              "max_kmh": 278.0
+            },
+            "i2": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 263.0,
+              "max_kmh": 266.0
+            },
+            "fl": {
+              "laps": 13,
+              "carried_forward": 0,
+              "median_kmh": 239.0,
+              "max_kmh": 241.0
+            }
+          },
+          {
+            "driver": "ALB",
+            "policy_laps": 6,
+            "st": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 269.0,
+              "max_kmh": 272.0
+            },
+            "i1": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 266.0,
+              "max_kmh": 271.0
+            },
+            "i2": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 260.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 229.0,
+              "max_kmh": 230.0
+            }
+          },
+          {
+            "driver": "BOR",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "BOT",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "HAD",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "COL",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "RUS",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "PER",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "STR",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          }
+        ]
+      },
+      {
+        "policy": "green_flag_pace",
+        "drivers": [
+          {
+            "driver": "VER",
+            "policy_laps": 12,
+            "st": {
+              "laps": 12,
+              "carried_forward": 2,
+              "median_kmh": 271.0,
+              "max_kmh": 275.0
+            },
+            "i1": {
+              "laps": 12,
+              "carried_forward": 1,
+              "median_kmh": 268.5,
+              "max_kmh": 276.0
+            },
+            "i2": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 255.5,
+              "max_kmh": 261.0
+            },
+            "fl": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 241.0,
+              "max_kmh": 243.0
+            }
+          },
+          {
+            "driver": "HAM",
+            "policy_laps": 11,
+            "st": {
+              "laps": 11,
+              "carried_forward": 1,
+              "median_kmh": 265.0,
+              "max_kmh": 268.0
+            },
+            "i1": {
+              "laps": 11,
+              "carried_forward": 6,
+              "median_kmh": 272.0,
+              "max_kmh": 273.0
+            },
+            "i2": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 259.0,
+              "max_kmh": 262.0
+            },
+            "fl": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 238.0,
+              "max_kmh": 240.0
+            }
+          },
+          {
+            "driver": "LEC",
+            "policy_laps": 10,
+            "st": {
+              "laps": 10,
+              "carried_forward": 4,
+              "median_kmh": 268.5,
+              "max_kmh": 270.0
+            },
+            "i1": {
+              "laps": 10,
+              "carried_forward": 3,
+              "median_kmh": 274.0,
+              "max_kmh": 276.0
+            },
+            "i2": {
+              "laps": 10,
+              "carried_forward": 0,
+              "median_kmh": 260.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 10,
+              "carried_forward": 0,
+              "median_kmh": 237.0,
+              "max_kmh": 239.0
+            }
+          },
+          {
+            "driver": "ANT",
+            "policy_laps": 11,
+            "st": {
+              "laps": 11,
+              "carried_forward": 2,
+              "median_kmh": 274.0,
+              "max_kmh": 276.0
+            },
+            "i1": {
+              "laps": 11,
+              "carried_forward": 2,
+              "median_kmh": 266.0,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 262.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 239.0,
+              "max_kmh": 241.0
+            }
+          },
+          {
+            "driver": "LAW",
+            "policy_laps": 12,
+            "st": {
+              "laps": 12,
+              "carried_forward": 1,
+              "median_kmh": 270.0,
+              "max_kmh": 277.0
+            },
+            "i1": {
+              "laps": 12,
+              "carried_forward": 3,
+              "median_kmh": 276.5,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 258.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 238.5,
+              "max_kmh": 242.0
+            }
+          },
+          {
+            "driver": "BEA",
+            "policy_laps": 11,
+            "st": {
+              "laps": 11,
+              "carried_forward": 1,
+              "median_kmh": 267.0,
+              "max_kmh": 268.0
+            },
+            "i1": {
+              "laps": 11,
+              "carried_forward": 4,
+              "median_kmh": 274.0,
+              "max_kmh": 275.0
+            },
+            "i2": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 259.0,
+              "max_kmh": 262.0
+            },
+            "fl": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 238.0,
+              "max_kmh": 240.0
+            }
+          },
+          {
+            "driver": "HUL",
+            "policy_laps": 10,
+            "st": {
+              "laps": 10,
+              "carried_forward": 0,
+              "median_kmh": 272.0,
+              "max_kmh": 274.0
+            },
+            "i1": {
+              "laps": 10,
+              "carried_forward": 4,
+              "median_kmh": 278.0,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 10,
+              "carried_forward": 0,
+              "median_kmh": 256.0,
+              "max_kmh": 262.0
+            },
+            "fl": {
+              "laps": 10,
+              "carried_forward": 0,
+              "median_kmh": 235.0,
+              "max_kmh": 238.0
+            }
+          },
+          {
+            "driver": "NOR",
+            "policy_laps": 12,
+            "st": {
+              "laps": 12,
+              "carried_forward": 2,
+              "median_kmh": 273.0,
+              "max_kmh": 276.0
+            },
+            "i1": {
+              "laps": 12,
+              "carried_forward": 2,
+              "median_kmh": 273.0,
+              "max_kmh": 277.0
+            },
+            "i2": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 258.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 235.5,
+              "max_kmh": 238.0
+            }
+          },
+          {
+            "driver": "GAS",
+            "policy_laps": 11,
+            "st": {
+              "laps": 11,
+              "carried_forward": 2,
+              "median_kmh": 262.0,
+              "max_kmh": 277.0
+            },
+            "i1": {
+              "laps": 11,
+              "carried_forward": 4,
+              "median_kmh": 271.0,
+              "max_kmh": 274.0
+            },
+            "i2": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 254.0,
+              "max_kmh": 255.0
+            },
+            "fl": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 231.0,
+              "max_kmh": 234.0
+            }
+          },
+          {
+            "driver": "OCO",
+            "policy_laps": 12,
+            "st": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 266.0,
+              "max_kmh": 268.0
+            },
+            "i1": {
+              "laps": 12,
+              "carried_forward": 2,
+              "median_kmh": 273.0,
+              "max_kmh": 274.0
+            },
+            "i2": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 257.0,
+              "max_kmh": 258.0
+            },
+            "fl": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 237.5,
+              "max_kmh": 240.0
+            }
+          },
+          {
+            "driver": "ALO",
+            "policy_laps": 11,
+            "st": {
+              "laps": 11,
+              "carried_forward": 6,
+              "median_kmh": 269.0,
+              "max_kmh": 270.0
+            },
+            "i1": {
+              "laps": 11,
+              "carried_forward": 2,
+              "median_kmh": 267.0,
+              "max_kmh": 274.0
+            },
+            "i2": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 252.0,
+              "max_kmh": 257.0
+            },
+            "fl": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 228.0,
+              "max_kmh": 231.0
+            }
+          },
+          {
+            "driver": "SAI",
+            "policy_laps": 10,
+            "st": {
+              "laps": 10,
+              "carried_forward": 1,
+              "median_kmh": 271.0,
+              "max_kmh": 275.0
+            },
+            "i1": {
+              "laps": 10,
+              "carried_forward": 1,
+              "median_kmh": 274.0,
+              "max_kmh": 275.0
+            },
+            "i2": {
+              "laps": 10,
+              "carried_forward": 0,
+              "median_kmh": 258.0,
+              "max_kmh": 261.0
+            },
+            "fl": {
+              "laps": 10,
+              "carried_forward": 0,
+              "median_kmh": 233.5,
+              "max_kmh": 236.0
+            }
+          },
+          {
+            "driver": "LIN",
+            "policy_laps": 11,
+            "st": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 272.0,
+              "max_kmh": 274.0
+            },
+            "i1": {
+              "laps": 11,
+              "carried_forward": 4,
+              "median_kmh": 278.0,
+              "max_kmh": 279.0
+            },
+            "i2": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 255.0,
+              "max_kmh": 256.0
+            },
+            "fl": {
+              "laps": 11,
+              "carried_forward": 0,
+              "median_kmh": 235.0,
+              "max_kmh": 238.0
+            }
+          },
+          {
+            "driver": "PIA",
+            "policy_laps": 12,
+            "st": {
+              "laps": 12,
+              "carried_forward": 4,
+              "median_kmh": 276.0,
+              "max_kmh": 276.0
+            },
+            "i1": {
+              "laps": 12,
+              "carried_forward": 5,
+              "median_kmh": 270.0,
+              "max_kmh": 278.0
+            },
+            "i2": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 263.0,
+              "max_kmh": 266.0
+            },
+            "fl": {
+              "laps": 12,
+              "carried_forward": 0,
+              "median_kmh": 239.0,
+              "max_kmh": 241.0
+            }
+          },
+          {
+            "driver": "ALB",
+            "policy_laps": 6,
+            "st": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 269.0,
+              "max_kmh": 272.0
+            },
+            "i1": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 266.0,
+              "max_kmh": 271.0
+            },
+            "i2": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 260.0,
+              "max_kmh": 263.0
+            },
+            "fl": {
+              "laps": 6,
+              "carried_forward": 0,
+              "median_kmh": 229.0,
+              "max_kmh": 230.0
+            }
+          },
+          {
+            "driver": "BOR",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "BOT",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "HAD",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "COL",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "RUS",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "PER",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          },
+          {
+            "driver": "STR",
+            "policy_laps": 0,
+            "st": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i1": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "i2": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            },
+            "fl": {
+              "laps": 0,
+              "carried_forward": 0,
+              "median_kmh": null,
+              "max_kmh": null
+            }
+          }
+        ]
+      }
+    ],
+    "definitions": {
+      "traps": {
+        "st": "main speed trap (usually the longest straight)",
+        "i1": "intermediate speed trap 1",
+        "i2": "intermediate speed trap 2",
+        "fl": "speed at the finish line"
+      },
+      "statistics": "median_kmh and max_kmh over the laps that have a value, from the series FastF1 hands out (measured values plus values it carried forward over omitted ones).",
+      "carried_forward": "how many of `laps` were supplied by FastF1's forward-fill rather than measured on that lap. Under a deduplicated feed a carried-forward value is a real measurement of that driver at that trap; only the lap it is attributed to is inferred.",
+      "feed_regime": {
+        "complete": "no gaps in the raw feed for this trap: nothing was filled",
+        "deduplicated": "gaps exist and there are exactly 0 equal adjacent raw pairs: consistent with a feed that omits repeated values, so the fill is vouched for",
+        "mixed": "gaps exist and at least 1 equal adjacent raw pair exists: the feed does not strictly omit repeats, so the fill cannot be vouched for",
+        "unknown": "the pre-fill feed was not captured (session did not come through data.loader)"
+      },
+      "gap_count": "laps whose value FastF1 supplied by forward-fill, all drivers",
+      "equal_adjacent_pairs": "consecutive laps of one driver whose two RAW values are both present and equal, all drivers",
+      "policy_laps": "laps counted for the policy: the policy's quality filter and a recorded lap time; equals that policy's usable_laps in race_pace",
+      "known_limitation": "the feed can deliver a trap value a few seconds late; FastF1 attributes a value arriving within 5 s of a lap start to the previous lap for I1, I2 and FL and applies no such offset to ST. This affects which lap a value is attributed to, not the per-driver medians and maxima here. Its frequency has not been measured."
     }
   },
   "unrecognized_compound_laps": {
