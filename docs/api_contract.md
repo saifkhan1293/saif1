@@ -422,8 +422,8 @@ Every session is one JSON object. Shown: what each top-level key holds, in file 
 
 | Key | Holds |
 |---|---|
-| `schema_version` | `"1.5"`. The persisted schema version (1.5 added `weather`). |
-| `provenance` | Where and when it came from: `data_source`, `fastf1_version`, `saif1_methodology_version` (`"1.8.0"`), `generated_at`, `session_identifier` (`"2026-13-R"`), `lap1_times_source` (`ergast`, `unavailable`, `not_applicable` or `unknown`; how lap-1 times were obtained), `ingestion_pass` (`1`, `2`, or absent/`null`). `ingestion_pass` is ingestion-only bookkeeping, unrelated to `schema_version` or `saif1_methodology_version`: it records which automated ingestion pass (first, ~24-48h after the session, or the correction pass, ~7+ days later) produced this file. Absent/`null` means the file predates automated ingestion or came from a manual run (`persist_season.py`, `investigate_race.py`) - every one of the 107 files persisted before this field existed has it absent, and such a file is treated exactly like `ingestion_pass: 1` (still eligible for a correction pass). |
+| `schema_version` | `"1.6"`. The persisted schema version (1.5 added `weather`, 1.6 added `speed_traps`). |
+| `provenance` | Where and when it came from: `data_source`, `fastf1_version`, `saif1_methodology_version` (`"1.9.0"`), `generated_at`, `session_identifier` (`"2026-13-R"`), `lap1_times_source` (`ergast`, `unavailable`, `not_applicable` or `unknown`; how lap-1 times were obtained), `ingestion_pass` (`1`, `2`, or absent/`null`). `ingestion_pass` is ingestion-only bookkeeping, unrelated to `schema_version` or `saif1_methodology_version`: it records which automated ingestion pass (first, ~24-48h after the session, or the correction pass, ~7+ days later) produced this file. Absent/`null` means the file predates automated ingestion or came from a manual run (`persist_season.py`, `investigate_race.py`) - every one of the 107 files persisted before this field existed has it absent, and such a file is treated exactly like `ingestion_pass: 1` (still eligible for a correction pass). |
 | `session` | `year`, `event_name`, `round_number`, `session_type`, `location`, `country`, `event_date` (`"2026-09-06"`), `session_date` (`"2026-09-06T13:00:00"`). |
 | `drivers` | One row per driver: `driver`, `driver_number`, `full_name`, `team`, `grid_position`, `finish_position`, `status` (`Finished`, `Retired`, ...), `points`, `laps_completed`, `finish_time_s` (winner's total time; for others the gap behind the winner; `null` if none). |
 | `race_pace` | `{"representative_race_pace": [...], "green_flag_pace": [...]}`: two lap-quality policies, one row per driver with `mean_lap_time_s`, `median_lap_time_s` (the primary statistic), `best_lap_time_s`, `usable_laps`, `total_laps`. |
@@ -440,6 +440,7 @@ Every session is one JSON object. Shown: what each top-level key holds, in file 
 | `lap_exclusions` | Per driver: which laps were excluded from pace and why (`excluded_laps_detail: [{lap_number, reasons, primary_reason}]`). |
 | `track_conditions` | Lap ranges of `red_flag`, `safety_car`, `virtual_safety_car`, `yellow_flag`, ... `[{condition, code, start_lap, end_lap}]`. A range means the condition was present on SOME driver's lap in it, not every driver's. |
 | `weather` | **Session-level** conditions and a derived `dry` / `wet` / `mixed` classification (see "Session weather" below). A top-level key of its own - NOT part of `track_conditions`, which means safety-car / VSC / red-flag periods. Always present (schema 1.5): `available: false` with a reason if the feed was missing, never omitted. |
+| `speed_traps` | **Per-driver speed at the four timing-line speed traps** (`st` main trap - the headline - `i1`, `i2`, `fl`), under the same two lap policies as `race_pace`, plus a per-session `feed_regime` saying whether FastF1's forward-fill of omitted values can be vouched for (see "Speed traps" below). Always present (schema 1.6). |
 | `unrecognized_compound_laps` | `{count, by_driver}`. |
 | `quality_policy_definitions` | Plain-English text of the three lap-quality policies (`all_usable_laps`, `representative_race_pace`, `green_flag_pace`). Show these where pace is shown. |
 
@@ -594,6 +595,41 @@ Air/track temperature and humidity are recorded as **descriptive ranges only**. 
 ```
 
 **Not in this change:** wiring `weather.classification` into the `/compare` caveat (the next step), and lap-indexed weather.
+
+## Speed traps (LIVE, schema 1.6)
+
+**What it is.** `speed_traps` says how fast each driver was at the four speed traps - new information, not a transform of lap time: two drivers with near-identical median lap times and a 15 km/h gap at the main trap differ in straight-line speed, which no other key shows. `st` is the headline (the main trap, usually the longest straight); `i1`/`i2` are intermediate traps and `fl` is speed at the finish line. Speeds are km/h.
+
+**Shape.**
+```json
+"speed_traps": {
+  "available": true, "unavailable_reason": null,
+  "feed_regime": {"st": {"regime": "deduplicated", "gap_count": 154, "equal_adjacent_pairs": 0}, "i1": {"regime": "mixed", "gap_count": 257, "equal_adjacent_pairs": 4}, "i2": {"regime": "complete", "gap_count": 0, "equal_adjacent_pairs": 143}, "fl": {"regime": "complete", "gap_count": 0, "equal_adjacent_pairs": 447}},
+  "policies": [
+    {"policy": "representative_race_pace", "drivers": [
+      {"driver": "VER", "policy_laps": 50, "st": {"laps": 50, "carried_forward": 5, "median_kmh": 293.0, "max_kmh": 303.0}, "i1": {"...": "same shape"}, "i2": {}, "fl": {}}
+    ]},
+    {"policy": "green_flag_pace", "drivers": ["...same shape"]}
+  ],
+  "definitions": {"...": "the text below, so the file explains itself"}
+}
+```
+(2023 Bahrain R; the real values.) The lap set is `race_pace`'s: `policy_laps` equals that policy's `usable_laps` for every driver and policy in every file (checked at backfill and by a test). A trap with no value in the counted laps has `laps: 0` and null `median_kmh`/`max_kmh`.
+
+**THE FILL - read this before presenting any of it as "measured".** FastF1 forward-fills `i1`, `i2` and `st` (and `fl`, except on pit-in laps) for laps that are not red-flag and not FastF1-generated, in place and with no marker. Its reason is that the timing feed skips repeated equal values. Statistics here are over the *filled* series, because under that de-duplication a carried-forward value is a real measurement of that driver at that trap and only the lap it is attributed to is inferred; measured-values-only would drop exactly the repeats and bias the median and maximum. What is recorded so the fill is never invisible:
+- **`carried_forward`** per driver and trap: how many of `laps` the fill supplied.
+- **`feed_regime`** per session and trap, with its raw counts: `complete` = no gaps (nothing filled); `deduplicated` = gaps AND exactly 0 equal adjacent raw pairs (consistent with a feed that omits repeats - the fill is vouched for); `mixed` = gaps AND at least 1 equal adjacent raw pair (the feed does not strictly omit repeats, so the fill is **not** vouched for). There is no threshold. `gap_count` = laps whose value the fill supplied; `equal_adjacent_pairs` = consecutive laps of one driver whose two raw values are both present and equal. `unknown` (null counts) only for a session that did not come through the loader.
+- **Genuine nulls stay null:** red-flag laps, FastF1-generated laps, `fl` on pit-in laps, and a first lap with nothing to carry.
+
+**How far it can be trusted (measured over the 112 persisted sessions).** `st`: 60 complete, 48 deduplicated, **4 mixed** (Australia 2023 R, Belgium 2023 R, Japan 2024 R, Australia 2025 R) - so the de-duplication assumption held in 48 of the 52 `st` sessions that have gaps, not all of them; 8,217 values were carried forward across all laps (7,065 of the 91,641 `st` values counted under `representative_race_pace`, 7.7%). `i1`: 0 complete, 44 deduplicated, **68 mixed**; 15,898 carried forward across all laps (15,035 of 91,641 counted values, 16.4%) - treat `i1` as weaker than `st`. `i2`: 105 complete, 7 mixed (49 carried). `fl`: 107 complete, 5 mixed (27 carried). **Rules for a consumer (a UI brief can be held to these):**
+- **`st` is the only trap suitable for a headline claim** ("fastest through the trap", a speed ranking). `i1`, `i2` and `fl` are supporting detail: any `i1` figure must be shown with its `feed_regime` alongside, never at the same weight as `st` in a table or a sentence.
+- **A `mixed` regime is a MARKER on the value, not a prose caveat.** It does not invalidate the number; it means part of it is reconstructed (a different severity from the conditions caveat, which changes whether a comparison means anything). Render it the way the median/mean disagreement is marked: a small focusable marker on the value, reachable without hover, with the explanation behind it, no panel. `complete` and `deduplicated` need no marker.
+- **The decision whether to mark stays in Python.** The frontend maps `feed_regime[trap].regime` to the marker exactly as it maps `caveat.kind` to a tag: it renders, it does not judge, and it must not recompute a regime from the counts.
+- **`gap_count` and `equal_adjacent_pairs` are load-bearing, not decoration.** `mixed` covers two different situations that only the counts separate: *deduplicated with an anomaly* (Australia 2023 `st`: 108 gaps, 1 equal pair - the fill is almost certainly right and one reading is suspect) and *a complete feed with a stray gap* (Japan 2024 `st`: 1 gap, 172 equal pairs - the feed demonstrably sends repeats, so the single gap is probably a genuinely missing reading and the fill there probably invents a value). Do not collapse them to the regime label and drop the counts.
+
+**Known limitation (recorded, not measured).** The feed can deliver a trap value a few seconds late; FastF1 attributes a value arriving within 5 s of a lap start to the *previous* lap for `i1`, `i2` and `fl`, and applies no such offset to `st`. That affects which lap a value belongs to - it matters for any per-lap use and barely at all for the per-driver medians and maxima persisted here. How often a value lands on the wrong lap has not been measured. Not persisted per lap; not converted to or from lap time.
+
+**Dependency note.** The pre-fill feed is read from FastF1's private `_extended_timing_data` while a session loads. If a FastF1 upgrade changes it, loading raises `SpeedTrapCaptureError` / `SpeedTrapAssumptionError` rather than persisting wrong provenance; the version pin guard is not the only protection.
 
 ## Ordering guarantees (LIVE) - the frontend derives rank from array position, so read this before doing that
 

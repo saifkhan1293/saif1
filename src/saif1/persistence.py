@@ -32,7 +32,13 @@ from fastf1.core import Session
 from fastf1.exceptions import DataNotLoadedError
 
 from saif1.analysis.pace import calculate_green_flag_pace, calculate_race_pace
-from saif1.analysis.quality import POLICY_DEFINITIONS, summarize_exclusions_by_policy, summarize_track_conditions
+from saif1.analysis.quality import (
+    POLICY_DEFINITIONS,
+    green_flag_laps,
+    representative_race_pace_laps,
+    summarize_exclusions_by_policy,
+    summarize_track_conditions,
+)
 from saif1.analysis.race_control import extract_race_control_messages
 from saif1.analysis.strategy import (
     build_gap_progression,
@@ -44,6 +50,7 @@ from saif1.analysis.strategy import (
 )
 from saif1.analysis.stints import extract_stints
 from saif1.analysis.tyres import compound_performance, stint_degradation
+from saif1.analysis.speed_traps import TRAP_COLUMNS, TRAP_KEYS, summarize_speed_traps
 from saif1.analysis.weather import summarize_weather
 from saif1.config import DEFAULT_RESULTS_DIR, KNOWN_TYRE_COMPOUNDS, SessionRequest, slugify
 from saif1.exceptions import DriverNotFoundError
@@ -77,8 +84,16 @@ logger = logging.getLogger(__name__)
 # number is computed exactly as under 1.7.0, which is why existing files could be
 # BACKFILLED with only this key and the two version fields (scripts/
 # backfill_weather.py) rather than regenerated.
-SCHEMA_VERSION = "1.5"
-METHODOLOGY_VERSION = "1.8.0"
+#
+# schema 1.6 / methodology 1.9.0 (speed traps): a new top-level `speed_traps` key -
+# per-driver median and maximum speed at the four timing-line traps (I1, I2, FL and the
+# headline ST) under the same lap policies as race_pace, with, per session and trap, a
+# `feed_regime` (complete / deduplicated / mixed) and the raw counts it rests on, and,
+# per driver, how many values FastF1 carried forward over omitted ones (see
+# analysis/speed_traps.py). Existing files were BACKFILLED with only this key and the
+# two version fields (scripts/backfill_speed_traps.py).
+SCHEMA_VERSION = "1.6"
+METHODOLOGY_VERSION = "1.9.0"
 
 # If unrecognized-compound laps make up at least this fraction of either
 # the whole session or a single driver's own laps, log a warning
@@ -188,6 +203,36 @@ def _build_drivers(session: Session) -> list[dict]:
             }
         )
     return drivers
+
+
+def build_speed_traps(session: Session, driver_codes: list[str]) -> dict:
+    """The `speed_traps` block for a loaded session. The lap set per policy is race_pace's
+    (the policy's quality filter AND a recorded lap time). `session.speed_trap_raw` is the
+    pre-fill feed captured by data.loader; a session without it gets regime "unknown" and
+    null provenance counts, never a guessed zero."""
+    laps = session.laps
+    cols = ["DriverNumber", "LapNumber"] + [TRAP_COLUMNS[k] for k in TRAP_KEYS]
+    final_rows = []
+    for rec in laps[cols].itertuples(index=False):
+        row = {"driver_number": str(rec[0]), "lap": int(rec[1])}
+        for key, value in zip(TRAP_KEYS, rec[2:]):
+            row[key] = None if value != value else float(value)
+        final_rows.append(row)
+
+    policy_laps = {}
+    for name, filter_fn in (("representative_race_pace", representative_race_pace_laps), ("green_flag_pace", green_flag_laps)):
+        kept = filter_fn(laps)
+        kept = kept[kept["LapTime"].notna()]
+        policy_laps[name] = {(str(n), int(l)) for n, l in zip(kept["DriverNumber"], kept["LapNumber"])}
+
+    driver_of_number = {str(r["DriverNumber"]): r["Abbreviation"] for _, r in session.results.iterrows() if r["Abbreviation"]}
+    return summarize_speed_traps(
+        final_rows=final_rows,
+        policy_laps=policy_laps,
+        driver_codes=driver_codes,
+        driver_of_number=driver_of_number,
+        raw_rows=getattr(session, "speed_trap_raw", None),
+    )
 
 
 def _build_race_pace(laps, driver_codes: list[str]) -> dict:
@@ -316,6 +361,7 @@ def build_session_result(session: Session, request: SessionRequest) -> dict:
         "lap_exclusions": _build_lap_exclusions(laps, driver_codes),
         "track_conditions": summarize_track_conditions(laps),
         "weather": build_weather(session, session_status),
+        "speed_traps": build_speed_traps(session, driver_codes),
         "unrecognized_compound_laps": _build_unrecognized_compound_summary(laps),
         "quality_policy_definitions": dict(POLICY_DEFINITIONS),
     }
