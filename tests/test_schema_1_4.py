@@ -154,10 +154,10 @@ YEAR = 2024
 def test_every_file_is_schema_1_4_methodology_1_7_0_with_the_new_sections():
     from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
 
-    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.5", "1.8.0")
+    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.6", "1.9.0")
     for path in sorted(DEFAULT_RESULTS_DIR.glob("[0-9][0-9][0-9][0-9]_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        assert data["schema_version"] == "1.5" and data["provenance"]["saif1_methodology_version"] == "1.8.0", path.name
+        assert data["schema_version"] == "1.6" and data["provenance"]["saif1_methodology_version"] == "1.9.0", path.name
         for key in ("gap_progression", "session_status", "fastest_lap"):
             assert key in data, (path.name, key)
         assert all({"points", "laps_completed", "finish_time_s"} <= set(d) for d in data["drivers"]), path.name

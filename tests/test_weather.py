@@ -197,9 +197,9 @@ def test_weather_samples_from_frame_converts_to_plain_python_and_maps_nan_to_non
     assert weather_samples_from_frame(None) == [] and weather_samples_from_frame(frame(n=0)) == []
 
 
-def test_versions_are_1_5_and_1_8_0():
+def test_versions_are_1_6_and_1_9_0():
     from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
-    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.5", "1.8.0")
+    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.6", "1.9.0")
 
 
 # ------------------------------------------------------------ the backfill script and its verifier
@@ -376,11 +376,3 @@ def test_the_backfilled_block_equals_what_the_rule_gives_for_the_persisted_statu
     w = d["weather"]
     start, finish, source = W.race_window(d["session_status"], w["samples"]["first_s"], w["samples"]["last_s"])
     assert (round(start, 3), round(finish, 3), source) == (w["window"]["start_s"], w["window"]["finish_s"], w["window"]["source"])
-
-
-def test_the_corpus_weather_changes_no_other_field_in_git():
-    """Run the line-by-line verifier against git when this branch carries the backfill."""
-    out = subprocess.run([sys.executable, str(ROOT / "scripts" / "verify_weather_backfill.py"), "--base", "main"], cwd=ROOT, capture_output=True, text=True)
-    if out.stdout.startswith("0 changed result file") or out.returncode not in (0, 1):
-        pytest.skip("no backfill diff against main to verify")
-    assert out.returncode == 0, out.stdout

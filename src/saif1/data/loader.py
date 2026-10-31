@@ -22,6 +22,7 @@ from fastf1.core import Session
 from saif1.config import SessionRequest
 from saif1.data.cache import enable_cache
 from saif1.data.event_resolution import resolve_event
+from saif1.data.speed_trap_capture import capture_pre_fill_speed_traps
 from saif1.exceptions import FirstLapTimesUnavailableError, SessionNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -155,7 +156,8 @@ def load_session(
     fastf1_logger = logging.getLogger("fastf1")
     fastf1_logger.addHandler(watcher)
     try:
-        session.load(laps=laps, telemetry=telemetry, weather=weather, messages=messages)
+        with capture_pre_fill_speed_traps() as speed_trap_capture:
+            session.load(laps=laps, telemetry=telemetry, weather=weather, messages=messages)
     except Exception as exc:
         raise SessionNotFoundError(
             f"Session data could not be loaded for {request.year} "
@@ -174,6 +176,10 @@ def load_session(
             f"Session {request.year} '{resolved_name}' ({request.session_type}) "
             "loaded but contains no lap data."
         )
+
+    # The unfilled speed-trap feed (FastF1 forward-fills it in place), so persistence can record what was
+    # carried forward. Raises SpeedTrapCaptureError rather than letting a session persist wrong provenance.
+    session.speed_trap_raw = speed_trap_capture.require()
 
     source = _lap1_times_source(session, watcher)
     session.lap1_times_source = source

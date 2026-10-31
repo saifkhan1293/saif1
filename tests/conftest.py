@@ -83,6 +83,11 @@ def make_laps(rows: list[dict]) -> Laps:
         "Deleted": False,
         "DeletedReason": "",
         "IsAccurate": True,
+        # FastF1's speed-trap columns (NaN = no value), present on every real Laps
+        "SpeedI1": float("nan"),
+        "SpeedI2": float("nan"),
+        "SpeedFL": float("nan"),
+        "SpeedST": float("nan"),
     }
 
     built_rows = []

@@ -513,6 +513,20 @@ file from a malformed one, and the content check catches that too.
     "rain": {"flagged_samples": 102, "race_window_coverage": 0.0, "relevant_episodes": [ /* ... */ ]},
     "air_temp_c": {"min": 14.6, "max": 18.1, "mean": 17.08}, "track_temp_c": {/* ... */}, "humidity_pct": {/* ... */}
   },
+  // schema 1.6 / methodology 1.9.0. Per-driver median and maximum speed at the four
+  // speed traps (st = main trap, the headline; i1, i2; fl = finish line), under the
+  // same two lap policies as race_pace (policy_laps == that policy's usable_laps).
+  // FastF1 forward-fills omitted trap values in place; this records it: carried_forward
+  // per driver and trap, and a per-session feed_regime (complete | deduplicated | mixed)
+  // with its raw counts. See docs/api_contract.md "Speed traps" and
+  // src/saif1/analysis/speed_traps.py.
+  "speed_traps": {
+    "available": true,
+    "feed_regime": {"st": {"regime": "deduplicated", "gap_count": 154, "equal_adjacent_pairs": 0}, "i1": {/* ... */}, "i2": {/* ... */}, "fl": {/* ... */}},
+    "policies": [{"policy": "representative_race_pace", "drivers": [
+      {"driver": "VER", "policy_laps": 50, "st": {"laps": 50, "carried_forward": 5, "median_kmh": 293.0, "max_kmh": 303.0}, "i1": {/* ... */}}
+    ]}, {"policy": "green_flag_pace", "drivers": [/* ... */]}]
+  },
   "unrecognized_compound_laps": {
     "count": 35,
     "by_driver": { "TSU": [36, 37, "..."] }

@@ -67,7 +67,7 @@ def _make_fake_session():
     for lap in range(1, 21):
         rows.append(
             {
-                "Driver": "AAA", "DriverNumber": "1", "LapNumber": lap,
+                "Driver": "AAA", "SpeedST": 300.0, "SpeedI1": 240.0, "SpeedI2": 250.0, "SpeedFL": 280.0, "DriverNumber": "1", "LapNumber": lap,
                 "LapTime": 90.0 + lap * 0.01,
                 "Stint": 1 if lap <= 10 else 2,
                 "Compound": "SOFT" if lap <= 10 else "HARD",
@@ -83,7 +83,7 @@ def _make_fake_session():
     for lap in range(1, 21):
         rows.append(
             {
-                "Driver": "BBB", "DriverNumber": "2", "LapNumber": lap,
+                "Driver": "BBB", "SpeedST": 295.0, "SpeedI1": 235.0, "SpeedI2": 245.0, "SpeedFL": 275.0, "DriverNumber": "2", "LapNumber": lap,
                 "LapTime": 91.0 + lap * 0.01 + (5.0 if lap == 15 else 0.0),
                 "Stint": 1 if lap <= 10 else 2,
                 "Compound": "SOFT" if lap <= 10 else "HARD",
@@ -98,7 +98,7 @@ def _make_fake_session():
     for lap in range(1, 11):
         rows.append(
             {
-                "Driver": "CCC", "DriverNumber": "3", "LapNumber": lap,
+                "Driver": "CCC", "SpeedST": 290.0, "SpeedI1": 230.0, "SpeedI2": 240.0, "SpeedFL": 270.0, "DriverNumber": "3", "LapNumber": lap,
                 "LapTime": 92.0 + lap * 0.01,
                 "Stint": 1,
                 "Compound": "MEDIUM",
@@ -120,7 +120,14 @@ def _make_fake_session():
     )
     date = pd.Timestamp("2024-03-02T15:00:00")
 
-    return _FakeSession(laps, results, event, date)
+    fake = _FakeSession(laps, results, event, date)
+    # The pre-fill speed-trap feed data.loader captures: each driver's first lap only, so laps 2.. are
+    # carried forward - a legal history for the constant speeds above.
+    fake.speed_trap_raw = [
+        {"driver_number": n, "lap": 1, "st": st, "i1": st - 60, "i2": st - 50, "fl": st - 20}
+        for n, st in (("1", 300.0), ("2", 295.0), ("3", 290.0))
+    ]
+    return fake
 
 
 @pytest.fixture
@@ -160,7 +167,7 @@ def test_build_session_result_race_control_messages_are_resolved_against_the_ros
 
 def test_schema_and_methodology_versions_were_bumped_for_the_new_sections():
     from saif1.persistence import METHODOLOGY_VERSION, SCHEMA_VERSION
-    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.5", "1.8.0")
+    assert (SCHEMA_VERSION, METHODOLOGY_VERSION) == ("1.6", "1.9.0")
 
 
 def test_build_session_result_drivers_schema(fake_session, request_obj):
@@ -279,9 +286,9 @@ def test_unrecognized_compound_laps_reported_not_silently_dropped(request_obj):
           "TeamName": "Team A", "GridPosition": 1, "Position": 1, "Status": "Finished"}]
     )
     rows = [
-        {"Driver": "AAA", "DriverNumber": "1", "LapNumber": 1, "Compound": "SOFT", "LapTime": 90.0},
-        {"Driver": "AAA", "DriverNumber": "1", "LapNumber": 2, "Compound": "None", "LapTime": 90.5},
-        {"Driver": "AAA", "DriverNumber": "1", "LapNumber": 3, "Compound": "None", "LapTime": 90.6},
+        {"Driver": "AAA", "SpeedST": 300.0, "SpeedI1": 240.0, "SpeedI2": 250.0, "SpeedFL": 280.0, "DriverNumber": "1", "LapNumber": 1, "Compound": "SOFT", "LapTime": 90.0},
+        {"Driver": "AAA", "SpeedST": 300.0, "SpeedI1": 240.0, "SpeedI2": 250.0, "SpeedFL": 280.0, "DriverNumber": "1", "LapNumber": 2, "Compound": "None", "LapTime": 90.5},
+        {"Driver": "AAA", "SpeedST": 300.0, "SpeedI1": 240.0, "SpeedI2": 250.0, "SpeedFL": 280.0, "DriverNumber": "1", "LapNumber": 3, "Compound": "None", "LapTime": 90.6},
     ]
     laps = make_laps(rows)
     event = pd.Series(

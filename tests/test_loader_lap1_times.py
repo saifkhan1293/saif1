@@ -4,6 +4,7 @@ FastF1 session - no network, no FastF1 session load."""
 
 from __future__ import annotations
 
+import contextlib
 import logging
 
 import pandas as pd
@@ -38,10 +39,23 @@ class _FakeLoadedSession:
             logging.getLogger(_FASTF1_CORE_LOGGER).warning(self._warning)
 
 
+@contextlib.contextmanager
+def _fake_capture():
+    class _C:
+        @staticmethod
+        def require():
+            return []
+
+    yield _C()
+
+
 @pytest.fixture
 def patched(monkeypatch):
     holder = {}
     monkeypatch.setattr(loader, "enable_cache", lambda: None)
+    # The fake session never calls FastF1's timing function, so stand in for the pre-fill capture
+    # (its own loud failure modes are tested in tests/test_speed_traps.py).
+    monkeypatch.setattr(loader, "capture_pre_fill_speed_traps", _fake_capture)
     monkeypatch.setattr(loader.fastf1, "get_session", lambda *a, **k: holder["session"])
     return holder
 
