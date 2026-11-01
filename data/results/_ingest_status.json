@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-10-31T17:46:32.685670+00:00",
+  "timestamp": "2026-11-01T04:00:09.810953+00:00",
   "outcome": "ok",
   "sessions": {
     "due": 0,
@@ -12,5 +12,5 @@
   "error_summary": [],
   "data_changed_sessions": [],
   "fastf1_version": "3.8.3",
-  "methodology_version": "1.8.0"
+  "methodology_version": "1.9.0"
 }
