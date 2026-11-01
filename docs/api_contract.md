@@ -92,7 +92,7 @@ Two or THREE drivers in ONE persisted session, side by side. All deltas are comp
 
 > **BREAKING CHANGE (October 2026).** The old body had `driver_a`, `driver_b`, a top-level `same_team`, a top-level `caveat`, `usable_laps: {"a","b"}` and `drivers: {"a","b"}`. All of those are gone. Migration: `drivers` is now a LIST in requested order (`drivers[0]` was `drivers.a`); the pace numbers, `same_team` and `caveat` moved onto each entry of `pairs` (`pairs[0]` was the whole old body for two drivers, `pairs[0].policies` was `pace.policies`); `usable_laps` is keyed by driver code.
 
-Real response, 2024 Bahrain, a same-team pair plus an outsider (`/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=HAM`), shortened with `...` (the API shortens nothing; the full body is ~9.7 KB for three drivers against ~5.9 KB for two):
+Real response, 2024 Bahrain, a same-team pair plus an outsider (`/sessions/2024/1/R/compare?driver_a=VER&driver_b=PER&driver_c=HAM`), shortened with `...` (the API shortens nothing; the full body is ~11.8 KB for three drivers against ~7.3 KB for two, of which `speed` is about 1.2-1.9 KB):
 ```json
 {
  "session": {
@@ -355,6 +355,46 @@ Real response, 2024 Bahrain, a same-team pair plus an outsider (`/sessions/2024/
 - HTTP **422**: two requested codes are equal (case-insensitive); `driver_a` or `driver_b` is missing; a code is not 2-4 characters; a FOURTH driver (`driver_d`) or any other query parameter is supplied - **at most three drivers**, and an unsupported parameter is rejected rather than silently ignored.
 
 Out of scope: comparisons across races, season-long pairs, matched-conditions comparison, and the lap-by-lap gap between two drivers.
+
+**`speed` - the main speed trap for the requested drivers (ADDITIVE: no existing field changed; schema 1.6 data).** Race pace says how fast a lap was; `speed` says how fast each driver was through the main speed trap (`st`, usually the longest straight). It is **context for a pace gap, not a second verdict**: there is deliberately NO speed ranking, NO signed difference, and NO "faster on the straights" claim - trap speed plus lap time cannot be split into straight-line and cornering performance without circuit geometry, which is not in the data. It is a top-level object beside `pace` and `conditions`.
+
+```json
+"speed": {
+ "available": true, "unavailable_reason": null,
+ "trap": "st", "trap_description": "main speed trap (usually the longest straight)",
+ "primary_policy": "representative_race_pace",
+ "primary_statistic": "median",
+ "note": "Trap speed is context for a pace gap, not a second verdict ...",
+ "regime": {"regime": "deduplicated", "gap_count": 170, "equal_adjacent_pairs": 0},
+ "policies": {
+  "representative_race_pace": [
+   {"driver": "VER", "policy_laps": 51, "laps": 51, "carried_forward": 10, "median_kmh": 294.0, "max_kmh": 314.0},
+   {"driver": "PER", "policy_laps": 52, "laps": 52, "carried_forward": 12, "median_kmh": 299.0, "max_kmh": 320.0},
+   {"driver": "HAM", "policy_laps": 50, "laps": 50, "carried_forward": 8, "median_kmh": 298.0, "max_kmh": 320.0}
+  ],
+  "green_flag_pace": "... same shape ..."
+ },
+ "pairs": [
+  {"first": "VER", "second": "PER", "policies": {
+    "representative_race_pace": {"higher_by_median": "PER", "margin_median_kmh": 5.0, "not_computable": null},
+    "green_flag_pace": "... same shape ..."}},
+  "... (1,3), (2,3) ..."
+ ]
+}
+```
+(Real 2024 Bahrain, VER / PER / HAM; about +1.2 KB for two drivers and +1.9 KB for three.)
+
+- **Requested drivers only, in requested order**, under BOTH policies, exactly as `pace` does. `primary_policy` always equals `pace.primary_policy`, so a lap time and a speed on one page can never come from different policies without the payload saying so. `pairs` has the same order and `first`/`second` as the top-level `pairs`.
+- **Every number is copied from the persisted `speed_traps` block** - nothing is recomputed except the unsigned margin between two persisted medians. Speeds are whole km/h, so a median can end in `.5`.
+- **The regime travels with the figure.** `regime.regime` is the session's `st` feed regime (`complete`, `deduplicated` or `mixed`; `unknown` only for a session that did not come through the loader), with the raw `gap_count` and `equal_adjacent_pairs` beside it. What the regimes mean, and why the counts are load-bearing, is in "Speed traps" under "Session file". **There is no `marker` object.**
+- **Whether a given figure needs a marker is arithmetic on two values already in the payload: `regime.regime == "mixed"` AND that driver's `carried_forward > 0`.** A session-level `mixed` regime says the feed does not strictly omit repeats; it says nothing about whether THIS driver's figure contains a filled value (at Australia 2025, `mixed`, RUS, ANT and TSU among others have `carried_forward: 0`; across the four `mixed`-`st` sessions 23 of the 73 driver rows that have trap laps carry nothing). Marking those would assert reconstruction where there is none. The rule is identical for `median_kmh` and `max_kmh`, and the frontend renders it - it does not decide what counts as `mixed`, which stays here.
+- **`carried_forward` of `laps`** is what lets a popover say "n of m laps carried forward". **`laps` must be DISPLAYED beside any speed figure in a comparison**, not merely present: in a two- or three-driver head-to-head there is no distribution to calibrate against, and 4.8% of driver entries have fewer than ten counted laps (a median over three laps beside a median over fifty must not look the same).
+- **The figure is the median** (`primary_statistic`), the honest analogue of what `pace` does. **`max_kmh` is carried** because it is what a user means by "top speed", but it has no pair margin and no headline slot: across the persisted sessions a driver's maximum is typically 18 km/h above their median (p50 18, p90 30, largest 55), because it is their single best lap, the one with the best tow and DRS - the same traffic confound `pace` already carries.
+- **`max_kmh` can take a value the fill copied from a lap the policy excluded.** The statistics are over the filled series restricted to the policy's lap set; a fill on counted lap N copies lap N-1's value, which may be a lap the policy dropped, so `max_kmh` can exceed the maximum actually *measured* on counted laps. Measured over the 112 persisted sessions (4,530 driver-policy entries, of which 121 have no `st` laps and are excluded because there is no maximum to compare, leaving 4,409): `st` - **4 of 4,409 (0.09%) overall, and 4 of the 1,811 entries that carry at least one filled value (0.22%)**; the excess is 2-3 km/h, and all four are in `deduplicated` sessions, where the copied value is still a real reading of that lap (the feed omitted lap N *because* it equalled lap N-1). `i1` - 26 of 4,409 (0.59%), 26 of the 4,127 that carry a value (0.63%), excess up to **15 km/h** (Miami sprint 2025), and **11 of those 26 are in `mixed` sessions, where the fill is not vouched for, so an `i1` maximum there may be invented rather than merely displaced**. `i2`: 2 entries (1 km/h, `mixed`); `fl`: none. `i1` is not in this block today; **the moment an `i1` maximum is displayed anywhere, that 15 km/h is its worst case.** Whether a maximum sits on a carried lap needs the raw series and is not persisted, so there is no per-figure flag for it.
+- **`laps` is 0 -> `median_kmh` and `max_kmh` are `null`, never 0** (60 of 2,265 driver entries). A pair with such a driver has `higher_by_median` and `margin_median_kmh` `null` and `not_computable: {"reason": "no_trap_laps", "drivers": [...]}`. A requested driver absent from the persisted block gets the same zero-laps shape.
+- **`available: false`** (`speed_traps_not_persisted` for a document that predates the key, or the persisted block's own reason) comes with `regime: null`, `policies: {}` and `pairs: []`. `/compare` never errors because speed is missing.
+- **No sign to get wrong.** Pace's `median_difference_s` is positive when `first` was *slower*; a speed difference would be positive when `first` was *faster*. Two opposite conventions on one page is a trap, so `speed` carries none: `higher_by_median` is a driver code (or `null` on an exact tie, with `margin_median_kmh: 0.0`) and `margin_median_kmh` is unsigned.
+- **Known limitation (recorded, not measured):** the feed can deliver a trap value a few seconds late, so a value can be attributed to the neighbouring lap (see "Speed traps" under "Session file"). It affects which lap a value belongs to, not the per-driver medians shown here.
 
 ## Errors (LIVE)
 

@@ -55,6 +55,7 @@ from __future__ import annotations
 from itertools import combinations
 from typing import Any, Optional
 
+from saif1.analysis.speed_traps import TRAPS
 from saif1.classification import classify_driver
 
 PRIMARY_POLICY = "representative_race_pace"
@@ -308,6 +309,72 @@ def conditions_block(doc: dict, requested: list[str]) -> dict:
     return {**triggers, "caveat": None if kind is None else {"kind": kind, "text": text}}
 
 
+SPEED_TRAP = "st"
+SPEED_NOTE = (
+    "Trap speed is context for a pace gap, not a second verdict on who was better. Trap speed and lap time cannot be "
+    "decomposed into straight-line and cornering performance from this data (circuit geometry is not in it)."
+)
+SPEED_KEYS = ("policy_laps", "laps", "carried_forward", "median_kmh", "max_kmh")
+
+
+def _speed_entry(rows: list, code: str) -> dict:
+    """One requested driver's persisted `st` statistics under one policy, copied as-is. A driver the persisted
+    block does not list has no counted laps for it: zero laps and null speeds - never a guessed number."""
+    row = _row(rows, code)
+    if row is None:
+        return {"driver": code, "policy_laps": 0, "laps": 0, "carried_forward": None, "median_kmh": None, "max_kmh": None}
+    st = row.get(SPEED_TRAP) or {}
+    return {"driver": code, "policy_laps": row.get("policy_laps"), "laps": st.get("laps"),
+            "carried_forward": st.get("carried_forward"), "median_kmh": st.get("median_kmh"), "max_kmh": st.get("max_kmh")}
+
+
+def _speed_pair(first: dict, second: dict) -> dict:
+    """One pair's median trap-speed comparison, from the two PERSISTED medians. Deliberately has NO signed
+    difference: median_difference_s (pace) is positive when `first` was slower, a speed difference would be
+    positive when `first` was FASTER, and two opposite sign conventions on one page is a trap. So: who was higher,
+    and by how much, unsigned - the same shape as faster_by_median + margin_by_median_s."""
+    a, b = first["median_kmh"], second["median_kmh"]
+    missing = [e["driver"] for e in (first, second) if not e["laps"] or e["median_kmh"] is None]
+    if missing:
+        return {"higher_by_median": None, "margin_median_kmh": None,
+                "not_computable": {"reason": "no_trap_laps", "drivers": missing}}
+    diff = a - b
+    return {"higher_by_median": None if diff == 0 else (first["driver"] if diff > 0 else second["driver"]),
+            "margin_median_kmh": abs(diff), "not_computable": None}
+
+
+def speed_block(doc: dict, requested: list[str]) -> dict:
+    """The `speed` block: the main speed trap (`st`) for the REQUESTED drivers, under the same two policies as
+    `pace`, with the session's `st` feed regime and each driver's carried_forward count so a consumer can say
+    "n of m laps carried forward". Every number is copied from the persisted `speed_traps` block - nothing is
+    recomputed here except the unsigned margin between two persisted medians.
+
+    Only `st`: it is the only trap suitable for a headline claim (`i1` is `mixed` in most sessions; `i2` and `fl`
+    add nothing a head-to-head needs). No ranking, no signed difference, no max difference, no interpretation. The
+    regime travels with the figure; whether a given FIGURE has anything to disclose is the conjunction of the regime
+    being `mixed` and that driver's carried_forward being above zero - applied identically to median_kmh and
+    max_kmh (max can take a value copied from a lap the policy excluded; rare, but not impossible)."""
+    base = {"trap": SPEED_TRAP, "trap_description": next(desc for k, _, desc in TRAPS if k == SPEED_TRAP),
+            "primary_policy": PRIMARY_POLICY, "primary_statistic": "median", "note": SPEED_NOTE}
+    persisted = doc.get("speed_traps")
+    if not isinstance(persisted, dict):
+        return {"available": False, "unavailable_reason": "speed_traps_not_persisted", **base,
+                "regime": None, "policies": {}, "pairs": []}
+    if not persisted.get("available"):
+        return {"available": False, "unavailable_reason": persisted.get("unavailable_reason") or "speed_traps_unavailable", **base,
+                "regime": None, "policies": {}, "pairs": []}
+    regime = (persisted.get("feed_regime") or {}).get(SPEED_TRAP)
+    by_policy = {p.get("policy"): p.get("drivers", []) for p in persisted.get("policies", [])}
+    policies = {policy: [_speed_entry(by_policy.get(policy, []), code) for code in requested] for policy in POLICIES}
+    pairs = []
+    for i, j in combinations(range(len(requested)), 2):
+        pairs.append({"first": requested[i], "second": requested[j],
+                      "policies": {policy: _speed_pair(policies[policy][i], policies[policy][j]) for policy in POLICIES}})
+    return {"available": True, "unavailable_reason": None, **base,
+            "regime": None if regime is None else {k: regime.get(k) for k in ("regime", "gap_count", "equal_adjacent_pairs")},
+            "policies": policies, "pairs": pairs}
+
+
 def compare_drivers(doc: Optional[dict], *drivers: str) -> dict:
     """The comparison response body for two or three drivers in one persisted
     session document.
@@ -350,4 +417,5 @@ def compare_drivers(doc: Optional[dict], *drivers: str) -> dict:
             "sign_convention": SIGN_CONVENTION,
             "ranking": {policy: _ranking(blocks, policy) for policy in POLICIES},
         },
+        "speed": speed_block(doc, codes),
     }
