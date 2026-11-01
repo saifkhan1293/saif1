@@ -26,6 +26,7 @@ THE PIPELINE (nothing reaches data/cache until every step has passed):
     <fetch-venv>\\Scripts\\python.exe scripts\\fetch_session.py --year 2026 --round 18 --session R [--telemetry]
 
 --dry-run does step 1's request WITHOUT signing in (no credential, no token): expect 401 today.
+A kept staging run is promoted later, without a new sign-in or download, with scripts/promote_staged.py (same verify, same rules).
 Back the cache up after a promotion - it is irreplaceable and still lives only on this machine.
 """
 
@@ -299,6 +300,7 @@ def main(argv=None) -> int:
         print("\nDONE. Back up data/cache now - it is irreplaceable and still lives only on this machine.")
         if keep_run:
             print(f"Raw telemetry was fetched but NOT promoted; the staging run is KEPT (it is the only copy): {run_dir}")
+            print(f"To promote it later (verifies again first, no network): python scripts/promote_staged.py \"{run_dir}\" --promote-telemetry")
         return 0
     finally:
         _release_fastf1_cache(fastf1)      # Windows cannot delete the sqlite HTTP cache while FastF1 holds it open

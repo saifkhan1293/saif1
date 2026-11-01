@@ -186,7 +186,7 @@ python -m venv "C:\Users\<you>\saif1-fetch-venv"
 & "C:\Users\<you>\saif1-fetch-venv\Scripts\python.exe" scripts\fetch_session.py --year 2026 --round 18 --session R
 ```
 
-`fetch_session.py` stages, leak-scans, verifies with the pinned version and only then promotes into `data/cache`, never overwriting different bytes (see its docstring and `saif1/data/cache_promote.py`). Raw telemetry (about 90 MB a session) is not promoted unless you pass `--promote-telemetry`.
+`fetch_session.py` stages, leak-scans, verifies with the pinned version and only then promotes into `data/cache`, never overwriting different bytes (see its docstring and `saif1/data/cache_promote.py`). Raw telemetry (about 90 MB a session) is not promoted unless you pass `--promote-telemetry`. A staging run that was kept (telemetry fetched, not promoted) is promoted later, with no network and no sign-in, by `scripts/promote_staged.py <run dir> --promote-telemetry` (project venv): it re-verifies with the pinned FastF1 against the run's `fetch_report.json` and applies the same promotion rules; running it twice is a no-op.
 
 ## Usage
 
