@@ -125,7 +125,9 @@ def main(argv=None) -> int:
     except PromotionRefused as exc:
         return _fail(str(exc))
     print(f"promoted {len(done)} file(s) into {cache_dir}" if done else "nothing to promote: every selected file is already in the cache, byte for byte")
-    print(f"The staging run is untouched and KEPT: {run_dir}\nBack up data/cache now - it is irreplaceable and still lives only on this machine.")
+    print(f"The staging run is untouched and KEPT: {run_dir}")
+    if done:        # the backup advisory means something only when the cache actually changed
+        print("Back up data/cache now - it is irreplaceable and still lives only on this machine.")
     return 0
 
 

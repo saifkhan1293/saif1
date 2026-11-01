@@ -96,12 +96,14 @@ def test_telemetry_stays_opt_in(env):
 
 def test_running_twice_changes_nothing_and_reports_identical(env, capsys):
     assert go(env, "--promote-telemetry") == 0
+    assert "Back up data/cache" in capsys.readouterr().out
     first = cache_files(env.cache)
     stamps = {p: p.stat().st_mtime_ns for p in env.cache.rglob("*") if p.is_file()}
     capsys.readouterr()
     assert go(env, "--promote-telemetry") == 0
     out = capsys.readouterr().out
     assert "0 new, 3 already identical" in out and "nothing to promote" in out
+    assert "Back up data/cache" not in out                    # the advisory fires only when something was written
     assert cache_files(env.cache) == first
     assert stamps == {p: p.stat().st_mtime_ns for p in env.cache.rglob("*") if p.is_file()}
 
