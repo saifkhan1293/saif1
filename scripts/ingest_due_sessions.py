@@ -139,7 +139,7 @@ from fastf1.exceptions import RateLimitExceededError  # noqa: E402
 from saif1.config import DEFAULT_CACHE_DIR, SessionRequest  # noqa: E402
 from saif1.data.cache import enable_cache  # noqa: E402
 from saif1.data.loader import load_session  # noqa: E402
-from saif1.exceptions import SAIF1Error  # noqa: E402
+from saif1.exceptions import SAIF1Error, SessionNotFetched  # noqa: E402
 from saif1.persistence import (  # noqa: E402
     DEFAULT_RESULTS_DIR,
     METHODOLOGY_VERSION,
@@ -350,7 +350,7 @@ DEFAULT_STATUS_FILENAME = "_ingest_status.json"
 def write_status_file(
     path: Path, *, outcome: str, sessions: Optional[dict] = None, error_summary: Optional[list] = None,
     data_changed_sessions: Optional[list[str]] = None, fastf1_version: Optional[str] = None,
-    methodology_version: Optional[str] = None,
+    methodology_version: Optional[str] = None, awaiting_fetch: Optional[list[str]] = None,
 ) -> None:
     """The failure-visibility mechanism for a local (non-CI) run: written on
     EVERY invocation of main() - success, per-session failure, rate limit, or
@@ -363,7 +363,13 @@ def write_status_file(
     it so the site can show "data last updated: X" - a transparency feature,
     not a workaround.
 
-    outcome: "ok" | "failed" | "rate_limited".
+    outcome: "ok" | "failed" | "rate_limited" | "awaiting_fetch".
+
+    "awaiting_fetch": nothing failed, but at least one due session's data is not in the local cache, and F1's
+    archive (which needs a signed-in account) is never contacted from here. Those sessions are listed in
+    `awaiting_fetch` and wait for an interactive scripts/fetch_session.py run. It is deliberately NOT "failed": nothing
+    is broken and nothing will fix it by retrying - and it is not "ok" either, so a status that says it cannot be read
+    as "all caught up".
     """
     doc = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -371,6 +377,7 @@ def write_status_file(
         "sessions": sessions or {},
         "error_summary": error_summary or [],
         "data_changed_sessions": data_changed_sessions or [],
+        "awaiting_fetch": awaiting_fetch or [],
         "fastf1_version": fastf1_version,
         "methodology_version": methodology_version,
     }
@@ -436,13 +443,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     if not due:
         print("Nothing is due.")
         write_status_file(status_path, outcome="ok", sessions={"due": 0, "updated_bookkeeping": 0, "updated_data": 0, "unchanged": 0,
-                          "failed": 0, "still_due": 0}, fastf1_version=fastf1.__version__, methodology_version=METHODOLOGY_VERSION)
+                          "failed": 0, "awaiting_fetch": 0, "still_due": 0}, fastf1_version=fastf1.__version__,
+                          methodology_version=METHODOLOGY_VERSION)
         return 0
 
     bookkeeping_updates: list[str] = []
     data_updates: list[str] = []
     unchanged: list[str] = []
     failed: list[tuple[str, str]] = []
+    awaiting: list[str] = []          # due, but not in the local cache: waiting for an interactive fetch
     rate_limited_at: Optional[str] = None
     sorted_due = sorted(due, key=lambda x: (x[0].year, x[0].round_number, x[0].session_type))
 
@@ -463,6 +472,11 @@ def main(argv: Optional[list[str]] = None) -> int:
                   f"will be picked up on the next run (state-based due-ness self-heals; no retry here).", flush=True)
             rate_limited_at = label
             break
+        except SessionNotFetched as exc:
+            print(f"    AWAITING FETCH ({time.monotonic() - start:.1f}s): not in the local cache; F1's archive needs a "
+                  f"signed-in account and is never contacted from here. Run scripts/fetch_session.py.", flush=True)
+            awaiting.append(label)
+            continue
         except SAIF1Error as exc:
             print(f"    FAILED ({time.monotonic() - start:.1f}s): {exc}", flush=True)
             failed.append((label, str(exc)))
@@ -493,7 +507,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     cache_after = _dir_size_bytes(cache_dir)
     print(f"\n=== ingestion complete ===")
     print(f"Due: {len(due)}  Updated (bookkeeping only): {len(bookkeeping_updates)}  "
-          f"Updated (data changed): {len(data_updates)}  Unchanged: {len(unchanged)}  Failed: {len(failed)}")
+          f"Updated (data changed): {len(data_updates)}  Unchanged: {len(unchanged)}  Failed: {len(failed)}  "
+          f"Awaiting fetch: {len(awaiting)}")
     if data_updates:
         print("Sessions with an actual data change - review these:")
         for label in data_updates:
@@ -503,23 +518,32 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("\nFailures:")
         for label, error in failed:
             print(f"  {label}: {error}")
-    remaining = len(sorted_due) - len(bookkeeping_updates) - len(data_updates) - len(unchanged) - len(failed)
+    if awaiting:
+        print("\nAwaiting an interactive fetch (scripts/fetch_session.py, under the 3.9.x fetch venv):")
+        for label in awaiting:
+            print(f"  {label}")
+    remaining = len(sorted_due) - len(bookkeeping_updates) - len(data_updates) - len(unchanged) - len(failed) - len(awaiting)
     if rate_limited_at:
         print(f"\nRATE LIMITED: stopped at {rate_limited_at!r}. {remaining} session(s) remain due for the next run.")
 
     sessions_summary = {"due": len(due), "updated_bookkeeping": len(bookkeeping_updates), "updated_data": len(data_updates),
-                        "unchanged": len(unchanged), "failed": len(failed), "still_due": remaining}
+                        "unchanged": len(unchanged), "failed": len(failed), "awaiting_fetch": len(awaiting),
+                        "still_due": remaining}
     if rate_limited_at:
         outcome = "rate_limited"
         error_summary = [{"stage": "rate_limit", "stopped_at": rate_limited_at, "remaining_due": remaining}]
     elif failed:
         outcome = "failed"
         error_summary = [{"session": label, "error": error} for label, error in failed]
+    elif awaiting:
+        outcome = "awaiting_fetch"
+        error_summary = []
     else:
         outcome = "ok"
         error_summary = []
     write_status_file(status_path, outcome=outcome, sessions=sessions_summary, error_summary=error_summary,
-                      data_changed_sessions=data_updates, fastf1_version=fastf1.__version__, methodology_version=METHODOLOGY_VERSION)
+                      data_changed_sessions=data_updates, fastf1_version=fastf1.__version__, methodology_version=METHODOLOGY_VERSION,
+                      awaiting_fetch=awaiting)
 
     if rate_limited_at:
         return 3          # distinct from 1 (a real per-session failure) - "try again later", not "something is broken"
