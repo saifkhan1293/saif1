@@ -5,7 +5,7 @@ description = "SAIF1 - an independent F1 data, strategy, and performance analyti
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "fastf1>=3.4.0",
+    "fastf1==3.8.3",
     "pandas>=2.0.0",
     "numpy>=1.24.0",
     "matplotlib>=3.7.0",

@@ -1,0 +1,73 @@
+"""The fetch tool's pure parts (the sign-in itself is interactive and is not tested here) and the install pin."""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+fs = _load("fetch_session")
+
+
+def test_the_fixed_outcome_vocabulary_separates_the_three_failure_kinds():
+    assert fs.classify_signin_error("Access token contains no subscription token. An active F1TV subscription is required.") == fs.SIGNIN_REFUSED
+    assert fs.classify_signin_error("Sign-in failed: Invalid username or password") == fs.SIGNIN_FAILED
+    assert fs.classify_probe(200) == fs.OK
+    assert fs.classify_probe(401) == fs.BLOCKED and fs.classify_probe(403) == fs.BLOCKED
+    assert fs.classify_probe(500) == fs.OTHER and fs.classify_probe(None) == fs.OTHER
+
+
+def test_compare_counts_names_every_difference_and_only_checks_telemetry_when_fetched():
+    fetched = {"drivers": 22, "laps": 1164, "weather_rows": 160, "race_control_rows": 70, "car_rows": 100, "position_rows": 200}
+    same = dict(fetched)
+    assert fs.compare_counts(fetched, same, telemetry=True) == []
+    assert fs.compare_counts(fetched, {**same, "laps": 1100}, telemetry=True) == ["laps: fetched 1164 but the pinned FastF1 read 1100"]
+    assert len(fs.compare_counts(fetched, {**same, "car_rows": 0, "position_rows": 0}, telemetry=True)) == 2
+    no_tele = {k: v for k, v in fetched.items() if "rows" not in k or k in ("weather_rows", "race_control_rows")}
+    assert fs.compare_counts(no_tele, no_tele, telemetry=False) == []
+    assert fs.compare_counts(fetched, {**same, "car_rows": 1}, telemetry=False) == []      # telemetry counts are ignored when not fetched
+
+
+def test_the_verify_interpreter_is_the_project_venv_never_the_fetch_venv(monkeypatch, tmp_path):
+    fake = tmp_path / "python.exe"
+    fake.write_text("")
+    monkeypatch.setenv("SAIF1_PYTHON", str(fake))
+    assert fs.resolve_verify_python() == fake
+    monkeypatch.setenv("SAIF1_PYTHON", str(tmp_path / "missing.exe"))
+    assert fs.resolve_verify_python() is None        # a mistyped override fails; it never falls back to another interpreter
+
+
+def test_the_tool_never_prints_reads_or_stores_a_credential():
+    src = (ROOT / "scripts" / "fetch_session.py").read_text(encoding="utf-8")
+    code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+    assert 'os.environ.pop("F1_USERNAME"' in code and 'os.environ.pop("F1_PASSWORD"' in code
+    assert "getpass" not in code and "input(" not in code      # the prompts are FastF1's own
+    printed = [l for l in code.splitlines() if "print(" in l]
+    assert printed and not any(bad in l for l in printed for bad in ("{token}", "{tok.value}", "{headers}", "print(token", "print(tok)"))
+    assert "sys.stdin.isatty()" in code
+
+
+def test_the_install_pin_matches_the_ingestion_guard():
+    """requirements.txt and pyproject.toml must install exactly what the version guard will accept; otherwise a
+    rebuilt venv takes the latest FastF1, trips the guard, and looks like a broken pipeline."""
+    spec = importlib.util.spec_from_file_location("ingest_due_sessions", ROOT / "scripts" / "ingest_due_sessions.py")
+    ing = importlib.util.module_from_spec(spec)
+    sys.modules["ingest_due_sessions"] = ing
+    spec.loader.exec_module(ing)
+    req = next(l for l in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines() if l.lower().startswith("fastf1"))
+    assert req.strip() == f"fastf1=={ing.FASTF1_PIN}"
+    assert f'"fastf1=={ing.FASTF1_PIN}"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")

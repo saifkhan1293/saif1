@@ -36,3 +36,14 @@ class SpeedTrapAssumptionError(SAIF1Error):
     """Raised when FastF1's speed-trap fill is not the plain forward-fill the
     persisted provenance is derived from (a measured value changed, or a filled
     value is not the driver's last measured one)."""
+
+
+class PromotionRefused(SAIF1Error):
+    """Raised when promoting a staged fetch into the real FastF1 cache would overwrite a file whose bytes
+    differ, touch a protected directory, or otherwise damage the cache. Nothing is written when it is raised."""
+
+
+class SessionNotFetched(DataUnavailableError):
+    """Raised when loading a session would need the F1 live-timing archive because its data is not in the local
+    cache. F1's archive now requires a signed-in account, so scheduled ingestion never contacts it: the session
+    waits (outcome `awaiting_fetch`) until an interactive fetch (scripts/fetch_session.py) puts it in the cache."""
