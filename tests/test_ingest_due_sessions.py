@@ -527,7 +527,7 @@ def test_status_file_reports_ok_with_session_counts_on_a_successful_run(tmp_path
     ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
     s = _status(tmp_path)
     assert s["outcome"] == "ok"
-    assert s["sessions"] == {"due": 1, "updated_bookkeeping": 0, "updated_data": 1, "unchanged": 0, "failed": 0, "still_due": 0}
+    assert s["sessions"] == {"due": 1, "updated_bookkeeping": 0, "updated_data": 1, "unchanged": 0, "failed": 0, "awaiting_fetch": 0, "still_due": 0}
     assert s["data_changed_sessions"] and "R1" in s["data_changed_sessions"][0]
 
 
@@ -623,3 +623,86 @@ def test_the_workflow_schedule_trigger_is_not_enabled():
     assert "workflow_dispatch" in text
     # a live (uncommented) `schedule:` trigger key must not be present yet
     assert not re.search(r"^\s*schedule:\s*$", text, re.MULTILINE)
+
+
+# ------------------------------------------------------------ awaiting_fetch: a session whose data is not cached
+
+from saif1.exceptions import SessionNotFetched  # noqa: E402
+
+
+def _run_main(tmp_path, monkeypatch, loader, rounds=(1, 2, 3)):
+    monkeypatch.setattr(ing, "check_fastf1_version", lambda: None)
+    monkeypatch.setattr(ing, "check_corpus_versions", lambda *a, **k: None)
+    monkeypatch.setattr(ing.fastf1, "get_event_schedule", lambda year, include_testing: pd.DataFrame([{}]))
+    monkeypatch.setattr(ing, "extract_due_candidates", lambda schedule: [candidate(NOW - timedelta(hours=48), round_number=n) for n in rounds])
+    monkeypatch.setattr(ing, "load_session", loader)
+    monkeypatch.setattr(ing, "build_session_result", lambda session, request: make_result(round_number=request.round_number))
+    monkeypatch.setattr(ing, "enable_cache", lambda *_: None)
+    rc = ing.main(["--results-dir", str(tmp_path), "--cache-dir", str(tmp_path / "cache"), "--years", "2026", "--pace-seconds", "0"])
+    return rc, json.loads((tmp_path / "_ingest_status.json").read_text(encoding="utf-8"))
+
+
+def _loader_not_fetching(*not_cached):
+    def load(request, allow_missing_lap1_times):
+        if request.round_number in not_cached:
+            raise SessionNotFetched("not cached")
+        return NS()
+    return load
+
+
+def test_an_uncached_session_is_awaiting_fetch_not_failed_and_the_others_still_ingest(tmp_path, monkeypatch):
+    rc, status = _run_main(tmp_path, monkeypatch, _loader_not_fetching(2))
+    assert rc == 0                                            # nothing is broken, so the scheduled task's last result is success
+    assert status["outcome"] == "awaiting_fetch"
+    assert status["sessions"]["awaiting_fetch"] == 1 and status["sessions"]["failed"] == 0 and status["sessions"]["updated_data"] == 2
+    assert len(status["awaiting_fetch"]) == 1 and "R2" in status["awaiting_fetch"][0]
+    assert status["error_summary"] == []
+    assert (tmp_path / "2026_01_test-gp_R.json").exists() and (tmp_path / "2026_03_test-gp_R.json").exists()
+    assert not (tmp_path / "2026_02_test-gp_R.json").exists()                  # nothing invented for the missing one
+
+
+def test_awaiting_fetch_is_not_counted_as_still_due_and_a_real_failure_outranks_it(tmp_path, monkeypatch):
+    def load(request, allow_missing_lap1_times):
+        if request.round_number == 1:
+            raise SessionNotFetched("not cached")
+        if request.round_number == 2:
+            raise ing.SAIF1Error("a real failure")
+        return NS()
+    rc, status = _run_main(tmp_path, monkeypatch, load)
+    assert rc == 1 and status["outcome"] == "failed"                            # a failure is never hidden behind "waiting"
+    assert status["sessions"]["awaiting_fetch"] == 1 and status["sessions"]["failed"] == 1 and status["sessions"]["still_due"] == 0
+    assert len(status["awaiting_fetch"]) == 1 and len(status["error_summary"]) == 1
+
+
+def test_with_nothing_uncached_the_outcome_is_ok_and_the_list_is_empty(tmp_path, monkeypatch):
+    rc, status = _run_main(tmp_path, monkeypatch, _loader_not_fetching())
+    assert rc == 0 and status["outcome"] == "ok" and status["awaiting_fetch"] == [] and status["sessions"]["awaiting_fetch"] == 0
+
+
+def test_nothing_due_still_reports_a_zero_awaiting_count(tmp_path, monkeypatch):
+    rc, status = _run_main(tmp_path, monkeypatch, _loader_not_fetching(), rounds=())
+    assert status["outcome"] == "ok" and status["sessions"]["awaiting_fetch"] == 0 and status["awaiting_fetch"] == []
+
+
+def test_an_identical_awaiting_fetch_status_is_a_suppressible_repeat_for_the_wrapper():
+    """The wrapper commits the FIRST awaiting_fetch status and suppresses identical repeats (non-ok), so a session waiting
+    a week for a fetch does not add a commit a day to the public repository."""
+    spec = importlib.util.spec_from_file_location("ingest_status_repeat", ROOT / "scripts" / "ingest_status_repeat.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    doc = {"outcome": "awaiting_fetch", "awaiting_fetch": ["2026 R19 R"], "sessions": {"awaiting_fetch": 1}, "timestamp": "a"}
+    assert mod.is_identical_failure_repeat(doc, {**doc, "timestamp": "b"})
+    assert not mod.is_identical_failure_repeat(doc, {**doc, "awaiting_fetch": ["2026 R19 R", "2026 R20 R"], "timestamp": "b"})
+    assert not mod.is_identical_failure_repeat(doc, {**doc, "outcome": "ok", "timestamp": "b"})
+
+
+def test_the_ingest_status_endpoint_passes_awaiting_fetch_through_and_defaults_it_for_old_files(tmp_path):
+    from saif1.api.app import read_ingest_status
+
+    now = datetime.now(timezone.utc).isoformat()
+    (tmp_path / "_ingest_status.json").write_text(json.dumps({"timestamp": now, "outcome": "ok", "sessions": {}}), encoding="utf-8")
+    assert read_ingest_status(tmp_path)["awaiting_fetch"] == []                 # a file written before the field existed
+    (tmp_path / "_ingest_status.json").write_text(json.dumps({"timestamp": now, "outcome": "awaiting_fetch",
+                                                              "awaiting_fetch": ["2026 R19 R"], "sessions": {}}), encoding="utf-8")
+    got = read_ingest_status(tmp_path)
+    assert got["outcome"] == "awaiting_fetch" and got["awaiting_fetch"] == ["2026 R19 R"]

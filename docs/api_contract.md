@@ -699,12 +699,29 @@ A background job (`scripts/ingest_due_sessions.py`) ingests each new session twi
 Every ingestion run, success or failure, writes `data/results/_ingest_status.json`, committed alongside the results it describes; this endpoint serves it, plus two DERIVED fields so a consumer never does date arithmetic: `age_seconds` (float) and `age` (a coarse, glanceable string, e.g. `"5 days ago"`, `"3 hours ago"`, `"just now"`). Real response, shortened:
 ```json
 {"timestamp":"2026-09-29T01:20:48.432649+00:00","outcome":"ok",
- "sessions":{"due":1,"updated_bookkeeping":0,"updated_data":1,"unchanged":0,"failed":0,"still_due":0},
- "error_summary":[],"data_changed_sessions":["2026 R15 R (Azerbaijan Grand Prix, pass 1)"],
+ "sessions":{"due":1,"updated_bookkeeping":0,"updated_data":1,"unchanged":0,"failed":0,"awaiting_fetch":0,"still_due":0},
+ "error_summary":[],"data_changed_sessions":["2026 R15 R (Azerbaijan Grand Prix, pass 1)"],"awaiting_fetch":[],
  "fastf1_version":"3.8.3","methodology_version":"1.8.0",
  "age_seconds":90.3,"age":"1 minute ago"}
 ```
-`outcome` is `"ok"`, `"failed"` or `"rate_limited"` (see `scripts/ingest_due_sessions.py`). **404** (plain-text detail, no `status`/`reason` envelope - this is infrastructure metadata, not a data query) if ingestion has never run against this results directory at all. `age_seconds`/`age` are `null` if the status file's own `timestamp` field is missing or unparseable, though every file this project writes has one. Read fresh from disk on every request, never cached, so it never shows a stale age from an earlier call.
+`outcome` is `"ok"`, `"failed"`, `"rate_limited"` or `"awaiting_fetch"` (see `scripts/ingest_due_sessions.py` and "`outcome: awaiting_fetch`" below). **404** (plain-text detail, no `status`/`reason` envelope - this is infrastructure metadata, not a data query) if ingestion has never run against this results directory at all. `age_seconds`/`age` are `null` if the status file's own `timestamp` field is missing or unparseable, though every file this project writes has one. Read fresh from disk on every request, never cached, so it never shows a stale age from an earlier call.
+
+**`outcome: "awaiting_fetch"` and `awaiting_fetch` - sessions waiting for an interactive fetch (ADDITIVE; added with the fetch pipeline).** F1's live-timing archive now requires a signed-in account, and scheduled ingestion never holds a credential, so it **never contacts the archive at all**: a due session whose data is not already in the local FastF1 cache is not attempted against the network. It is reported instead of failed:
+
+```json
+{"timestamp":"2026-11-08T04:00:11+00:00","outcome":"awaiting_fetch",
+ "sessions":{"due":2,"updated_bookkeeping":0,"updated_data":1,"unchanged":0,"failed":0,"awaiting_fetch":1,"still_due":0},
+ "error_summary":[],"data_changed_sessions":["2026 R19 S (Brazilian Grand Prix, pass 1)"],
+ "awaiting_fetch":["2026 R19 R (Brazilian Grand Prix, pass 1)"],
+ "fastf1_version":"3.8.3","methodology_version":"1.9.0","age_seconds":120.0,"age":"2 minutes ago"}
+```
+(Illustrative shape; the field is real, this body is not a captured response.)
+
+- **`outcome`** gains a fourth value, `"awaiting_fetch"`. Precedence when several apply: `rate_limited`, then `failed`, then `awaiting_fetch`, then `ok` - a real failure is never hidden behind "waiting".
+- **`awaiting_fetch`** (top level, list of strings, always present; `[]` when nothing is waiting, and `[]` is supplied for status files written before the field existed) names each due session whose data is not cached. `sessions.awaiting_fetch` is the count. Sessions listed here are **not** counted in `sessions.still_due` (that still means "not attempted this run").
+- **It is not an error and not "all caught up".** Nothing is broken and retrying does not help; the session appears in the corpus after someone runs `scripts/fetch_session.py` (interactive, a free F1 account is enough) and the next ingestion finds it in the cache. Render it as "N session(s) waiting for data", distinct from both a failure and from `ok`. A process exit code of 0 accompanies it.
+- **Why a distinct value.** Before this, an uncached session surfaced as `failed` with `DataNotLoadedError`, indistinguishable from the archive being down - and the 401 that archive returns looks identical to any other failure.
+- The status file is committed to a public repository; this field names sessions only.
 
 **`last_attempt` - did a scheduled run even START? (added after the second silent failure.)** The status file above is written by the Python script, so a run that dies EARLIER (the wrapper killed at launch, the interpreter missing, the machine going back to sleep) leaves it untouched: `age` then means "time since the last SUCCESSFUL run", and a string of dead runs looks exactly like a quiet period with nothing due. So the scheduled wrapper writes a marker as its very first action and updates it as it goes; this endpoint returns it as `last_attempt` (or `null` if the marker has never been written):
 

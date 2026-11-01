@@ -168,6 +168,26 @@ source .venv/bin/activate   # macOS/Linux
 pip install -e .
 ```
 
+### Two FastF1 environments, on purpose
+
+| Environment | FastF1 | Used for |
+|---|---|---|
+| **project venv** (`.venv` / `venv`) | **3.8.3, exactly** (`requirements.txt`, `pyproject.toml` and `FASTF1_PIN` in `scripts/ingest_due_sessions.py` all say so; a test keeps them equal) | everything: analysis, persistence, the API, scheduled ingestion (reads the local cache only) |
+| **fetch venv** (separate, outside the repo and outside any git worktree, e.g. `C:\Users\<you>\saif1-fetch-venv`) | **3.9.x** | `scripts/fetch_session.py` only: the one place a sign-in happens |
+
+Why two: F1's live-timing archive now requires a signed-in account (a free one is enough), and only FastF1 3.9.x can sign in. The pipeline must not depend on a credential, so a 3.9.x session **fetches** interactively into a staging directory and the pinned 3.8.3 **reads** it offline before anything is copied into the shared FastF1 cache (the cache format is identical - API core version 15, plain pickle - and the fetch tool verifies that for every session before promoting). A project venv rebuilt with `pip install -e .` gets 3.8.3; if it somehow has another version, ingestion fails loudly at its version guard rather than ingesting with an unvetted release.
+
+```powershell
+# one-off: create the fetch venv (NOT inside a git worktree) and install FastF1 3.9.x into it
+python -m venv "C:\Users\<you>\saif1-fetch-venv"
+& "C:\Users\<you>\saif1-fetch-venv\Scripts\python.exe" -m pip install "fastf1==3.9.0"
+
+# after a race weekend, in your own terminal (you type your F1 email + password; nothing is stored):
+& "C:\Users\<you>\saif1-fetch-venv\Scripts\python.exe" scripts\fetch_session.py --year 2026 --round 18 --session R
+```
+
+`fetch_session.py` stages, leak-scans, verifies with the pinned version and only then promotes into `data/cache`, never overwriting different bytes (see its docstring and `saif1/data/cache_promote.py`). Raw telemetry (about 90 MB a session) is not promoted unless you pass `--promote-telemetry`.
+
 ## Usage
 
 ```bash

@@ -21,9 +21,10 @@ from fastf1.core import Session
 
 from saif1.config import SessionRequest
 from saif1.data.cache import enable_cache
+from saif1.data import livetiming_guard
 from saif1.data.event_resolution import resolve_event
 from saif1.data.speed_trap_capture import capture_pre_fill_speed_traps
-from saif1.exceptions import FirstLapTimesUnavailableError, SessionNotFoundError
+from saif1.exceptions import FirstLapTimesUnavailableError, SessionNotFetched, SessionNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,19 @@ def _lap1_times_source(session: Session, watcher: _FirstLapFillWatcher) -> str:
     return LAP1_SOURCE_ERGAST
 
 
+def _raise_if_not_fetched(request: SessionRequest, resolved_name: str, cause) -> None:
+    """If this load tried to reach the F1 live-timing archive (and was refused), the session's data is not in the
+    cache: raise SessionNotFetched, which ingestion reports as `awaiting_fetch` - not a failure and not an outage."""
+    urls = livetiming_guard.refused_urls()
+    if not urls:
+        return
+    raise SessionNotFetched(
+        f"{request.year} '{resolved_name}' ({request.session_type}) is not in the local cache "
+        f"({len(urls)} live-timing request(s) refused, e.g. {urls[0]}). F1's archive needs a signed-in account, so "
+        "it is never contacted here: fetch the session with scripts/fetch_session.py."
+    ) from cause
+
+
 def load_session(
     request: SessionRequest,
     *,
@@ -113,6 +127,10 @@ def load_session(
             not occurred yet, or FastF1 fails to load its data.
     """
     enable_cache()
+    # Never ask F1's live-timing archive for anything: it needs a signed-in account (see data/livetiming_guard.py).
+    # Cache hits are untouched; a session whose data is not cached is reported as SessionNotFetched below.
+    livetiming_guard.block_livetiming()
+    livetiming_guard.reset()
 
     if request.round_number is not None:
         # Round number is unambiguous by construction - no schedule fetch
@@ -159,6 +177,7 @@ def load_session(
         with capture_pre_fill_speed_traps() as speed_trap_capture:
             session.load(laps=laps, telemetry=telemetry, weather=weather, messages=messages)
     except Exception as exc:
+        _raise_if_not_fetched(request, resolved_name, exc)
         raise SessionNotFoundError(
             f"Session data could not be loaded for {request.year} "
             f"'{resolved_name}' ({request.session_type}). This session may "
@@ -167,6 +186,7 @@ def load_session(
         ) from exc
     finally:
         fastf1_logger.removeHandler(watcher)
+    _raise_if_not_fetched(request, resolved_name, None)    # FastF1 swallows most load failures; the refusal record does not
 
     if not laps:
         return session

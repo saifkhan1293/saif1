@@ -111,6 +111,7 @@ def read_ingest_status(results_dir: Path) -> Optional[dict]:
             return None
         return {"timestamp": None, "outcome": None, "age_seconds": None, "age": None, "last_attempt": attempt}
     last_attempt = _read_last_attempt(results_dir)
+    status = {"awaiting_fetch": [], **status}      # files written before this field existed mean "none waiting"
     try:
         ts = datetime.fromisoformat(status["timestamp"])
     except (KeyError, TypeError, ValueError):

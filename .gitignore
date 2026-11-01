@@ -41,3 +41,7 @@ venv/
 
 # Local run-attempt marker written by scripts/run_ingest_local.ps1 (served by /ingest-status; never committed).
 data/results/_ingest_attempt.json
+
+# Interactive-fetch staging runs (scripts/fetch_session.py): a half-verified download, possibly the only copy of
+# raw telemetry. Local only, never committed.
+data/staging/
