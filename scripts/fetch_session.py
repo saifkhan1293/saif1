@@ -45,7 +45,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from saif1.config import DEFAULT_CACHE_DIR  # noqa: E402
 from saif1.data import cache_promote as cp  # noqa: E402
 from saif1.exceptions import PromotionRefused  # noqa: E402
 
@@ -76,10 +75,54 @@ def compare_counts(fetched: dict, verified: dict, telemetry: bool) -> list[str]:
     return [f"{k}: fetched {fetched.get(k)} but the pinned FastF1 read {verified.get(k)}" for k in keys if fetched.get(k) != verified.get(k)]
 
 
-def resolve_verify_python() -> Path | None:
-    """The PROJECT venv's interpreter (FastF1 3.8.3): SAIF1_PYTHON, else .venv, else venv."""
-    cands = [os.environ["SAIF1_PYTHON"]] if os.environ.get("SAIF1_PYTHON") else [ROOT / ".venv" / "Scripts" / "python.exe", ROOT / "venv" / "Scripts" / "python.exe"]
-    return next((Path(c) for c in cands if Path(c).exists()), None)
+def main_checkout_root(root: Path = ROOT) -> Path | None:
+    """The MAIN checkout when `root` is a linked git worktree, else `root` itself; None if git cannot say.
+
+    Working from a worktree is the normal case here, and the things this tool needs - the irreplaceable cache and the
+    project venv - live in the main checkout, which a worktree does not contain (data/cache is gitignored). git knows
+    where the main checkout is: the parent of the repository's common git dir."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root,
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    common = Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
+    return common.parent if common is not None and common.name == ".git" else None
+
+
+def resolve_cache_dir(explicit=None, root: Path = ROOT, main_root: Path | None = None, environ=None) -> Path | None:
+    """The real FastF1 cache: --cache-dir, else SAIF1_CACHE_DIR, else data/cache in this checkout if it exists, else in
+    the main checkout if it exists, else None. An explicit path or env var is returned AS GIVEN even if it does not
+    exist, so the caller can refuse it: a mistyped override must never silently fall back to a different cache, and an
+    empty cache must never be created (3.8.3's offline mode reads missing data back as empty, so verification would
+    'pass' against nothing)."""
+    environ = os.environ if environ is None else environ
+    if explicit:
+        return Path(explicit)
+    env = (environ.get("SAIF1_CACHE_DIR") or "").strip()
+    if env:
+        return Path(env).expanduser()
+    for base in (root, main_root):
+        if base is not None and (Path(base) / "data" / "cache").is_dir():
+            return Path(base) / "data" / "cache"
+    return None
+
+
+def resolve_verify_python(root: Path = ROOT, main_root: Path | None = None, environ=None) -> Path | None:
+    """The PROJECT venv's interpreter (FastF1 3.8.3): SAIF1_PYTHON (used only if it exists - a mistyped override
+    never falls back to another interpreter), else .venv / venv in this checkout, else in the main checkout."""
+    environ = os.environ if environ is None else environ
+    if environ.get("SAIF1_PYTHON"):
+        c = Path(environ["SAIF1_PYTHON"])
+        return c if c.exists() else None
+    for base in (root, main_root):
+        if base is None:
+            continue
+        for name in (".venv", "venv"):
+            c = Path(base) / name / "Scripts" / "python.exe"
+            if c.exists():
+                return c
+    return None
 
 
 class _TokenWatch(logging.Handler):
@@ -121,7 +164,7 @@ def main(argv=None) -> int:
     ap.add_argument("--promote-telemetry", action="store_true", help="copy raw telemetry into the real cache (default: not promoted)")
     ap.add_argument("--no-promote", action="store_true", help="stop after VERIFY; leave the staging run for inspection")
     ap.add_argument("--staging-dir", default=str(DEFAULT_STAGING))
-    ap.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR))
+    ap.add_argument("--cache-dir", default=None, help="the real FastF1 cache (default: SAIF1_CACHE_DIR, else data/cache here, else in the main checkout)")
     ap.add_argument("--dry-run", action="store_true", help="no sign-in; just show what the archive answers without a token")
     args = ap.parse_args(argv)
 
@@ -129,12 +172,18 @@ def main(argv=None) -> int:
         return _fail("--promote-telemetry needs --telemetry", 2)
     if not args.dry_run and not sys.stdin.isatty():
         return _fail("this needs an interactive terminal so YOU can type the password; there is no unattended mode", 2)
-    cache_dir = Path(args.cache_dir)
-    if not args.dry_run and not cache_dir.is_dir():
-        return _fail(f"the real cache {cache_dir} does not exist (mount it or fix SAIF1_CACHE_DIR); refusing to create an empty one", 2)
-    verify_python = resolve_verify_python()
+    main_root = main_checkout_root(ROOT)
+    cache_dir = resolve_cache_dir(args.cache_dir, ROOT, main_root)
+    if not args.dry_run and (cache_dir is None or not cache_dir.is_dir()):
+        looked = cache_dir if cache_dir is not None else f"{ROOT / 'data' / 'cache'} and {(main_root or ROOT) / 'data' / 'cache'}"
+        return _fail(f"the real cache was not found (looked at: {looked}). Mount it, or pass --cache-dir / set SAIF1_CACHE_DIR; "
+                     "refusing to create an empty one", 2)
+    verify_python = resolve_verify_python(ROOT, main_root)
     if not args.dry_run and verify_python is None:
-        return _fail("no project interpreter found to VERIFY with (looked for SAIF1_PYTHON, .venv, venv); without verification nothing is promoted", 2)
+        return _fail("no project interpreter found to VERIFY with (looked for SAIF1_PYTHON, then .venv / venv in this checkout and in "
+                     f"{main_root or 'the main checkout'}); without verification nothing is promoted", 2)
+    if not args.dry_run:
+        print(f"real cache: {cache_dir}\nverifying with: {verify_python}")
 
     os.environ.pop("F1_USERNAME", None)
     os.environ.pop("F1_PASSWORD", None)

@@ -71,3 +71,82 @@ def test_the_install_pin_matches_the_ingestion_guard():
     req = next(l for l in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines() if l.lower().startswith("fastf1"))
     assert req.strip() == f"fastf1=={ing.FASTF1_PIN}"
     assert f'"fastf1=={ing.FASTF1_PIN}"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------ resolving the cache and interpreter from a worktree
+
+import subprocess  # noqa: E402
+
+
+def _git(cwd, *args):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo_and_worktree(tmp_path):
+    main = tmp_path / "main"
+    main.mkdir()
+    _git(main, "init", "-q", "-b", "main")
+    _git(main, "config", "user.email", "t@t")
+    _git(main, "config", "user.name", "t")
+    (main / "f.txt").write_text("x")
+    _git(main, "add", ".")
+    _git(main, "commit", "-qm", "first")
+    wt = tmp_path / "wt"
+    _git(main, "worktree", "add", "-q", str(wt), "-b", "side")
+    return main, wt
+
+
+def test_a_worktree_finds_the_main_checkout_and_a_plain_checkout_finds_itself(repo_and_worktree):
+    main, wt = repo_and_worktree
+    assert fs.main_checkout_root(wt).resolve() == main.resolve()
+    assert fs.main_checkout_root(main).resolve() == main.resolve()
+
+
+def test_outside_any_repository_there_is_no_main_checkout(tmp_path):
+    assert fs.main_checkout_root(tmp_path) is None
+
+
+def test_the_cache_defaults_to_the_main_checkouts_from_a_worktree_without_any_environment(repo_and_worktree):
+    main, wt = repo_and_worktree
+    (main / "data" / "cache").mkdir(parents=True)             # gitignored: exists only in the main checkout
+    got = fs.resolve_cache_dir(None, wt, fs.main_checkout_root(wt), environ={})
+    assert got.resolve() == (main / "data" / "cache").resolve()
+
+
+def test_precedence_is_argument_then_env_then_this_checkout_then_the_main_checkout(repo_and_worktree, tmp_path):
+    main, wt = repo_and_worktree
+    (main / "data" / "cache").mkdir(parents=True)
+    (wt / "data" / "cache").mkdir(parents=True)
+    mroot = fs.main_checkout_root(wt)
+    assert fs.resolve_cache_dir(tmp_path / "arg", wt, mroot, environ={"SAIF1_CACHE_DIR": str(tmp_path / "env")}) == tmp_path / "arg"
+    assert fs.resolve_cache_dir(None, wt, mroot, environ={"SAIF1_CACHE_DIR": str(tmp_path / "env")}) == tmp_path / "env"
+    assert fs.resolve_cache_dir(None, wt, mroot, environ={}) == wt / "data" / "cache"          # this checkout beats the main one
+
+
+def test_an_explicit_path_that_does_not_exist_is_returned_as_given_so_the_caller_refuses_it_not_substituted(repo_and_worktree, tmp_path):
+    main, wt = repo_and_worktree
+    (main / "data" / "cache").mkdir(parents=True)             # a real cache exists, but a typo must NOT silently use it
+    typo = tmp_path / "typo"
+    assert fs.resolve_cache_dir(typo, wt, fs.main_checkout_root(wt), environ={}) == typo and not typo.exists()
+    assert fs.resolve_cache_dir(None, wt, fs.main_checkout_root(wt), environ={"SAIF1_CACHE_DIR": str(typo)}) == typo
+
+
+def test_no_cache_anywhere_resolves_to_none_so_the_tool_aborts(repo_and_worktree):
+    main, wt = repo_and_worktree
+    assert fs.resolve_cache_dir(None, wt, fs.main_checkout_root(wt), environ={}) is None
+
+
+def test_the_interpreter_comes_from_the_main_checkout_unless_overridden_and_a_bad_override_is_not_replaced(repo_and_worktree, tmp_path):
+    main, wt = repo_and_worktree
+    py = main / "venv" / "Scripts" / "python.exe"
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    mroot = fs.main_checkout_root(wt)
+    assert fs.resolve_verify_python(wt, mroot, environ={}).resolve() == py.resolve()
+    own = wt / ".venv" / "Scripts" / "python.exe"
+    own.parent.mkdir(parents=True)
+    own.write_text("")
+    assert fs.resolve_verify_python(wt, mroot, environ={}) == own                       # this checkout's own venv wins
+    assert fs.resolve_verify_python(wt, mroot, environ={"SAIF1_PYTHON": str(tmp_path / "nope.exe")}) is None
+    assert fs.resolve_verify_python(wt, mroot, environ={"SAIF1_PYTHON": str(py)}) == py

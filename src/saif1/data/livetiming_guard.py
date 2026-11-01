@@ -19,6 +19,13 @@ raw.githubusercontent.com (the event schedule) stay reachable. FastF1's global `
 which is why it is NOT used. tests/test_livetiming_guard.py proves BOTH directions against FastF1's own request
 path: the archive is refused and a different host still gets through.
 
+WHY NOT OFFLINE MODE, AND A TRAP FOR ANYONE WRITING A "LOADS FROM CACHE ONLY" CHECK. Besides blocking Jolpica,
+`fastf1.Cache.offline_mode(True)` does NOT raise for data that is missing from the cache: FastF1's load steps swallow
+the miss and the data reads back EMPTY (measured on 3.8.3: telemetry asked of a session with none cached gave 0 car
+rows and 0 position rows, no error). So "did it load without raising?" passes on a cache that holds nothing at all.
+Any offline check must assert the counts are NON-EMPTY (scripts/verify_staged.py does) - which is also why the fetch
+tool refuses to create an empty cache.
+
 FastF1 swallows exceptions raised inside its load steps ("soft exceptions"), so the refusal cannot be relied on to
 propagate. Every refusal is recorded here; `data.loader.load_session` checks the record after the load and raises
 `SessionNotFetched` itself.
