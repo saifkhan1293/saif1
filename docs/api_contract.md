@@ -671,6 +671,51 @@ Air/track temperature and humidity are recorded as **descriptive ranges only**. 
 
 **Dependency note.** The pre-fill feed is read from FastF1's private `_extended_timing_data` while a session loads. If a FastF1 upgrade changes it, loading raises `SpeedTrapCaptureError` / `SpeedTrapAssumptionError` rather than persisting wrong provenance; the version pin guard is not the only protection.
 
+## Track map (LIVE) - GET /sessions/{year}/{round_number}/{session_type}/track-map?driver_a=X&driver_b=Y[&driver_c=Z]
+
+**What it is.** A 25-segment map of where each requested driver's race went on the circuit: for each segment, each driver's median time over the laps the drivers **both ran**, whether the difference clears a noise threshold, and the geometry to draw it. **It describes where a race went. It never says who was faster**, and it carries no ranking, no share or percentage of segments, and no "segments won". Every methodology judgement (which laps, the thresholds, what direction the headline may assert, the colour intensity) is made in Python; a client only draws and prints what it is handed.
+
+**Availability.** Only sessions whose raw telemetry was fetched have a profile file (`data/profiles/*.minisectors.json`; today 2024 China R, 2025 Monaco R, 2026 United States R). For any other persisted session the response is `200` with `"available": false, "unavailable_reason": "minisectors_not_persisted"`, `"segments": []`, `"pairs": []`, `"headline": null` (the same vocabulary as the `speed` block of `/compare`). A session that is not persisted at all is `404` `session_not_persisted`.
+
+**Query.** `driver_a`, `driver_b` required; `driver_c` optional (two or three drivers). Codes are upper-cased. A stray parameter (a `driver_d`, a `lap`), a repeated driver, or too few drivers is `422`, never silently ignored. An unknown driver is `404` `{"status":"no_data","reason":"driver_not_in_session","driver":"ZZZ"}`; a driver with no usable laps is `driver_did_not_run`. A malformed profile file is `500` `{"status":"profile_unreadable"}`, never a wrong map.
+
+**Top level.** `available`, `unavailable_reason`, `framing` (a fixed sentence: where each driver's race went, not who was faster), `policy` (`representative_race_pace`, fixed - there is no lap-selection parameter), `session`, `requested`, `kind` (`"pair"` or `"triple"`), `intensity_scale`, `pairs`, `common_laps`, `headline`, `segments`, `full_throttle`, `calibration`, `reconciliation`, `notes`.
+
+**`common_laps` - the number every count rests on.** `{count, laps, laps_run_by_each, compounds}`: `count` is the number of laps ALL requested drivers ran (representative laps only; lap 1, pit laps, deleted and safety-car/VSC/red-flag laps are excluded); `compounds` is the tyre mix over exactly those laps (carried, not used to select). **The same count of distinguishable segments means different things at different lap counts** (a 26-lap sample of a 78-lap race gave about 40% fewer distinguishable segments than all of its laps), so `common_laps` is repeated beside every figure that depends on it - `headline.common_laps`, `pairs[].common_laps` - and no value is hidden below any lap count. A client must print it next to the count, not in a tooltip.
+
+**`pairs[]`** - one line for every pair among the requested drivers (one for two drivers, three for three), each with its **own** common-lap count:
+```json
+{"first":"LEC","second":"NOR","common_laps":41,"computable":true,"not_computable_reason":null,
+ "distinguishable_segments":11,"of_segments":25,"threshold_s":0.0683,
+ "summed_segment_difference":{"label":"summed segment difference over the median lap","magnitude_s":0.412},
+ "median_lap_time_difference":{"label":"median of the per-lap lap-time differences","magnitude_s":0.371},
+ "difference_between_the_two_s":0.041,"signs_agree":true,
+ "direction":{"less_time_driver":"LEC","more_time_driver":"NOR"},"sentence":"..."}
+```
+(The values above are illustrative of the shape.)
+- **The hard floor is 10 common laps.** Below it the line is `"computable": false, "not_computable_reason": "fewer_than_10_common_laps"` with the count and a sentence (`"calibration_not_feasible"` if the session could not support a noise threshold at all). The count is still shown.
+- **`summed_segment_difference` is the headline and it is NOT a lap-time difference.** It is the sum of the 25 per-segment median differences over the common laps ("over the median lap"). The name *lap-time difference* is reserved for `median_lap_time_difference`, the median of the per-lap lap-time differences, which rides beside it as the cross-check. They differ because a sum of medians is not a median of sums: measured on three circuits the two differ by a median of 0.13-0.19 s (13-22% of the lap-time difference), and in 4-8% of pairs they have opposite signs. `difference_between_the_two_s` states the gap. Both fields are **magnitudes**; there is no signed pair difference.
+- **When the two measures disagree on sign, no direction is asserted.** `signs_agree` is `false`, `direction` is `null`, and `sentence` says the two point in opposite directions and that this comparison does not say who was ahead. A client must not infer a direction from anything else in the headline. (Individual segments are still compared; their `less_time_driver` is per segment.) Where they agree, `direction` names `less_time_driver` and `more_time_driver` - the driver who spent less / more time summed over the 25 segments.
+
+**`headline`** is the first pair's line plus its `common_laps` for two drivers. For three drivers it is `{statistic: "fastest against second of three, per segment", distinguishable_segments, of_segments, common_laps (the laps all three ran), computable, threshold_s, sentence}`: a triple has no single net difference - its three `pairs` do - and its own threshold (the top-two-of-three statistic is never negative and biased upward, so a pair's threshold is never borrowed).
+
+**`segments[]`** (25 entries, in lap order; empty when not computable):
+- `index`, `length_m`, `path` - the segment's polyline `[[x, y], ...]` in the circuit's own units (1/10 m). Draw the **whole track**; colour every segment.
+- `per_driver` - `{CODE: {median_time_s, full_throttle_share}}`.
+- Pair: `difference_s` (first minus second; negative = first spent less time), `magnitude_s`, `distinguishable`, `less_time_driver` (a code, **only** when distinguishable, else `null`), `intensity`.
+- Triple: `gap_to_second_s` (fastest minus second fastest of the three), `magnitude_s`, `distinguishable`, `less_time_driver` (the fastest, only when distinguishable), `intensity`.
+- **`intensity`** is the 0-1 drawing scale and is defined by the server so it is not reinterpreted: `0` for a segment that is not distinguishable; otherwise `0.25 + 0.75 * min(1, (magnitude - threshold) / (3 * threshold))` - 0.25 at the threshold, 1 at four times the threshold or more. A not-distinguishable segment is drawn neutral but still carries `difference_s`. **Colour is never the only signal:** `less_time_driver`, `difference_s` and the sentence carry the same information in text.
+
+**How a segment is judged distinguishable.** Over the common laps, `|median(first) - median(second)| > threshold`. The threshold is **calibrated by null on this session and at this pair's common-lap count**: one driver's own laps are dealt alternately into pseudo-drivers inside windows of consecutive laps and the p95 of the resulting statistic is taken (5% false positives by construction at that lap count; no random draws, so the same file gives the same threshold forever). Beyond the largest lap count a null can be built for (half a driver's laps), the threshold follows a curve fitted to the table; it is then scaled by a **common-mode factor** (about 0.92-0.95 on the circuits measured): a real pair compares the same laps, where shared conditions cancel, and the factor is the measured square root of the median `var(A-B)/(var A + var B)`. `calibration` returns, per kind, `kmax`, the factor, the extension, the number of null drivers and values behind the threshold at `kmax`, a bootstrap 95% interval for it (so three decimals are not read as exact), and `validation`: the realised false-positive rate per common-lap bin under a same-lap swap null on the session's own pairs. The validation assumes the centred paired differences are symmetric; it is a check, not ground truth, and on Austin 2026 it reads 5.5% / 6.5% / 3.9% for 10-19 / 20-39 / 40+ common laps (target 5%).
+
+**`full_throttle`** - the share of lap time at throttle >= 98 percent, per driver over the common laps (`per_driver_whole_lap_share`), with `lap_to_lap_p95_share` (how far one driver's laps vary) and `sensitivity` (the session median share at thresholds 90 / 95 / 98 / 99). Heavy braking and a cornering residual were measured and are **not** offered: their definition-dependence was too large to defend.
+
+**`reconciliation`** - `per_lap_max_abs_error_s` (every lap's 25 segment times add up to its lap time; the hard gate), `laps_derived`, `laps_excluded`, and `summed_vs_lap_time_difference_s` (the gap between the two headline measures).
+
+**`notes`** - strings written in Python (the headline sentence; a few-laps note below 20 common laps saying the threshold is higher and fewer segments can clear it; the sign-disagreement statement). A client prints them; it does not compose its own.
+
+**Persisted file** (for reference; the API serves the derived response above, never the file): `data/profiles/<year>_<round>_<slug>_<type>.minisectors.json`, own `schema_version` ("1.0") and `minisector_method_version` ("1.0.0"), tracked in git, derived by `scripts/derive_minisectors.py` offline and byte-identical on re-derivation. It holds every usable lap's 25 durations and full-throttle times, the geometry, the calibration, source digests and verification. Raw telemetry is removed by hand after a verified derivation; no code deletes it.
+
 ## Ordering guarantees (LIVE) - the frontend derives rank from array position, so read this before doing that
 
 Verified programmatically across all 107 persisted files (`tests/test_result_ordering.py` re-checks this on every test run, so a violation fails CI rather than silently shipping):

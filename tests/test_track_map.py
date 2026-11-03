@@ -1,0 +1,261 @@
+"""track_map.py and minisector_store.py on hand-built profile documents (no telemetry, no FastF1)."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from saif1 import minisector_store as store
+from saif1 import track_map as tm
+from saif1.analysis import minisectors as ms
+from saif1.comparison import ComparisonRefused
+
+REP = ["all_usable_laps", "representative_race_pace", "green_flag_pace"]
+
+
+def calibration(thr=0.05, kmax=30, factor=1.0):
+    block = {"feasible": True, "kmax": kmax, "table": {str(k): thr for k in range(10, kmax + 1)}, "null_drivers_by_k": {str(k): 12 for k in range(10, kmax + 1)},
+             "null_values_by_k": {str(k): 3000 for k in range(10, kmax + 1)}, "bootstrap_95_at_kmax": [thr * 0.9, thr * 1.1], "bootstrap_draws": 2000,
+             "extension": {"form": "sqrt(a/k + c)", "a": 0.0, "c": thr * thr, "fitted_over": [10, kmax]}, "common_mode_factor": factor,
+             "common_mode_basis": {}, "validation": {"method": "test", "bins": []}}
+    return {"segments": 25, "min_common_laps": 10, "policy": "representative_race_pace", "target_false_positive_rate": 0.05,
+            "pair": dict(block), "triple": dict(block, common_mode_factor=1.0)}
+
+
+def lap(driver, number, durations, compound="MEDIUM", policies=REP):
+    d = [round(x, 7) for x in durations]
+    return {"driver": driver, "lap": number, "lap_time_s": round(sum(d), 7), "policies": list(policies), "stint": 1, "compound": compound, "tyre_life": float(number),
+            "track_status": "1", "durations_s": d, "full_throttle_s": [round(x * 0.4, 4) for x in d]}
+
+
+def make_doc(laps, thr=0.05, **cal):
+    return {"schema_version": store.SCHEMA_VERSION, "minisector_method_version": ms.MINISECTOR_METHOD_VERSION,
+            "session": {"year": 2099, "round_number": 7, "session_type": "R", "event_name": "Test Grand Prix", "session_date": "2099-05-01"},
+            "provenance": {"fastf1_version": "test", "source_files": []},
+            "geometry": {"segments": 25, "reference": {"driver": "AAA", "lap": 2, "lap_time_s": 100.0}, "outline_length_m": 3000.0,
+                         "segment_paths": [{"index": i, "length_m": 120.0, "path": [[i * 10.0, 0.0], [i * 10.0 + 10.0, 5.0]]} for i in range(25)]},
+            "laps": laps, "calibration": calibration(thr, **cal),
+            "throttle": {"threshold_percent": 98.0, "unit": "share of lap time", "policy": "representative_race_pace",
+                         "levels": {lvl: {"median_share": 0.4, "driver_median_min": 0.3, "driver_median_max": 0.5, "lap_to_lap_p95": 0.05} for lvl in ("90", "95", "98", "99")}},
+            "verification": {"reconcile_max_abs_s": 1e-14, "laps_derived": len(laps), "laps_candidates": len(laps), "excluded": {}}}
+
+
+def base_durations(rng, offset=0.0):
+    return list(3.0 + offset + 0.02 * rng.standard_normal(25))
+
+
+def race(drivers, n_laps, seed=0, offsets=None):
+    rng = np.random.default_rng(seed)
+    offsets = offsets or {}
+    out = []
+    for d in drivers:
+        for n in range(2, n_laps + 2):
+            dur = base_durations(rng)
+            for seg, extra in offsets.get(d, {}).items():
+                dur[seg] += extra
+            out.append(lap(d, n, dur))
+    return out
+
+
+def walk(obj):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield k
+            yield from walk(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from walk(v)
+
+
+# ------------------------------------------------------------------------------------------------------------------ pairs
+def test_a_planted_difference_is_counted_and_the_common_lap_count_sits_with_every_figure():
+    doc = make_doc(race(["AAA", "BBB"], 30, offsets={"BBB": {3: 0.3, 4: 0.3, 5: 0.3}}))
+    out = tm.track_map(doc, "AAA", "BBB")
+    assert out["available"] and out["kind"] == "pair" and len(out["segments"]) == 25
+    assert out["headline"]["distinguishable_segments"] == 3 and out["headline"]["of_segments"] == 25
+    assert out["headline"]["common_laps"] == 30 == out["common_laps"]["count"] == out["pairs"][0]["common_laps"]
+    flagged = [s["index"] for s in out["segments"] if s["distinguishable"]]
+    assert flagged == [3, 4, 5] and all(out["segments"][i]["less_time_driver"] == "AAA" for i in flagged)
+    assert out["headline"]["direction"]["less_time_driver"] == "AAA" and out["headline"]["signs_agree"]
+
+
+def test_intensity_scale_is_zero_when_not_distinguishable_and_rises_from_a_quarter_to_one():
+    assert tm._intensity(0.04, 0.05) == 0.0 and tm._intensity(0.05, 0.05) == 0.0
+    assert tm._intensity(0.0501, 0.05) == pytest.approx(0.25, abs=0.01)
+    assert tm._intensity(0.05 + 0.15, 0.05) == 1.0 and tm._intensity(5.0, 0.05) == 1.0
+    assert tm._intensity(0.125, 0.05) == pytest.approx(0.25 + 0.75 * 0.5, abs=0.001)
+    doc = make_doc(race(["AAA", "BBB"], 20, offsets={"BBB": {10: 0.5}}))
+    seg = tm.track_map(doc, "AAA", "BBB")["segments"]
+    assert seg[10]["intensity"] == 1.0 and all(s["intensity"] == 0.0 for s in seg if not s["distinguishable"])
+
+
+def test_when_the_two_measures_disagree_on_sign_the_headline_asserts_no_direction_at_all():
+    rng = np.random.default_rng(1)
+    laps = []
+    for n in range(2, 13):                                   # 11 common laps
+        a = [x - 0.05 for x in base_durations(rng)]          # A is a little quicker in every segment ...
+        a[(n * 7) % 25] += 3.0                               # ... but has one big slow segment, a different one each lap
+        laps += [lap("AAA", n, a), lap("BBB", n, base_durations(rng))]
+    out = tm.track_map(make_doc(laps), "AAA", "BBB")
+    head = out["headline"]
+    assert head["signs_agree"] is False and head["direction"] is None and out["pairs"][0]["direction"] is None
+    assert "opposite directions" in head["sentence"] and "does not say who was ahead" in head["sentence"]
+    assert head["summed_segment_difference"]["magnitude_s"] > 0 and head["median_lap_time_difference"]["magnitude_s"] > 0
+    assert len(out["segments"]) == 25                        # the segments are still compared
+    blob = json.dumps(head)
+    assert "less_time_driver" not in blob and "faster" not in blob
+
+
+def test_the_headline_is_labelled_a_summed_segment_difference_never_a_lap_time_difference():
+    out = tm.track_map(make_doc(race(["AAA", "BBB"], 20)), "AAA", "BBB")
+    head = out["headline"]
+    assert head["summed_segment_difference"]["label"] == "summed segment difference over the median lap"
+    assert head["median_lap_time_difference"]["label"] == "median of the per-lap lap-time differences"
+    assert "difference_between_the_two_s" in head and "lap_time_difference" not in head
+
+
+def test_fewer_than_ten_common_laps_is_not_computable_with_the_count_and_a_reason():
+    laps = race(["AAA"], 30) + [lap("BBB", n, base_durations(np.random.default_rng(n))) for n in range(2, 8)]      # 6 laps for BBB
+    out = tm.track_map(make_doc(laps), "AAA", "BBB")
+    line = out["pairs"][0]
+    assert line["computable"] is False and line["not_computable_reason"] == "fewer_than_10_common_laps" and line["common_laps"] == 6
+    assert out["headline"]["distinguishable_segments"] is None and out["headline"]["common_laps"] == 6 and out["segments"] == []
+    assert "6 laps in common" in line["sentence"]
+
+
+def test_a_low_lap_pair_carries_a_note_and_a_long_one_does_not():
+    short = tm.track_map(make_doc(race(["AAA", "BBB"], 14)), "AAA", "BBB")
+    long = tm.track_map(make_doc(race(["AAA", "BBB"], 30)), "AAA", "BBB")
+    assert any("Only 14 laps" in n for n in short["notes"]) and not any("Only" in n for n in long["notes"])
+
+
+def test_only_representative_laps_are_compared_and_compounds_are_carried():
+    laps = race(["AAA", "BBB"], 20)
+    laps += [lap("AAA", 50, [9.0] * 25, policies=["all_usable_laps"]), lap("BBB", 50, [9.0] * 25, policies=["all_usable_laps"])]      # a safety-car lap
+    laps = [dict(l, compound="HARD") if l["driver"] == "BBB" else l for l in laps]
+    out = tm.track_map(make_doc(laps), "AAA", "BBB")
+    assert out["common_laps"]["count"] == 20 and 50 not in out["common_laps"]["laps"]
+    assert out["common_laps"]["compounds"] == {"AAA": {"MEDIUM": 20}, "BBB": {"HARD": 20}}
+
+
+def test_the_threshold_used_is_the_one_for_the_pairs_own_common_lap_count_and_is_disclosed():
+    doc = make_doc(race(["AAA", "BBB"], 25))
+    doc["calibration"]["pair"]["table"] = {str(k): 0.1 - 0.001 * k for k in range(10, 31)}
+    doc["calibration"]["pair"]["common_mode_factor"] = 0.9
+    out = tm.track_map(doc, "AAA", "BBB")
+    assert out["pairs"][0]["threshold_s"] == pytest.approx(round((0.1 - 0.025) * 0.9, 4)) == out["headline"]["threshold_s"]
+    assert out["calibration"]["pair"]["common_mode_factor"] == 0.9 and out["calibration"]["pair"]["bootstrap_95_at_kmax"]
+
+
+def test_threshold_for_k_in_track_map_matches_the_analysis_module():
+    block = {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002}, "common_mode_factor": 0.9}
+    for k in (9, 10, 15, 20, 21, 40, 90):
+        a, b = tm.threshold_for_k(block, k), ms.threshold_for_k(block, k)
+        assert (a is None and b is None) or a == pytest.approx(b)
+
+
+def test_nothing_unavailable_is_dressed_up_and_the_vocabulary_matches_the_speed_block():
+    out = tm.track_map(None, "AAA", "BBB")
+    assert out["available"] is False and out["unavailable_reason"] == "minisectors_not_persisted" and out["segments"] == [] and out["headline"] is None
+
+
+def test_refusals_name_the_first_driver_at_fault_and_caller_errors_are_value_errors():
+    laps = race(["AAA", "BBB"], 20) + [lap("CCC", 9, [3.0] * 25, policies=["all_usable_laps"])]
+    doc = make_doc(laps)
+    with pytest.raises(ComparisonRefused) as e:
+        tm.track_map(doc, "AAA", "ZZZ")
+    assert (e.value.reason, e.value.driver) == ("driver_not_in_session", "ZZZ")
+    with pytest.raises(ComparisonRefused) as e:
+        tm.track_map(doc, "AAA", "CCC")
+    assert (e.value.reason, e.value.driver) == ("driver_did_not_run", "CCC")
+    for bad in (("AAA",), ("AAA", "AAA"), ("AAA", "BBB", "CCC", "DDD")):
+        with pytest.raises(ValueError):
+            tm.track_map(doc, *bad)
+
+
+def test_no_share_percentage_winner_or_ranking_anywhere_in_the_payload():
+    doc = make_doc(race(["AAA", "BBB", "CCC"], 25, offsets={"BBB": {2: 0.4}}))
+    for drivers in (("AAA", "BBB"), ("AAA", "BBB", "CCC")):
+        out = tm.track_map(doc, *drivers)
+        keys = {k.lower() for k in walk(out)}
+        bad = [k for k in keys if any(w in k for w in ("percent", "pct", "won", "winner", "rank", "faster", "slower")) and k != "threshold_percent"]
+        assert bad == []
+        assert [k for k in keys if "share" in k and k not in ("full_throttle_share", "per_driver_whole_lap_share", "lap_to_lap_p95_share", "median_share")] == []
+        text = json.dumps({k: v for k, v in out.items() if k != "framing"}).lower()      # the framing sentence itself says "not who was faster"
+        assert "faster" not in text and "slower" not in text and "winner" not in text
+
+
+def test_the_same_document_and_drivers_give_the_same_response():
+    doc = make_doc(race(["AAA", "BBB", "CCC"], 25, offsets={"BBB": {2: 0.4}}))
+    assert json.dumps(tm.track_map(doc, "AAA", "CCC", "BBB"), sort_keys=True) == json.dumps(tm.track_map(doc, "AAA", "CCC", "BBB"), sort_keys=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------- triples
+def test_a_triple_reports_the_fastest_against_second_per_segment_and_each_pair_with_its_own_lap_count():
+    laps = race(["AAA", "BBB"], 30, offsets={"BBB": {6: 0.3}}) + [lap("CCC", n, base_durations(np.random.default_rng(100 + n), 0.2 if True else 0)) for n in range(12, 24)]
+    out = tm.track_map(make_doc(laps), "AAA", "BBB", "CCC")
+    assert out["kind"] == "triple" and out["headline"]["common_laps"] == 12 == out["common_laps"]["count"]
+    assert {(p["first"], p["second"]): p["common_laps"] for p in out["pairs"]} == {("AAA", "BBB"): 30, ("AAA", "CCC"): 12, ("BBB", "CCC"): 12}
+    seg6 = out["segments"][6]
+    assert seg6["distinguishable"] and seg6["less_time_driver"] in ("AAA", "BBB", "CCC") and seg6["gap_to_second_s"] > 0
+    assert out["headline"]["distinguishable_segments"] == sum(s["distinguishable"] for s in out["segments"])
+    assert "summed_segment_difference" not in out["headline"]            # a triple has no single net difference; its pairs do
+
+
+def test_a_triple_with_too_few_common_laps_says_so_and_still_lists_the_pairs():
+    laps = race(["AAA", "BBB"], 30) + [lap("CCC", n, base_durations(np.random.default_rng(n))) for n in range(2, 8)]
+    out = tm.track_map(make_doc(laps), "AAA", "BBB", "CCC")
+    assert out["headline"]["computable"] is False and out["headline"]["common_laps"] == 6 and len(out["pairs"]) == 3 and out["segments"] == []
+
+
+# -------------------------------------------------------------------------------------------------------------------- store
+def test_the_store_writes_atomically_reports_unchanged_and_never_replaces_different_bytes(tmp_path):
+    doc = make_doc(race(["AAA", "BBB"], 12))
+    path, outcome = store.save_document(doc, tmp_path)
+    assert outcome == "written" and path.name == "2099_07_test-grand-prix_R.minisectors.json" and not list(tmp_path.glob("*.tmp"))
+    assert store.save_document(doc, tmp_path)[1] == "unchanged"
+    changed = make_doc(race(["AAA", "BBB"], 13))
+    with pytest.raises(FileExistsError):
+        store.save_document(changed, tmp_path)
+    assert store.load_document(path)["verification"]["laps_derived"] == len(doc["laps"])
+    assert store.save_document(changed, tmp_path, replace=True)[1] == "written"
+
+
+def test_the_store_indexes_and_finds_a_session_by_year_round_and_type(tmp_path):
+    store.save_document(make_doc(race(["AAA", "BBB"], 12)), tmp_path)
+    assert list(store.index_profiles(tmp_path)) == [(2099, 7, "R")]
+    assert store.find_document(2099, 7, "R", tmp_path)["session"]["event_name"] == "Test Grand Prix"
+    assert store.find_document(2099, 8, "R", tmp_path) is None and store.find_document(2099, 7, "R", tmp_path / "missing") is None
+
+
+@pytest.mark.parametrize("breakage", ["missing_key", "wrong_schema", "short_array", "nan", "does_not_reconcile", "duplicate", "bad_geometry", "throttle_over_time"])
+def test_the_store_refuses_a_malformed_or_inconsistent_document(breakage):
+    doc = make_doc(race(["AAA", "BBB"], 12))
+    if breakage == "missing_key":
+        del doc["calibration"]
+    elif breakage == "wrong_schema":
+        doc["schema_version"] = "0.9"
+    elif breakage == "short_array":
+        doc["laps"][0]["durations_s"].pop()
+    elif breakage == "nan":
+        doc["laps"][0]["durations_s"][3] = float("nan")
+    elif breakage == "does_not_reconcile":
+        doc["laps"][0]["lap_time_s"] += 0.01
+    elif breakage == "duplicate":
+        doc["laps"].append(dict(doc["laps"][0]))
+    elif breakage == "bad_geometry":
+        doc["geometry"]["segment_paths"].pop()
+    else:
+        doc["laps"][0]["full_throttle_s"][0] = doc["laps"][0]["durations_s"][0] + 1.0
+    with pytest.raises(store.MinisectorFileError):
+        store.validate_document(doc)
+
+
+def test_the_store_module_needs_no_numpy_fastf1_or_pandas():
+    from pathlib import Path
+    for name in ("minisector_store.py", "track_map.py"):
+        src = (Path(__file__).resolve().parents[1] / "src" / "saif1" / name).read_text(encoding="utf-8")
+        for banned in ("import numpy", "from numpy", "import fastf1", "from fastf1", "import pandas", "from pandas"):
+            assert banned not in src, (name, banned)

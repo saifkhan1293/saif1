@@ -47,3 +47,14 @@ class SessionNotFetched(DataUnavailableError):
     """Raised when loading a session would need the F1 live-timing archive because its data is not in the local
     cache. F1's archive now requires a signed-in account, so scheduled ingestion never contacts it: the session
     waits (outcome `awaiting_fetch`) until an interactive fetch (scripts/fetch_session.py) puts it in the cache."""
+
+
+class MinisectorReconciliationError(SAIF1Error):
+    """Raised when a session's minisector profiles do not reconcile: a lap's 25 durations do not sum to its telemetry
+    span (a code error), or too many laps differ from their official lap time for the alignment to be trusted. The
+    session is then refused rather than persisted with profiles that disagree with the timing data."""
+
+
+class TelemetryNotCached(DataUnavailableError):
+    """Raised when a session's raw car or position telemetry is not in the local cache (FastF1's offline mode reads it back
+    empty rather than raising). Telemetry is fetched interactively (scripts/fetch_session.py --telemetry)."""
