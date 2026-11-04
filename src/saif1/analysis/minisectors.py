@@ -24,21 +24,21 @@ THE METHOD (settled on three sessions - China 2024, Austin 2026, Monaco 2025; se
   THE THRESHOLD IS CALIBRATED BY NULL, PER SESSION AND PER COMMON-LAP COUNT k. The null splits ONE driver's own laps
   into pseudo-drivers by INTERLEAVING AT LAP GRANULARITY inside contiguous windows (consecutive laps alternate between
   the sets, so fuel load, tyre age and track evolution cancel as far as different laps allow), takes the same
-  statistic, and the threshold is the p95 of that null: 5% false positives by construction at that k. Pairs use two
-  sets of k laps; triples use three sets of k laps and the top-two-of-three statistic, which is never negative and is
-  biased upward, so a triple has its own threshold and never borrows the pair's. The algorithm has NO random draws
-  (fixed alternation, fixed window step), so the same profiles and the same k give the same threshold forever.
-  Two corrections are measured, not guessed:
-    * a null can only be built for k up to half (pairs) or a third (triples) of a driver's laps. Beyond that the
-      threshold follows a fitted curve T(k)^2 = a/k + c over the table; holding it at the largest feasible k would be
-      2-4x too strict for the pairs with the most laps, which is most of them.
-    * a real pair compares the SAME laps, where shared conditions cancel, so the null overstates the noise. The pair
-      threshold is scaled by f = sqrt(median var(A-B) / (var(A) + var(B))) measured on the session's own pairs
-      (about 0.92-0.95 on the three circuits measured). The triple statistic has no clean variance ratio, so its factor
-      is 1.0 (conservative) and the realised rate is validated and persisted instead.
-  The realised false-positive rate at each pair's own common-lap count is validated against a SAME-LAP null (swap the two
-  drivers' values on a random subset of laps, after centring) and persisted; that null assumes the centred paired
-  differences are symmetric, so it is a check, not ground truth.
+  statistic, and the threshold is the p95 of that null: the 5% TARGET, which is true by construction ONLY of the null's
+  own pseudo-pairs, not of real pairs. Pairs use two sets of k laps; triples use three sets of k laps and the
+  top-two-of-three statistic, which is never negative and is biased upward, so a triple has its own threshold and never
+  borrows the pair's. The algorithm has NO random draws (fixed alternation, fixed window step), so the same profiles
+  and the same k give the same threshold forever.
+  A null can only be built for k up to half (pairs) or a third (triples) of a driver's laps. Beyond that the threshold
+  follows a fitted curve T(k)^2 = a/k + c over the table, never above the table's last value; holding it there would be
+  2-4x too strict for the pairs with the most laps, which is most of them.
+  NO COMMON-MODE FACTOR IS APPLIED. A real pair compares the SAME laps, where shared conditions cancel, and the ratio
+  var(A-B) / (var(A) + var(B)) (0.85-0.89 on the circuits measured) is persisted as a diagnostic. But the null deals
+  ADJACENT laps to its pseudo-drivers, so it already contains most of that cancellation; scaling the threshold by the ratio
+  double-counts it and was measured to push the estimated rates further above target.
+  THE REALISED RATE of real pairs cannot be observed; it is ESTIMATED at each pair's own common-lap count by two
+  instruments with stated biases (analysis/minisector_validation.py), whose bias is itself measured against a world with a
+  known answer. They are estimates, not a bracket, and assume exchangeable laps.
 """
 
 from __future__ import annotations
@@ -48,9 +48,10 @@ from typing import Iterable, Optional
 
 import numpy as np
 
+from saif1.analysis import minisector_validation as mv
 from saif1.exceptions import MinisectorReconciliationError
 
-MINISECTOR_METHOD_VERSION = "1.0.0"
+MINISECTOR_METHOD_VERSION = "1.1.0"
 SEGMENTS = 25
 MIN_COMMON_LAPS = 10                       # below this there is not enough to build a null from at all
 FULL_THROTTLE_THRESHOLD = 98.0             # percent; see the throttle sensitivity block
@@ -63,8 +64,6 @@ MIN_DRIVER_LAPS_FOR_FACTOR = 10
 OUTLINE_WINDOW = 0.10                      # projection searches +/-10% of the outline around the expected position
 BOOTSTRAP_DRAWS = 2000
 BOOTSTRAP_SEED = 20261104
-VALIDATION_SEED = 20261105
-VALIDATION_DRAWS = 300
 VALIDATION_BINS = ((10, 19), (20, 39), (40, 10_000))
 
 POLICY_ALL = "all_usable_laps"
@@ -341,60 +340,11 @@ def laps_by_driver(profiles: list[dict], policy: str = MAP_POLICY) -> dict[str, 
     return out
 
 
-def validate_pair_rates(block: dict, per_driver: dict[str, dict[int, np.ndarray]]) -> list[dict]:
-    """The realised share of segments flagged under a SAME-LAP null, per common-lap bin: for every real pair, centre the
-    paired differences per segment and swap the two drivers on a random subset of laps (one sign per lap, the same for
-    all 25 segments). Seeded; assumes the centred differences are symmetric."""
-    rng = np.random.default_rng(VALIDATION_SEED)
-    rates: dict[tuple, list] = {b: [] for b in VALIDATION_BINS}
-    for a, b in combinations(sorted(per_driver), 2):
-        common = sorted(set(per_driver[a]) & set(per_driver[b]))
-        k = len(common)
-        thr = threshold_for_k(block, k)
-        if thr is None:
-            continue
-        D = np.array([per_driver[a][l] - per_driver[b][l] for l in common])
-        C = D - np.median(D, axis=0)
-        sg = rng.choice([-1.0, 1.0], size=(VALIDATION_DRAWS, k, 1))
-        rate = float((np.abs(np.median(sg * C[None], axis=1)) > thr).mean())
-        for lo, hi in VALIDATION_BINS:
-            if lo <= k <= hi:
-                rates[(lo, hi)].append(rate)
-    return [{"common_laps_from": lo, "common_laps_to": (hi if hi < 10_000 else None), "pairs": len(v), "realised_rate": (float(np.mean(v)) if v else None)}
-            for (lo, hi), v in rates.items()]
-
-
-def validate_triple_rates(block: dict, per_driver: dict[str, dict[int, np.ndarray]], max_triples: int = 400) -> list[dict]:
-    """Realised share of segments flagged under a same-lap permutation null for triples: centre each driver's values per
-    segment, then permute which driver each lap's value is assigned to. Seeded; a deterministic subsample of the triples."""
-    rng = np.random.default_rng(VALIDATION_SEED + 1)
-    triples = list(combinations(sorted(per_driver), 3))
-    step = max(1, len(triples) // max_triples)
-    rates: dict[tuple, list] = {b: [] for b in VALIDATION_BINS}
-    for a, b, c in triples[::step]:
-        common = sorted(set(per_driver[a]) & set(per_driver[b]) & set(per_driver[c]))
-        k = len(common)
-        thr = threshold_for_k(block, k)
-        if thr is None:
-            continue
-        X = np.array([[per_driver[d][l] for l in common] for d in (a, b, c)])          # 3 x laps x 25
-        X = X - np.median(X, axis=1, keepdims=True)
-        hits = 0.0
-        draws = 100
-        for _ in range(draws):
-            perm = np.argsort(rng.random((k, 3)), axis=1)                                 # per lap, a random order of the 3 drivers
-            Y = np.take_along_axis(X.transpose(1, 0, 2), perm[:, :, None], axis=1).transpose(1, 0, 2)
-            hits += float((_top2(np.median(Y, axis=1)) > thr).mean())
-        rate = hits / draws
-        for lo, hi in VALIDATION_BINS:
-            if lo <= k <= hi:
-                rates[(lo, hi)].append(rate)
-    return [{"common_laps_from": lo, "common_laps_to": (hi if hi < 10_000 else None), "triples": len(v), "realised_rate": (float(np.mean(v)) if v else None)}
-            for (lo, hi), v in rates.items()]
-
-
 def calibrate(profiles: list[dict]) -> dict:
-    """The session's persisted calibration: window tables, extensions, the common-mode factor and the validations."""
+    """The session's persisted calibration: window tables and extensions per kind, the measured (diagnostic) shared-conditions
+    ratio, and the validation - estimates of the realised rate at each pair's/triple's own common-lap count, how those estimates
+    read against a known-truth world, and the pairs beyond the largest feasible lap count. The common-mode factor is 1.0: the
+    adjacent-lap null already contains most of the same-lap cancellation, so applying the measured ratio on top double-counts it."""
     matrices = driver_matrices(profiles)
     per_driver = laps_by_driver(profiles)
     pair = window_thresholds(matrices, "pair")
@@ -402,18 +352,25 @@ def calibrate(profiles: list[dict]) -> dict:
     for block in (pair, triple):
         if block["feasible"]:
             block["extension"] = fit_extension({int(k): v for k, v in block["table"].items()})
+            block["common_mode_factor"] = 1.0
     if pair["feasible"]:
-        pair["common_mode_factor"] = 1.0
-        factor = common_mode_factor(per_driver)
-        pair["common_mode_basis"] = {k: v for k, v in factor.items() if k != "factor"}
-        pair["common_mode_factor"] = factor["factor"]
-        pair["validation"] = {"method": "same-lap swap null on the session's own pairs (centred paired differences, assumed symmetric)",
-                              "bins": validate_pair_rates(pair, per_driver)}
+        diag = common_mode_factor(per_driver)
+        pair["common_mode_diagnostic"] = {"median_variance_ratio": diag["median_variance_ratio"], "implied_sd_factor": diag["factor"], "pairs": diag["pairs"],
+                                          "pair_segments": diag["pair_segments"], "applied": False,
+                                          "why_not_applied": "the window null deals adjacent laps to its pseudo-drivers, so it already contains most of the shared-condition cancellation; applying the ratio on top double-counts it (it raised the estimated rates above target)"}
     if triple["feasible"]:
-        triple["common_mode_factor"] = 1.0
-        triple["common_mode_basis"] = {"note": "not measured: the top-two-of-three statistic has no clean variance ratio; factor held at 1.0 (conservative)"}
-        triple["validation"] = {"method": "same-lap label-permutation null on the session's own triples (centred, assumed exchangeable)",
-                                "bins": validate_triple_rates(triple, per_driver)}
+        triple["common_mode_diagnostic"] = {"applied": False, "note": "not measured for the top-two-of-three statistic"}
+    bias = mv.instrument_bias_table(per_driver, lambda k: threshold_for_k(pair, k), lambda k: threshold_for_k(triple, k))
+    meta = {"target": 0.05, "instruments": {n: mv.INSTRUMENT_TEXT[n] for n in (mv.LAP_DIFFERENCE, mv.BOOTSTRAP)}, "reading_guide": mv.READING_GUIDE,
+            "assumes": "exchangeable laps; an estimate, not a guarantee. The 5% is the TARGET, true by construction only of the window null's own pseudo-pairs.",
+            "rejected_instruments": ["centred sign flip: reads low (subtracts the statistic being tested)", "uncentred sign flip: reads high on real pairs (counts a real difference as noise)"]}
+    if pair["feasible"]:
+        held = dict(pair, extension=None)
+        pair["validation"] = {**meta, **mv.pair_rates(per_driver, lambda k: threshold_for_k(pair, k), VALIDATION_BINS, pair["kmax"], lambda k: threshold_for_k(held, k)),
+                              "known_truth_bias": {"by_k": bias["pairs_by_k"], "populations": bias["pair_populations"], "population_min_laps": bias["min_population_laps"]}}
+    if triple["feasible"]:
+        triple["validation"] = {**meta, **mv.triple_rates(per_driver, lambda k: threshold_for_k(triple, k), VALIDATION_BINS),
+                                "known_truth_bias": {"by_k": bias["triples_by_k"], "populations": bias["triple_populations"], "population_min_laps": bias["min_population_laps"]}}
     return {"segments": SEGMENTS, "min_common_laps": MIN_COMMON_LAPS, "policy": MAP_POLICY, "target_false_positive_rate": 0.05,
             "pair": pair, "triple": triple}
 

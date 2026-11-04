@@ -17,7 +17,7 @@ shown and a sentence says they disagree. (Naming a winner when two honest measur
 "segments won", which named the slower driver in 11-13% of pairs.)
 
 THRESHOLDS come from the persisted calibration (analysis/minisectors.py): a table by common-lap count, a fitted
-extension beyond it, scaled by the measured common-mode factor. Below MIN_COMMON_LAPS common laps there is no threshold
+extension beyond it (no common-mode factor is applied: it is 1.0, the measured ratio is a diagnostic). Below MIN_COMMON_LAPS common laps there is no threshold
 and the pair is reported as not computable, with its lap count and the reason.
 
 INTENSITY is a 0-1 scale for drawing, defined here and documented in docs/api_contract.md so a client does not
@@ -156,7 +156,7 @@ def _calibration_summary(doc: dict, kind: str) -> dict:
     c = doc["calibration"][kind]
     if not c.get("feasible"):
         return {"feasible": False}
-    return {"feasible": True, "kmax": c["kmax"], "common_mode_factor": c.get("common_mode_factor"), "extension": c.get("extension"),
+    return {"feasible": True, "kmax": c["kmax"], "common_mode_factor": c.get("common_mode_factor"), "common_mode_diagnostic": c.get("common_mode_diagnostic"), "extension": c.get("extension"),
             "null_drivers_at_kmax": c["null_drivers_by_k"][str(c["kmax"])], "null_values_at_kmax": c["null_values_by_k"][str(c["kmax"])],
             "bootstrap_95_at_kmax": c["bootstrap_95_at_kmax"], "validation": c.get("validation"),
             "target_false_positive_rate": doc["calibration"]["target_false_positive_rate"]}
@@ -274,7 +274,7 @@ def _notes(k: int, line: dict, doc: dict) -> list[str]:
     if k < FEW_LAPS:
         notes.append(_few_laps_note(k))
     notes.append("A segment is distinguishable when the difference between the two drivers' median times exceeds a noise threshold calibrated on this session "
-                 "(one driver's own laps split into two sets, alternating laps; 5% false positives by construction).")
+                 "(one driver's own laps split into two sets, alternating laps). The target is 5% of segments flagged when there is no real difference; for real pairs that is an estimate with a stated bias, not a guarantee - see calibration.validation.")
     return notes
 
 

@@ -171,9 +171,12 @@ def test_throttle_summary_documents_the_threshold_sensitivity(derived):
     assert t["levels"]["90"]["median_share"] >= t["levels"]["98"]["median_share"] >= t["levels"]["99"]["median_share"] - 1e-9
 
 
-def test_validation_rates_are_reported_per_bin(derived):
+def test_validation_estimates_are_reported_per_bin_with_both_instruments(derived):
     cal = ms.calibrate(derived["profiles"])
-    for kind in ("pair", "triple"):
-        bins = cal[kind]["validation"]["bins"]
-        assert [b["common_laps_from"] for b in bins] == [10, 20, 40]
-        assert any(b["realised_rate"] is not None for b in bins)
+    for kind, noun in (("pair", "pairs"), ("triple", "triples")):
+        v = cal[kind]["validation"]
+        assert [b["common_laps_from"] for b in v["bins"]] == [10, 20, 40]
+        assert any(b["lap_difference_estimate"] is not None and b["bootstrap_estimate"] is not None and b[noun] > 0 for b in v["bins"])
+        assert v["target"] == 0.05 and "exchangeable" in v["assumes"] and "not a confidence interval" in v["reading_guide"]
+        assert cal[kind]["common_mode_factor"] == 1.0 and cal[kind]["common_mode_diagnostic"]["applied"] is False
+    assert set(cal["pair"]["validation"]["beyond_kmax"]) == {"pairs", "extension", "held_at_table_end"}
