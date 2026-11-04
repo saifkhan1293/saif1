@@ -137,13 +137,19 @@ def test_fit_extension_recovers_the_curve_and_falls_back_when_it_cannot():
     assert ms.fit_extension({k: 0.05 + 0.001 * k for k in range(10, 20)}) is None      # a rising table has no 1/k fit
 
 
-def test_threshold_for_k_floor_table_extension_and_factor():
-    block = {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002},
-             "common_mode_factor": 0.9}
-    assert ms.threshold_for_k(block, 9) is None and ms.threshold_for_k({"feasible": False}, 12) is None
-    assert ms.threshold_for_k(block, 12) == pytest.approx(0.088 * 0.9)
+def test_threshold_for_k_floor_table_extension_and_no_factor():
+    solved = {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002}}
+    block = {"feasible": True, "solved": solved, "common_mode_factor": 0.9}             # a stale factor in the block must not be applied
+    assert ms.threshold_for_k(block, 9) is None and ms.threshold_for_k({"feasible": True, "solved": {"feasible": False}}, 12) is None
+    assert ms.threshold_for_k(block, 12) == pytest.approx(0.088)
     far = ms.threshold_for_k(block, 60)
-    assert far == pytest.approx(min(0.08, (0.02 / 60 + 0.002) ** 0.5) * 0.9) and far <= ms.threshold_for_k(block, 20)
+    assert far == pytest.approx(min(0.08, (0.02 / 60 + 0.002) ** 0.5)) and far <= ms.threshold_for_k(block, 20)
+
+
+def test_the_window_null_threshold_is_kept_as_the_cross_check_with_its_own_rule():
+    window = {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002}}
+    assert ms.window_threshold_for_k(window, 15) == pytest.approx(0.085) and ms.window_threshold_for_k(window, 9) is None
+    assert ms.threshold_for_k(window, 15) is None                         # a block with no solved table has no primary threshold
 
 
 def test_common_mode_factor_is_below_one_when_laps_share_a_disturbance_and_near_one_when_not():
@@ -178,5 +184,43 @@ def test_validation_estimates_are_reported_per_bin_with_both_instruments(derived
         assert [b["common_laps_from"] for b in v["bins"]] == [10, 20, 40]
         assert any(b["lap_difference_estimate"] is not None and b["bootstrap_estimate"] is not None and b[noun] > 0 for b in v["bins"])
         assert v["target"] == 0.05 and "exchangeable" in v["assumes"] and "not a confidence interval" in v["reading_guide"]
-        assert cal[kind]["common_mode_factor"] == 1.0 and cal[kind]["common_mode_diagnostic"]["applied"] is False
-    assert set(cal["pair"]["validation"]["beyond_kmax"]) == {"pairs", "extension", "held_at_table_end"}
+        assert cal[kind]["common_mode_factor"] == 1.0 and cal[kind]["role"] == "cross_check"
+        assert cal[kind]["solved"]["feasible"] and cal[kind]["window_cross_check"]["bins"]
+    assert cal["threshold_method"] == "solved" and "beyond_kmax" in cal["pair"]["window_cross_check"] and "beyond_kmax" not in cal["pair"]["validation"]
+    assert cal["pair"]["common_mode_diagnostic"]["applied"] is False
+
+
+def test_solved_thresholds_are_deterministic_monotone_and_fit_the_extension_form(derived):
+    from saif1.analysis import minisector_validation as mv
+    per = ms.laps_by_driver(derived["profiles"])
+    one, two = mv.solved_table(per, "pair"), mv.solved_table(per, "pair")
+    assert one == two and one["feasible"]
+    t = [one["table"][str(k)] for k in range(10, one["kmax"] + 1)]
+    assert all(b <= a * 1.05 for a, b in zip(t, t[1:])) and t[0] > t[-1]                # falls with k, to within the sampling noise of a small synthetic session (real sessions: 0 upward steps)
+    assert one["extension"]["a"] > 0 and one["extension"]["max_relative_error"] < 0.08
+
+
+def test_the_solved_threshold_hits_its_target_on_fresh_draws_in_its_own_world(derived):
+    """Held-out check of the solve itself (NOT evidence about real pairs, which is what the independent instruments are for)."""
+    from saif1.analysis import minisector_validation as mv
+    per = ms.laps_by_driver(derived["profiles"])
+    pops = mv.raw_pair_populations(per)
+    table = mv.solved_table(per, "pair")["table"]
+    rng = np.random.default_rng(12345)
+    for k in (10, 20, 30):
+        thr = table[str(k)]
+        rate = np.mean([(mv._stat_pair(p, k, rng, 200) > thr).mean() for p in pops])
+        assert rate == pytest.approx(0.05, abs=0.01), (k, rate)
+
+
+def test_solving_on_raw_residuals_never_gives_a_lower_threshold_than_on_symmetrised_ones_when_the_data_are_skewed():
+    from saif1.analysis import minisector_validation as mv
+    rng = np.random.default_rng(4)
+    pops = []
+    for _ in range(10):
+        D = 0.03 * rng.gamma(2.0, 1.0, size=(50, 25))                                   # right-skewed paired differences
+        pops.append(D - np.median(D, axis=0))
+    for k in (10, 20, 30):
+        raw = mv.solve_threshold(pops, "pair", k, np.random.default_rng(9))
+        sym = mv.solve_threshold([np.concatenate([p, -p]) for p in pops], "pair", k, np.random.default_rng(9))
+        assert raw >= sym * 0.98, (k, raw, sym)

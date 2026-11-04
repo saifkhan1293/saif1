@@ -16,12 +16,16 @@ REP = ["all_usable_laps", "representative_race_pace", "green_flag_pace"]
 
 
 def calibration(thr=0.05, kmax=30, factor=1.0):
+    """A hand-built calibration: the SOLVED block is primary (a table by common-lap count up to kmax and the extension), the window block is the cross-check."""
+    solved = {"feasible": True, "world": "test world", "target": 0.05, "populations": 12, "min_population_laps": 30, "draws": 100, "kmax": kmax,
+              "table": {str(k): thr for k in range(10, kmax + 1)}, "extension": {"form": "sqrt(a/k + c)", "a": 0.0, "c": thr * thr, "fitted_over": [10, kmax], "max_relative_error": 0.0},
+              "autocorrelation": {"median": 0.1, "p10": -0.1, "p90": 0.3, "values": 100}}
     block = {"feasible": True, "kmax": kmax, "table": {str(k): thr for k in range(10, kmax + 1)}, "null_drivers_by_k": {str(k): 12 for k in range(10, kmax + 1)},
              "null_values_by_k": {str(k): 3000 for k in range(10, kmax + 1)}, "bootstrap_95_at_kmax": [thr * 0.9, thr * 1.1], "bootstrap_draws": 2000,
              "extension": {"form": "sqrt(a/k + c)", "a": 0.0, "c": thr * thr, "fitted_over": [10, kmax]}, "common_mode_factor": factor,
-             "common_mode_basis": {}, "validation": {"method": "test", "bins": []}}
-    return {"segments": 25, "min_common_laps": 10, "policy": "representative_race_pace", "target_false_positive_rate": 0.05,
-            "pair": dict(block), "triple": dict(block, common_mode_factor=1.0)}
+             "common_mode_basis": {}, "validation": {"method": "test", "bins": []}, "window_cross_check": {"role": "test", "bins": []}}
+    return {"segments": 25, "min_common_laps": 10, "policy": "representative_race_pace", "target_false_positive_rate": 0.05, "threshold_method": "solved",
+            "pair": dict(block, solved=dict(solved)), "triple": dict(block, common_mode_factor=1.0, solved=dict(solved, table=dict(solved["table"])))}
 
 
 def lap(driver, number, durations, compound="MEDIUM", policies=REP):
@@ -142,18 +146,20 @@ def test_only_representative_laps_are_compared_and_compounds_are_carried():
 
 def test_the_threshold_used_is_the_one_for_the_pairs_own_common_lap_count_and_is_disclosed():
     doc = make_doc(race(["AAA", "BBB"], 25))
-    doc["calibration"]["pair"]["table"] = {str(k): 0.1 - 0.001 * k for k in range(10, 31)}
-    doc["calibration"]["pair"]["common_mode_factor"] = 0.9
+    doc["calibration"]["pair"]["solved"]["table"] = {str(k): 0.1 - 0.001 * k for k in range(10, 31)}
+    doc["calibration"]["pair"]["common_mode_factor"] = 0.9          # a stale factor in the file must NOT be applied
     out = tm.track_map(doc, "AAA", "BBB")
-    assert out["pairs"][0]["threshold_s"] == pytest.approx(round((0.1 - 0.025) * 0.9, 4)) == out["headline"]["threshold_s"]
-    assert out["calibration"]["pair"]["common_mode_factor"] == 0.9 and out["calibration"]["pair"]["bootstrap_95_at_kmax"]
+    assert out["pairs"][0]["threshold_s"] == pytest.approx(round(0.1 - 0.025, 4)) == out["headline"]["threshold_s"]
+    summary = out["calibration"]["pair"]
+    assert summary["solved"]["populations"] == 12 and summary["solved"]["autocorrelation"]["median"] == 0.1 and summary["window_null_cross_check"]["bootstrap_95_at_kmax"]
 
 
 def test_threshold_for_k_in_track_map_matches_the_analysis_module():
-    block = {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002}, "common_mode_factor": 0.9}
+    block = {"feasible": True, "solved": {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002}}}
     for k in (9, 10, 15, 20, 21, 40, 90):
         a, b = tm.threshold_for_k(block, k), ms.threshold_for_k(block, k)
         assert (a is None and b is None) or a == pytest.approx(b)
+    assert tm.threshold_for_k({"feasible": True}, 15) is None and tm.threshold_for_k({"solved": {"feasible": False}}, 15) is None
 
 
 def test_nothing_unavailable_is_dressed_up_and_the_vocabulary_matches_the_speed_block():

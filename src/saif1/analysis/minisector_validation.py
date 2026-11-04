@@ -22,8 +22,9 @@ Two instruments were REJECTED because they were measured to be wrong, and a test
                         the truth is 4-10%.
 Both assume laps are exchangeable (symmetric, comparable residuals); they are checks, not guarantees.
 
-THE KNOWN-TRUTH WORLD. Take a long pair's centred paired differences, symmetrise them, and call that the population. A dataset
-of k laps is k rows drawn WITH REPLACEMENT (an iid world; plus, optionally, the pair's real offset mu). The TRUTH is how often
+THE KNOWN-TRUTH WORLD. Take a pair's centred paired differences AS THEY ARE (skew kept: symmetry is an assumption of the sign-flip
+instrument, not of the world) and call that the population. A dataset of k laps is k rows drawn WITH REPLACEMENT (an iid world;
+plus, optionally, the pair's real offset mu). The TRUTH is how often
 |median of k population rows| exceeds the threshold. Each instrument is run on single datasets and compared to it.
 DRAWING WITHOUT REPLACEMENT WAS TRIED FIRST AND WAS WRONG: with a population of only 90-160 rows, taking 20-30 of them without
 replacement understates the variance of the median (finite-population correction, about 0.85 at k=30), so the 'truth' was too
@@ -188,20 +189,20 @@ def triple_populations(per_driver, min_laps: int = POPULATION_MIN_LAPS, limit: i
 
 
 def known_truth(kind: str, populations, k: int, thr: float, instruments: dict, seed: int = SEED, with_offset: bool = True,
-                truth_reps: int = TRUTH_REPS, datasets: int = DATASETS, draws: int = 100, replace: bool = True) -> dict:
+                truth_reps: int = TRUTH_REPS, datasets: int = DATASETS, draws: int = 100, replace: bool = True, symmetrise: bool = False) -> dict:
     """Truth and instrument readings, averaged over the populations. `instruments`: name -> f(data, thr, rng, draws) -> rate, where
     data is k x 25 (pair) or 3 x k x 25 (triple). Returns {"truth": ..., name: ...}."""
     rng = np.random.default_rng(seed)
     truths, reads = [], {name: [] for name in instruments}
     for e, mu in populations:
         if kind == "pair":
-            pop = np.concatenate([e, -e])                                   # symmetrised population of rows
+            pop = np.concatenate([e, -e]) if symmetrise else e              # raw centred residual rows (skew kept) unless asked
             n = len(pop)
             sample = lambda: pop[rng.choice(n, k, replace=replace)]
             stat = lambda S: (np.abs(np.median(S, axis=0)) > thr).mean()
         else:
             n = e.shape[1]
-            sample = lambda: e[:, rng.choice(n, k, replace=replace), :] * rng.choice([-1.0, 1.0], size=(1, k, 1))
+            sample = lambda: (e[:, rng.choice(n, k, replace=replace), :] * (rng.choice([-1.0, 1.0], size=(1, k, 1)) if symmetrise else 1.0))
             stat = lambda S: (_top2(np.median(S, axis=1)) > thr).mean()
         truths.append(np.mean([stat(sample()) for _ in range(truth_reps)]))
         per = {name: [] for name in instruments}
@@ -237,3 +238,122 @@ def instrument_bias_table(per_driver, pair_threshold_fn, triple_threshold_fn, ks
             if thr is not None:
                 out["triples_by_k"][str(k)] = known_truth("triple", tpops, k, thr, {LAP_DIFFERENCE: triple_lap_difference, BOOTSTRAP: triple_bootstrap})
     return out
+
+
+# ------------------------------------------------------------------------------------------------------- the SOLVED thresholds
+SOLVE_MIN_LAPS = 30                   # a pair/triple needs this many common laps to be a population of the session's world
+SOLVE_DRAWS = 100                     # iid datasets per population and k
+SOLVE_MAX_TRIPLES = 250
+SOLVE_SEED = 20261107
+SOLVE_WORLD = ("iid draws, with replacement, of whole laps from the RAW centred paired-lap residual rows of the session's own pairs "
+               "(or triples) with at least 30 common laps; no symmetrisation (skew is a property of the data) and no serial correlation")
+
+
+def raw_pair_populations(per_driver, min_laps: int = SOLVE_MIN_LAPS) -> list:
+    """Centred paired-lap rows (laps x 25) of every pair with at least `min_laps` common laps, in a fixed order."""
+    out = []
+    for a, b in combinations(sorted(per_driver), 2):
+        common = sorted(set(per_driver[a]) & set(per_driver[b]))
+        if len(common) >= min_laps:
+            D = np.array([per_driver[a][lap] - per_driver[b][lap] for lap in common])
+            out.append(D - np.median(D, axis=0))
+    return out
+
+
+def raw_triple_populations(per_driver, min_laps: int = SOLVE_MIN_LAPS, cap: int = SOLVE_MAX_TRIPLES) -> list:
+    """Per-driver-centred lap rows (3 x laps x 25) of triples with at least `min_laps` common laps: a deterministic stride through the
+    triples, at most `cap` of them."""
+    triples = list(combinations(sorted(per_driver), 3))
+    out = []
+    for tr in triples[::max(1, len(triples) // (cap * 3))]:
+        common = sorted(set.intersection(*(set(per_driver[d]) for d in tr)))
+        if len(common) >= min_laps:
+            X = np.array([[per_driver[d][lap] for lap in common] for d in tr])
+            out.append(X - np.median(X, axis=1, keepdims=True))
+        if len(out) >= cap:
+            break
+    return out
+
+
+def _indices(n: int, k: int, rng: np.random.Generator, draws: int, block: int) -> np.ndarray:
+    if block <= 1:
+        return rng.integers(0, n, size=(draws, k))
+    nb = -(-k // block)                                                # moving blocks of consecutive laps (MEASUREMENT only)
+    starts = rng.integers(0, max(n - block + 1, 1), size=(draws, nb))
+    return ((starts[:, :, None] + np.arange(block)[None, None, :]).reshape(draws, -1)[:, :k]) % n
+
+
+def _stat_pair(C: np.ndarray, k: int, rng: np.random.Generator, draws: int, block: int = 1, symmetrise: bool = False) -> np.ndarray:
+    rows = C[_indices(len(C), k, rng, draws, block)]
+    if symmetrise:                                                     # a random sign per drawn lap (MEASUREMENT only)
+        rows = rows * rng.choice([-1.0, 1.0], size=(draws, k, 1))
+    return np.abs(np.median(rows, axis=1)).ravel()
+
+
+def _stat_triple(X: np.ndarray, k: int, rng: np.random.Generator, draws: int, block: int = 1, symmetrise: bool = False) -> np.ndarray:
+    idx = _indices(X.shape[1], k, rng, draws, block)
+    rows = X[:, idx, :]                                                # 3 x draws x k x 25
+    if symmetrise:                                                     # one random sign per drawn lap, shared by the three drivers (MEASUREMENT only)
+        rows = rows * rng.choice([-1.0, 1.0], size=(1, draws, k, 1))
+    med = np.median(rows, axis=2)                                      # 3 x draws x 25
+    s = np.sort(med, axis=0)
+    return (s[1] - s[0]).ravel()
+
+
+def solve_threshold(populations, kind: str, k: int, rng: np.random.Generator, draws: int = SOLVE_DRAWS, block: int = 1, symmetrise: bool = False) -> float:
+    """The T whose rate in the known-truth world is 5%: the pooled p95 of the method's statistic over iid k-lap datasets drawn from every
+    population. `block` > 1 and `symmetrise` are for MEASURING the effect of serial correlation and of symmetry only; the shipped
+    threshold uses block = 1 and no symmetrisation."""
+    fn = _stat_pair if kind == "pair" else _stat_triple
+    return float(np.percentile(np.concatenate([fn(p, k, rng, draws, block, symmetrise) for p in populations]), 95))
+
+
+def _fit_extension(table: dict):
+    ks = np.array(sorted(table), dtype=float)
+    if len(ks) < 3:
+        return None
+    y = np.array([table[int(k)] ** 2 for k in ks])
+    (a, c), *_ = np.linalg.lstsq(np.c_[1.0 / ks, np.ones_like(ks)], y, rcond=None)
+    if c < 0:
+        c = 0.0
+        a = float(np.sum(y / ks) / np.sum(1.0 / ks ** 2))
+    if not a > 0:
+        return None
+    fit = np.sqrt(a / ks + c)
+    return {"form": "sqrt(a/k + c)", "a": float(a), "c": float(c), "fitted_over": [int(ks.min()), int(ks.max())],
+            "max_relative_error": float(np.max(np.abs(fit - np.sqrt(y)) / np.sqrt(y)))}
+
+
+def lag1_autocorrelation(populations, kind: str) -> dict:
+    """Lag-1 autocorrelation of the paired per-lap differences (laps in order), per segment, over the populations: the serial
+    correlation the iid world discards. Positive values mean fewer independent laps than counted, so the iid threshold is too permissive."""
+    vals = []
+    for p in populations:
+        for C in ([p] if kind == "pair" else [p[i] for i in range(3)]):
+            a, b = C[:-1], C[1:]
+            a, b = a - a.mean(axis=0), b - b.mean(axis=0)
+            denom = np.sqrt((a * a).sum(axis=0) * (b * b).sum(axis=0))
+            ok = denom > 0
+            vals.append((a * b).sum(axis=0)[ok] / denom[ok])
+    if not vals:
+        return {"median": None}
+    v = np.concatenate(vals)
+    rho = float(np.median(v))
+    return {"median": rho, "p10": float(np.percentile(v, 10)), "p90": float(np.percentile(v, 90)), "values": int(v.size),
+            "variance_inflation_of_a_mean": float((1 + rho) / (1 - rho)) if rho < 1 else None,
+            "direction": ("positive: laps carry less independent information than counted, so the iid threshold is too permissive"
+                          if rho > 0 else "not positive")}
+
+
+def solved_table(per_driver, kind: str) -> dict:
+    """The session's solved thresholds for k = 10 .. the longest common-lap count among its populations, with the fitted extension
+    form, the serial-correlation measurement and the world's description. Deterministic (fixed seed)."""
+    pops = raw_pair_populations(per_driver) if kind == "pair" else raw_triple_populations(per_driver)
+    if len(pops) < 5:
+        return {"feasible": False, "populations": len(pops), "min_population_laps": SOLVE_MIN_LAPS}
+    kmax = max(len(p) if kind == "pair" else p.shape[1] for p in pops)
+    rng = np.random.default_rng(SOLVE_SEED + (0 if kind == "pair" else 1))
+    table = {k: solve_threshold(pops, kind, k, rng) for k in range(10, kmax + 1)}
+    return {"feasible": True, "world": SOLVE_WORLD, "target": 0.05, "populations": len(pops), "min_population_laps": SOLVE_MIN_LAPS, "draws": SOLVE_DRAWS,
+            "kmax": kmax, "table": {str(k): table[k] for k in sorted(table)}, "extension": _fit_extension(table),
+            "autocorrelation": lag1_autocorrelation(pops, kind)}

@@ -174,19 +174,43 @@ def test_the_estimates_are_labelled_as_estimates_with_measured_biases_and_never_
     for path in files:
         v = json.loads(Path(path).read_text(encoding="utf-8"))["calibration"]["pair"]["validation"]
         assert "not a confidence interval" in v["reading_guide"] and "near or slightly above" in v["reading_guide"] and "not a ceiling" in v["reading_guide"] and "exchangeable" in v["assumes"] and "exchangeable" in v["reading_guide"]
-        assert "by construction only of the window null" in v["assumes"] and v["target"] == 0.05
+        assert "TARGET" in v["assumes"] and "not a property of real pairs" in v["assumes"] and v["target"] == 0.05
         assert set(v["instruments"]) == {mv.LAP_DIFFERENCE, mv.BOOTSTRAP}
 
 
-def test_the_numbers_the_contract_quotes_are_the_numbers_in_the_persisted_files():
+def _profiles():
     files = sorted(glob.glob(str(ROOT / "data" / "profiles" / "*.minisectors.json")))
     if not files:
         pytest.skip("no persisted profile files")
+    return [(p, json.loads(Path(p).read_text(encoding="utf-8"))) for p in files]
+
+
+def test_the_numbers_the_contract_quotes_are_the_numbers_in_the_persisted_files():
     contract = (ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
-    for path in files:
-        cal = json.loads(Path(path).read_text(encoding="utf-8"))["calibration"]
-        for b in cal["pair"]["validation"]["bins"]:
-            if b["pairs"]:
-                assert f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%" in contract, (path, b)
-    monaco = json.loads(next(Path(p) for p in files if "monaco" in p).read_text(encoding="utf-8"))["calibration"]["triple"]["validation"]["bins"][1]
-    assert f"{100 * monaco['lap_difference_estimate']:.1f}% / {100 * monaco['bootstrap_estimate']:.1f}%" in contract and f"({monaco['triples']} triples)" in contract
+    for path, doc in _profiles():
+        for kind, noun in (("pair", "pairs"), ("triple", "triples")):
+            for source in (doc["calibration"][kind]["validation"]["bins"], doc["calibration"][kind]["window_cross_check"]["bins"]):
+                for b in source:
+                    if b[noun]:
+                        assert f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%" in contract, (path, kind, b)
+
+
+def test_the_independent_instruments_say_the_solved_thresholds_do_not_run_above_the_target_on_real_data():
+    """The solve is circular (it hits 5% in its own world by definition); THIS is the check that it means anything on real pairs/triples."""
+    checked = 0
+    for path, doc in _profiles():
+        for kind, noun in (("pair", "pairs"), ("triple", "triples")):
+            for b in doc["calibration"][kind]["validation"]["bins"]:
+                if b[noun] and b[noun] >= 15:
+                    assert b["bootstrap_estimate"] <= 0.065, (path, kind, b)           # at most 1.5 points over the 5% target
+                    assert b["lap_difference_estimate"] <= 0.06 and b["bootstrap_estimate"] >= 0.01, (path, kind, b)    # and not absurdly strict
+                    checked += 1
+    assert checked >= 6
+
+
+def test_no_persisted_file_or_contract_sentence_claims_five_percent_by_construction_for_real_pairs():
+    contract = (ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
+    section = contract[contract.index("## Track map (LIVE)"):contract.index("## Ordering guarantees")]
+    assert "by construction" not in section
+    for path, doc in _profiles():
+        assert "by construction" not in json.dumps(doc["calibration"]).lower(), path

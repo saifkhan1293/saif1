@@ -55,22 +55,18 @@ def _intensity(magnitude: float, threshold: float) -> float:
 
 
 def threshold_for_k(block: dict, k: int) -> Optional[float]:
-    """The threshold at k common laps from a persisted calibration block (see analysis/minisectors.threshold_for_k, which is
-    the same rule: table up to kmax, the fitted curve beyond it but never above the table's last value, times the factor)."""
-    if not block.get("feasible") or k < MIN_COMMON_LAPS:
+    """The threshold at k common laps from a persisted calibration block: the SOLVED threshold (table up to its kmax, the fitted curve
+    beyond it but never above the table's last value). Same rule as analysis/minisectors.threshold_for_k (a test asserts they agree).
+    No scaling factor is applied."""
+    solved = block.get("solved")
+    if not solved or not solved.get("feasible") or k < MIN_COMMON_LAPS:
         return None
-    table = {int(a): b for a, b in block["table"].items()}
-    kmax = block["kmax"]
+    table = {int(a): b for a, b in solved["table"].items()}
+    kmax = solved["kmax"]
     if k <= kmax:
-        base = table[k]
-    else:
-        ext = block.get("extension")
-        base = table[kmax] if ext is None else min(table[kmax], (ext["a"] / k + ext["c"]) ** 0.5)
-    return base * block.get("common_mode_factor", 1.0)
-
-
-def _source(block: dict, k: int) -> str:
-    return "table" if k <= block["kmax"] else ("fitted_extension" if block.get("extension") else "held_at_largest_feasible_k")
+        return table[k]
+    ext = solved.get("extension")
+    return table[kmax] if ext is None else min(table[kmax], (ext["a"] / k + ext["c"]) ** 0.5)
 
 
 def _laps_by_driver(doc: dict) -> dict[str, dict[int, dict]]:
@@ -154,12 +150,19 @@ def _headline_sentence(first: str, second: str, k: int, summed: float, lap_diff:
 
 def _calibration_summary(doc: dict, kind: str) -> dict:
     c = doc["calibration"][kind]
-    if not c.get("feasible"):
-        return {"feasible": False}
-    return {"feasible": True, "kmax": c["kmax"], "common_mode_factor": c.get("common_mode_factor"), "common_mode_diagnostic": c.get("common_mode_diagnostic"), "extension": c.get("extension"),
-            "null_drivers_at_kmax": c["null_drivers_by_k"][str(c["kmax"])], "null_values_at_kmax": c["null_values_by_k"][str(c["kmax"])],
-            "bootstrap_95_at_kmax": c["bootstrap_95_at_kmax"], "validation": c.get("validation"),
-            "target_false_positive_rate": doc["calibration"]["target_false_positive_rate"]}
+    solved = c.get("solved") or {}
+    if not solved.get("feasible"):
+        return {"feasible": False, "threshold_method": "solved"}
+    out = {"feasible": True, "threshold_method": "solved: the threshold whose rate in the known-truth world is 5% (the target; a statement about that world, not a guarantee for real pairs)",
+           "solved": {"world": solved["world"], "populations": solved["populations"], "min_population_laps": solved["min_population_laps"], "draws": solved["draws"],
+                      "kmax": solved["kmax"], "extension": solved.get("extension"), "autocorrelation": solved.get("autocorrelation")},
+           "validation": c.get("validation"), "common_mode_factor": c.get("common_mode_factor"), "common_mode_diagnostic": c.get("common_mode_diagnostic"),
+           "target_false_positive_rate": doc["calibration"]["target_false_positive_rate"]}
+    if c.get("feasible"):
+        out["window_null_cross_check"] = {"kmax": c["kmax"], "extension": c.get("extension"), "null_drivers_at_kmax": c["null_drivers_by_k"][str(c["kmax"])],
+                                          "null_values_at_kmax": c["null_values_by_k"][str(c["kmax"])], "bootstrap_95_at_kmax": c["bootstrap_95_at_kmax"],
+                                          "measured_rates": c.get("window_cross_check")}
+    return out
 
 
 def _unavailable(reason: str, session: Optional[dict], drivers: list[str]) -> dict:

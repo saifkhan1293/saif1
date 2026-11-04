@@ -78,7 +78,7 @@ def test_a_session_without_a_profile_file_is_available_false_in_the_speed_blocks
 
 def test_a_malformed_profile_file_is_a_500_that_says_so_not_a_wrong_map(client):
     path = next(client.profiles.glob("*.minisectors.json"))
-    path.write_text(path.read_text(encoding="utf-8").replace('"schema_version":"1.1"', '"schema_version":"0.1"'), encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace(f'"schema_version":"{store.SCHEMA_VERSION}"', '"schema_version":"0.1"'), encoding="utf-8")
     r = client.get(URL, params={"driver_a": "AAA", "driver_b": "BBB"})
     assert r.status_code == 500 and r.json()["detail"]["status"] == "profile_unreadable"
 
