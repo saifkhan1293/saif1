@@ -13,8 +13,8 @@ differences d (laps x 25 segments), and every such estimate has a bias that has 
                         high, by up to about 3 points.
 These are two ESTIMATES with measured biases, not a confidence interval. Measured in a known-truth world (below) the lap-difference
 estimate reads about 1 to 2 points BELOW the truth at every lap count, and the bootstrap reads within about 1.5 points of it
-(slightly above in a smooth world, close to it with real residuals). The true rate is therefore most likely near the bootstrap
-figure and no lower than the lap-difference one.
+(slightly above in a smooth world, close to it with real residuals). The true rate is therefore most likely near or slightly above the
+bootstrap figure (the bootstrap is NOT a ceiling) and no lower than the lap-difference one.
 Two instruments were REJECTED because they were measured to be wrong, and a test keeps proving it:
   centred sign flip     subtracts the observed median (the very statistic being tested), so its null is too narrow and it
                         reads low (6.4% against a truth of 9.6% at 10 laps).
@@ -57,8 +57,8 @@ INSTRUMENT_TEXT = {
                 "points of the truth (slightly above in a smooth world, close to it with real residuals)."),
 }
 READING_GUIDE = ("Two estimates with measured biases (see known_truth_bias), not a confidence interval and not a bracket proven to contain the true rate. "
-                 "The lap-difference estimate reads low; the bootstrap estimate reads close to the truth. The true rate is most likely near the "
-                 "bootstrap figure and no lower than the lap-difference one. Both assume laps are exchangeable.")
+                 "The lap-difference estimate reads low; the bootstrap estimate reads close to the truth. The true rate is most likely near or slightly above the "
+                 "bootstrap figure (the bootstrap is not a ceiling) and no lower than the lap-difference one. Both assume laps are exchangeable.")
 
 
 # ------------------------------------------------------------------------------------------------------------ pair instruments

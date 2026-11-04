@@ -173,7 +173,7 @@ def test_the_estimates_are_labelled_as_estimates_with_measured_biases_and_never_
         pytest.skip("no persisted profile files")
     for path in files:
         v = json.loads(Path(path).read_text(encoding="utf-8"))["calibration"]["pair"]["validation"]
-        assert "not a confidence interval" in v["reading_guide"] and "exchangeable" in v["assumes"] and "exchangeable" in v["reading_guide"]
+        assert "not a confidence interval" in v["reading_guide"] and "near or slightly above" in v["reading_guide"] and "not a ceiling" in v["reading_guide"] and "exchangeable" in v["assumes"] and "exchangeable" in v["reading_guide"]
         assert "by construction only of the window null" in v["assumes"] and v["target"] == 0.05
         assert set(v["instruments"]) == {mv.LAP_DIFFERENCE, mv.BOOTSTRAP}
 
