@@ -51,6 +51,9 @@ INGEST_ATTEMPT_FILENAME = "_ingest_attempt.json"
 ATTEMPT_RUNNING_GRACE_SECONDS = 1800
 from saif1.classification import classify_drivers
 from saif1.comparison import ComparisonRefused, compare_drivers
+from saif1 import minisector_store
+from saif1.minisector_store import DEFAULT_PROFILES_DIR, MinisectorFileError
+from saif1.track_map import track_map
 from saif1.standings import compute_standings
 
 logger = logging.getLogger(__name__)
@@ -310,7 +313,7 @@ class SessionStore:
             return None
 
 
-def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[Iterable[str]] = None) -> FastAPI:
+def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[Iterable[str]] = None, profiles_dir: Path = DEFAULT_PROFILES_DIR) -> FastAPI:
     if cors_origins is None:
         cors_origins = (*LOCAL_DEV_ORIGINS, *extra_origins_from_env())
     store = SessionStore(results_dir)
@@ -377,6 +380,40 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[I
         raw = store.raw(year, round_number, session_type)
         try:
             return compare_drivers(json.loads(raw) if raw is not None else None, *codes)
+        except ComparisonRefused as refusal:
+            raise HTTPException(status_code=404, detail={"status": "no_data", "reason": refusal.reason, "driver": refusal.driver})
+
+    profile_cache: dict = {}
+
+    def profile_document(year: int, round_number: int, session_type: str) -> Optional[dict]:
+        """The parsed minisector profile file for a session, or None. Parsed once per (path, mtime): the files are ~0.6 MB."""
+        path = minisector_store.index_profiles(profiles_dir).get((year, round_number, session_type))
+        if path is None:
+            return None
+        key = (str(path), path.stat().st_mtime_ns)
+        if profile_cache.get("key") != key:
+            try:
+                profile_cache.update(key=key, doc=minisector_store.load_document(path))
+            except (MinisectorFileError, ValueError, OSError) as exc:
+                logger.error("minisector profile %s is unreadable: %s", path, exc)
+                raise HTTPException(status_code=500, detail={"status": "profile_unreadable", "reason": "the persisted minisector profile for this session is malformed"})
+        return profile_cache["doc"]
+
+    @app.get("/sessions/{year}/{round_number}/{session_type}/track-map")
+    def track_map_endpoint(request: Request, year: int, round_number: int, session_type: str,
+                           driver_a: str = Query(..., min_length=2, max_length=4), driver_b: str = Query(..., min_length=2, max_length=4),
+                           driver_c: Optional[str] = Query(None, min_length=2, max_length=4)) -> dict:
+        # Same strictness as /compare: a stray parameter or a fourth driver is rejected, never silently ignored.
+        unknown = sorted(set(request.query_params) - {"driver_a", "driver_b", "driver_c"})
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"unsupported query parameter(s) {unknown}: track-map takes driver_a, driver_b and an optional driver_c (at most three drivers)")
+        codes = [c.upper() for c in (driver_a, driver_b, driver_c) if c is not None]
+        if len(set(codes)) != len(codes):
+            raise HTTPException(status_code=422, detail="every requested driver must be a different driver")
+        if store.raw(year, round_number, session_type) is None:
+            raise HTTPException(status_code=404, detail={"status": "no_data", "reason": "session_not_persisted", "driver": None})
+        try:
+            return track_map(profile_document(year, round_number, session_type), *codes)
         except ComparisonRefused as refusal:
             raise HTTPException(status_code=404, detail={"status": "no_data", "reason": refusal.reason, "driver": refusal.driver})
 
