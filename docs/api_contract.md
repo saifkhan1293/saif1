@@ -706,31 +706,95 @@ Air/track temperature and humidity are recorded as **descriptive ranges only**. 
 - Triple: `gap_to_second_s` (fastest minus second fastest of the three), `magnitude_s`, `distinguishable`, `less_time_driver` (the fastest, only when distinguishable), `intensity`.
 - **`intensity`** is the 0-1 drawing scale and is defined by the server so it is not reinterpreted: `0` for a segment that is not distinguishable; otherwise `0.25 + 0.75 * min(1, (magnitude - threshold) / (3 * threshold))` - 0.25 at the threshold, 1 at four times the threshold or more. A not-distinguishable segment is drawn neutral but still carries `difference_s`. **Colour is never the only signal:** `less_time_driver`, `difference_s` and the sentence carry the same information in text.
 
-**How a segment is judged distinguishable.** Over the common laps, `|median(first) - median(second)| > threshold`. The threshold is **solved, on this session and at this pair's common-lap count**. The session's own pairs (for a triple, its own triples) with at least 30 common laps define a *known-truth world*: their **raw** centred paired-lap rows - skew kept, nothing symmetrised - drawn independently, with replacement, as k-lap datasets. The threshold is the value at which that world flags 5% of segments: the pooled 95th percentile of the method's statistic. It is seeded and deterministic, so the same file gives the same threshold forever. There is no extension problem: the table runs to the longest common-lap count in the session. **No scaling factor is applied** (the shared-conditions ratio `var(A-B)/(var A + var B)`, 0.85-0.89 on the circuits measured, is persisted as a diagnostic only). The earlier **window null** (one driver's laps dealt alternately to pseudo-drivers inside windows of consecutive laps) is **kept as an independent cross-check** with its own measured rates, under `calibration.<kind>.window_cross_check`; it measured too lenient for triples (1.1-1.3 times) and too strict for pairs with many laps, which is why it is no longer the calibrator.
+**How a segment is judged distinguishable.** Over the common laps, `|median(first) - median(second)| > threshold`. The threshold is **solved, on this session and at this pair's common-lap count**, by a **run bootstrap**. The session's own pairs (for a triple, its own triples) with at least 30 common laps define a *known-truth world*: their **raw** centred paired-lap rows - skew kept, nothing symmetrised - resampled by drawing **whole stint-runs** of a pair's common laps (consecutive common laps with the same stint of both drivers) with replacement until k laps are covered, the last truncated to k. The threshold is the value at which that world flags 5% of segments: the pooled 95th percentile of the method's statistic. It is seeded and deterministic. **No scaling factor is applied.** **The stint labels enter the calibration of a pooled table, which is a function of the common-lap count alone and is solved from all of a session's pairs at once; they never enter an individual pair's threshold** - two pairs with the same number of common laps get the same threshold whatever their pit stops.
 
-**What is claimed about the false-positive rate - read this before printing any "5%".** The 5% is a **target**, and it is a statement about the world the threshold was solved in. It is **not** claimed of real pairs, whose rate cannot be observed (that would need two drivers on the same laps with no true difference). It is ESTIMATED on the real pairs by two instruments with measured biases, in `calibration.<kind>.validation`: `lap_difference_estimate` (flip the sign of the difference between two different laps of the pair; the true difference between the drivers cancels) reads about 1 to 2 points **below** the truth, and `bootstrap_estimate` (resample whole laps of the pair's centred differences) reads within about 1.5 points of it. The true rate is most likely **near or slightly above the bootstrap figure (the bootstrap is not a ceiling)** and no lower than the lap-difference one. This is **not** a confidence interval, and **both assume laps are exchangeable**. `known_truth_bias` persists how each instrument read against the truth in a world built from this session's own long pairs. Two earlier instruments were measured to be wrong and are rejected by a test: a centred sign flip reads about 1.5 times too low, and an uncentred flip counts a real difference between the drivers as noise and reads two to three times too high.
+**Why this scheme (measured, and it was chosen by a rule fixed in advance).** Real lap sequences are not exchangeable. With a variance-components estimator that recovers planted shares to within about 0.01 (the first estimator used read 2-3 times too low and was replaced), a *level shared by a whole stint-run* is 12-16% of the variance at China, Monaco and the United States and 8% at Mexico City, with a within-run drift and short-memory correlation on top:
+| circuit | level share f | size-weighted run R (laps) | within-run lag-1 r | drift share | lag-1 autocorrelation, excess (pairs / triples) | max correction allowed | observed run-bootstrap / iid | block / iid | run-aligned / iid | observed vs bound |
+|---|---|---|---|---|---|---|---|---|---|---|
+| China 2024 | 0.155 | 15.3 | 0.056 | 0.035 | 0.124 / 0.242 | 1.820 | 1.221 | 1.080 | 1.289 | -32.9% |
+| Monaco 2025 | 0.144 | 23.5 | 0.133 | 0.056 | 0.192 / 0.293 | 2.120 | 1.450 | 1.403 | 1.610 | -31.6% |
+| United States 2026 | 0.119 | 15.3 | 0.060 | 0.028 | 0.122 / 0.214 | 1.675 | 1.207 | 1.084 | 1.227 | -27.9% |
+| Mexico City 2026 | 0.077 | 17.5 | 0.135 | 0.086 | 0.223 / 0.311 | 1.601 | 1.388 | 1.219 | 1.514 | -13.3% |
 
-**Measured at the solved thresholds, by common-lap bin (10-19 / 20-39 / 40+; lap-difference / bootstrap estimates).** Pairs:
+Resampling single laps (iid) ignores all of it. Resampling blocks of consecutive laps of a fixed length cannot correct a level shift: a block placed at a random position straddles run boundaries and averages the level away, whatever its length (longer is worse). In *known-truth worlds* whose serial structure is built in by a generator that is not a resampling scheme (`tests/test_minisector_worlds.py`; one hybrid world per measured circuit built from the measured shares, two AR worlds, a pure level-shift world), the TRUE rate of each scheme's threshold, mean over seven seeds (target 5%; standard deviations 0.3-1.3):
+| world | iid | fixed blocks | **run bootstrap (primary)** | run-aligned blocks |
+|---|---|---|---|---|
+| China hybrid | 18.8% | 12.4% | **8.0%** | 6.2% |
+| Monaco hybrid | 18.6% | 11.0% | **8.1%** | 5.8% |
+| United States hybrid | 15.4% | 10.8% | **7.9%** | 5.8% |
+| Mexico City hybrid | 11.1% | 6.2% | **6.0%** | 2.7% |
+| AR(1) 0.20 | 4.5% | 3.7% | **4.7%** | 2.2% |
+| AR(1) 0.35 | 7.9% | 4.4% | **5.5%** | 2.6% |
+| pure level shift (15%) | 19.0% | 13.9% | **7.7%** | 8.3% |
+**The pre-registered rule** was: adopt run-aligned blocks (blocks that start at a run boundary of the series with lengths drawn from the session's pooled run-length distribution) if its per-world mean is at most 7.5% in all seven worlds. **It failed** - 8.3% in the pure level-shift world - so the pooled run bootstrap is the primary, **with its measured over-target range disclosed here: 7.9-8.1% in the China, Monaco and United States hybrid worlds and 7.7% in the level-shift world, against a 5% target** (a single seed ranged 5.7-9.8%). Run-aligned blocks are persisted as a cross-check (`run_aligned`); they read 5.8-6.2% in those three circuit worlds, i.e. closer to the target, and under-claim (2.2-2.7%) in the Mexico City and AR worlds. Both are available in every profile file, and the API serves whichever `primary_solver` names.
+
+**Five tables are persisted per kind, each naming its `solver` and its `role`, and the API reads the one named `primary_solver`** (`run_bootstrap`): the primary, and the cross-checks `run_aligned`, `block_bootstrap` (circular blocks of a fixed per-session length `L = max(L_acf, L_run)`, capped at 15; its inputs and its sensitivity to L are in the file), `iid`, and `window_null` (one driver's laps dealt alternately to pseudo-drivers inside windows of consecutive laps). Two instruments that disagree are a diagnostic; the disagreement is kept. `calibration.<kind>.cross_check_validation` carries each cross-check's measured rates.
+
+**What is claimed about the false-positive rate - read this before printing any "5%".** The 5% is a **target**, and it is a statement about the world the threshold was solved in. It is **not** claimed of real pairs, whose rate cannot be observed (that would need two drivers on the same laps with no true difference). **The run-bootstrap thresholds are justified by the measured serial structure and checked for procedural correctness in known-truth worlds, not validated against an independent real-data rate.** No such instrument exists: every instrument that estimates the rate on real pairs (`lap_difference_estimate`: flip the sign of the difference between two different laps; `bootstrap_estimate`: resample single laps of the pair's centred differences) **assumes laps are exchangeable - the very assumption the primary corrects - so they cannot see the serial structure and they read the primary as too strict**, as they must. They are persisted, labelled as such, and a test keeps that label. Against a known-truth world they read about 1-2 points below the truth (lap-difference) and within about 1.5 points of it (bootstrap); the true rate when laps ARE exchangeable is most likely **near or slightly above the bootstrap figure (the bootstrap is not a ceiling)** and no lower than the lap-difference one. Not a confidence interval.
+
+**Measured with the instruments that assume exchangeable laps** (10-19 / 20-39 / 40+ common laps; lap-difference / bootstrap estimates). Primary (run bootstrap), pairs:
+- China 2024: 1.3% / 2.0%, 1.4% / 1.9%, 1.0% / 1.5%
+- Monaco 2025: (none with 10-19 laps), 0.4% / 0.6%, 0.6% / 0.9%
+- United States 2026: 1.8% / 2.5%, 2.1% / 2.8%, 1.3% / 1.7%
+- Mexico City 2026: (none with 10-19 laps), 1.0% / 1.4%, 1.3% / 1.6%
+Primary, triples:
+- China 2024: 1.5% / 2.4%, 1.0% / 1.5%, 0.8% / 1.2%
+- Monaco 2025: (none with 10-19 laps), 0.3% / 0.7%, 0.5% / 0.9%
+- United States 2026: 1.5% / 2.1%, 1.3% / 1.6%, 0.8% / 1.5%
+- Mexico City 2026: (none with 10-19 laps), 1.0% / 1.4%, 1.0% / 1.4%
+The run-aligned cross-check, pairs:
+- China 2024: 1.2% / 1.9%, 0.9% / 1.3%, 0.6% / 0.9%
+- Monaco 2025: (none with 10-19 laps), 0.2% / 0.4%, 0.2% / 0.4%
+- United States 2026: 2.0% / 2.9%, 2.0% / 2.6%, 1.0% / 1.4%
+- Mexico City 2026: (none with 10-19 laps), 0.6% / 0.8%, 0.7% / 0.8%
+The run-aligned cross-check, triples:
+- China 2024: 1.3% / 2.2%, 0.5% / 0.8%, 0.4% / 0.6%
+- Monaco 2025: (none with 10-19 laps), 0.2% / 0.4%, 0.1% / 0.3%
+- United States 2026: 1.6% / 2.2%, 1.0% / 1.2%, 0.6% / 1.0%
+- Mexico City 2026: (none with 10-19 laps), 0.4% / 0.7%, 0.4% / 0.6%
+The fixed-block cross-check, pairs:
+- China 2024: 2.6% / 3.6%, 2.1% / 2.8%, 1.6% / 2.2%
+- Monaco 2025: (none with 10-19 laps), 0.5% / 0.8%, 0.6% / 0.9%
+- United States 2026: 2.9% / 4.1%, 3.1% / 3.9%, 1.9% / 2.5%
+- Mexico City 2026: (none with 10-19 laps), 1.5% / 1.9%, 1.7% / 2.1%
+The fixed-block cross-check, triples:
+- China 2024: 2.8% / 4.1%, 1.8% / 2.5%, 1.4% / 2.0%
+- Monaco 2025: (none with 10-19 laps), 0.6% / 1.1%, 0.7% / 1.1%
+- United States 2026: 2.3% / 3.2%, 1.8% / 2.2%, 1.2% / 2.0%
+- Mexico City 2026: (none with 10-19 laps), 1.3% / 1.9%, 1.4% / 1.8%
+The iid cross-check, pairs:
 - China 2024: 3.5% / 4.5%, 3.0% / 3.8%, 2.3% / 3.0%
 - Monaco 2025: (none with 10-19 laps), 2.4% / 3.1%, 2.9% / 3.6%
 - United States 2026: 3.7% / 4.9%, 4.1% / 5.0%, 2.6% / 3.3%
 - Mexico City 2026: (none with 10-19 laps), 2.9% / 3.5%, 3.3% / 3.7%
-Triples:
+The iid cross-check, triples:
 - China 2024: 3.2% / 4.7%, 2.4% / 3.2%, 2.0% / 2.8%
 - Monaco 2025: (none with 10-19 laps), 2.5% / 3.6%, 2.8% / 3.8%
 - United States 2026: 2.7% / 3.7%, 2.6% / 3.1%, 1.8% / 2.8%
 - Mexico City 2026: (none with 10-19 laps), 2.9% / 3.9%, 3.2% / 3.8%
-The estimates are at or below the 5% target in every bin (1.8-5.0%), most below it. **These figures cannot see serial correlation** (next paragraph), so they are likely to understate the true rate. The window-null cross-check on the same pairs and triples reads:
-- China 2024: pairs 4.9% / 6.2%, 2.6% / 3.4%, 1.9% / 2.5%; triples 6.4% / 8.7%, 6.1% / 7.4%, 5.6% / 6.7%
-- Monaco 2025: pairs (none with 10-19 laps), 4.9% / 6.3%, 5.4% / 6.4%; triples (none with 10-19 laps), 9.7% / 11.3%, 5.4% / 6.6%
-- United States 2026: pairs 6.3% / 7.9%, 6.5% / 7.6%, 3.9% / 4.8%; triples 5.7% / 7.3%, 6.7% / 7.7%, 5.2% / 7.2%
-- Mexico City 2026: pairs (none with 10-19 laps), 6.0% / 7.1%, 6.5% / 7.1%; triples (none with 10-19 laps), 2.8% / 3.8%, 2.6% / 3.1%
+The window-null cross-check, pairs:
+- China 2024: 4.9% / 6.2%, 2.6% / 3.4%, 1.9% / 2.5%
+- Monaco 2025: (none with 10-19 laps), 4.9% / 6.3%, 5.4% / 6.4%
+- United States 2026: 6.3% / 7.9%, 6.5% / 7.6%, 3.9% / 4.8%
+- Mexico City 2026: (none with 10-19 laps), 6.0% / 7.1%, 6.5% / 7.1%
+The window-null cross-check, triples:
+- China 2024: 6.4% / 8.7%, 6.1% / 7.4%, 5.6% / 6.7%
+- Monaco 2025: (none with 10-19 laps), 9.7% / 11.3%, 5.4% / 6.6%
+- United States 2026: 5.7% / 7.3%, 6.7% / 7.7%, 5.2% / 7.2%
+- Mexico City 2026: (none with 10-19 laps), 2.8% / 3.8%, 2.6% / 3.1%
 
-**Known biases of the solved thresholds - disclosed, not corrected.**
-- **Serial correlation (the iid world discards it; the direction is permissive).** The lag-1 autocorrelation of a pair's paired per-lap differences is positive: median China 2024 0.10 (pairs) / 0.21 (triples); Monaco 2025 0.17 (pairs) / 0.27 (triples); United States 2026 0.10 (pairs) / 0.18 (triples); Mexico City 2026 0.20 (pairs) / 0.28 (triples). Correlated laps carry less independent information than are counted, so an iid threshold is too low. As a size indication only, re-solving with resampled 5-lap blocks of consecutive laps (not shipped) raises the pair threshold by about 9-13% at China and the United States, 17-23% at Mexico City and about 25% at Monaco, and the triple threshold by 5-15%, 20-23% and about 24% respectively; a threshold 10-25% too low corresponds to a true rate of roughly 7-9% where the estimate says 5%. Monaco is the most affected.
-- **Pairs are pooled.** One threshold per session realises the target averaged over the session's pairs, so a pair quieter than average is held to a stricter standard and a noisier pair to a looser one. (True of the window null as well.)
-- **China's table is the thinner one.** It rests on populations of 30-42 common laps where Monaco's, the United States' and Mexico City's rest on up to 78, 49 and 48.
-- **Skew and symmetry.** Solving on the raw residuals gives a threshold 2-15% higher than solving on symmetrised ones at every lap count (it is never lower), so assuming symmetry would have been the more permissive choice.
+**How big a correction the measured structure can justify, per circuit (reproducible).** The largest threshold correction (scheme over iid) the measured structure allows is the square root of the variance ratio of a mean: **`sqrt(f*R + (1-f)*(1+r)/(1-r))`** with `f` the level share, `R` the **size-weighted** run length (the mean over pairs of the sum of n_r^2 / n; the median run understates it) and `r` the within-run lag-1 excess - a level shared by R laps inflates its part of the variance R-fold. It is an UPPER bound (the median statistic needs less than a mean: in the hybrid worlds the correction that reaches the target is about 1.4, against a bound of about 1.8), so an observed ratio at or below it is expected. No circuit exceeds the bound its measured structure allows. Within-run linear drift is deliberately not in the bound: over complete runs it cancels in the mean of a pair's common laps. The real-data diagnostic (the variance of the median of 12 consecutive laps across real window positions, usable only where a session has at least 20 pairs of 48+ laps) exists for Monaco alone: Monaco 2025, 153 pairs: the iid resampling predicts 0.79 of the empirical variance (p10-p90 0.39-1.71), fixed-length blocks predict 1.07 (0.84-1.69). It is a diagnostic, not validation.
+
+**Named dependencies and known limitations - disclosed, not corrected.**
+- **The primary depends on the stint labels FastF1 supplies.** The run partition of a pair's common laps comes from the `stint` of each lap. A session whose stint data are missing or wrong gets a mis-set table. (A pair's series with a single run has nothing to resample and is left out of the calibration - none occur in the four sessions; a session in which fewer than five pairs have two or more runs has no primary table, and its pairs are reported as not computable, never approximated with another table.)
+- **The run-aligned cross-check depends on the scale of its block-length distribution, which is measured per session from the stint-run lengths.** Scaling the lengths by x0.5 / x1.5 / x2 moves its true rate by about 1.5-3 points per 25% and **in the permissive direction as the lengths grow** (longer blocks straddle more runs); the persisted threshold ratios to scale 1 at k = 20 are: China 2024 1.17 / 0.93 / 0.87 (x0.5 / x1.5 / x2); Monaco 2025 1.09 / 0.96 / 0.93 (x0.5 / x1.5 / x2); United States 2026 1.14 / 0.93 / 0.88 (x0.5 / x1.5 / x2); Mexico City 2026 1.15 / 0.94 / 0.88 (x0.5 / x1.5 / x2). A session whose run structure is mis-measured gets a mis-set cross-check.
+- **Serial correlation is quoted as the EXCESS over a shuffled-lap null** (the raw median of the sample autocorrelation reads about 0.03 low); the figures are in the table above. The within-run lag-1 estimator reads about 80% of a planted coefficient.
+- **"Consecutive" means consecutive among the laps both drivers ran.** In a pair's common-lap sequence 7-10% of adjacent laps are not consecutive race laps (China 8.8%, Monaco 7.2%, United States 10.3%, Mexico City 10.3%), the median gap is 2 laps (p90 3-4; China 11), and a block of 8-11 laps spans at least one gap in 42-74% of cases. The run partition is defined on the common-lap order and is not gap-aware.
+- **Pairs are pooled.** One threshold per session realises the target averaged over the session's pairs, so a pair quieter than average is held to a stricter standard and a noisier pair to a looser one.
+- **China's table is the thinner one** (populations of 30-44 common laps; the other three reach 48-67 for pairs).
+- **The triple/pair threshold ratio is a structural constant only roughly.** Across the four circuits the iid-solved ratio runs 0.766-0.823 (spread 0.057); the run-bootstrap ratio runs 0.753-0.835 (spread 0.082); an extra estimation step adds noise, so the corroboration it gave is weaker than it first looked.
+- **The primary can over-claim.** See the disclosed range above: in worlds with the measured level shares the true rate of the primary is about 8% at three circuits, so a map showing "N of 25" distinguishable segments carries roughly 8% false segments among the segments that cannot differ, not 5%.
+- **Skew and symmetry.** Solving on the raw residuals gives a threshold 2-15% higher than on symmetrised ones, so assuming symmetry would have been the more permissive choice.
 
 **`full_throttle`** - the share of lap time at throttle >= 98 percent, per driver over the common laps (`per_driver_whole_lap_share`), with `lap_to_lap_p95_share` (how far one driver's laps vary) and `sensitivity` (the session median share at thresholds 90 / 95 / 98 / 99). Heavy braking and a cornering residual were measured and are **not** offered: their definition-dependence was too large to defend.
 
@@ -738,7 +802,7 @@ The estimates are at or below the 5% target in every bin (1.8-5.0%), most below 
 
 **`notes`** - strings written in Python (the headline sentence; a few-laps note below 20 common laps saying the threshold is higher and fewer segments can clear it; the sign-disagreement statement). A client prints them; it does not compose its own.
 
-**Persisted file** (for reference; the API serves the derived response above, never the file): `data/profiles/<year>_<round>_<slug>_<type>.minisectors.json`, own `schema_version` ("1.2") and `minisector_method_version` ("1.2.0"), tracked in git, derived by `scripts/derive_minisectors.py` offline and byte-identical on re-derivation. It holds every usable lap's 25 durations and full-throttle times, the geometry, the calibration, source digests and verification. Raw telemetry is removed by hand after a verified derivation; no code deletes it.
+**Persisted file** (for reference; the API serves the derived response above, never the file): `data/profiles/<year>_<round>_<slug>_<type>.minisectors.json`, own `schema_version` ("1.4") and `minisector_method_version` ("1.4.0"), tracked in git, derived by `scripts/derive_minisectors.py` offline and byte-identical on re-derivation. It holds every usable lap's 25 durations and full-throttle times, the geometry, the calibration, source digests and verification. Raw telemetry is removed by hand after a verified derivation; no code deletes it.
 
 ## Ordering guarantees (LIVE) - the frontend derives rank from array position, so read this before doing that
 

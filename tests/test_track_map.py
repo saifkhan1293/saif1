@@ -15,17 +15,30 @@ from saif1.comparison import ComparisonRefused
 REP = ["all_usable_laps", "representative_race_pace", "green_flag_pace"]
 
 
-def calibration(thr=0.05, kmax=30, factor=1.0):
-    """A hand-built calibration: the SOLVED block is primary (a table by common-lap count up to kmax and the extension), the window block is the cross-check."""
-    solved = {"feasible": True, "world": "test world", "target": 0.05, "populations": 12, "min_population_laps": 30, "draws": 100, "kmax": kmax,
-              "table": {str(k): thr for k in range(10, kmax + 1)}, "extension": {"form": "sqrt(a/k + c)", "a": 0.0, "c": thr * thr, "fitted_over": [10, kmax], "max_relative_error": 0.0},
-              "autocorrelation": {"median": 0.1, "p10": -0.1, "p90": 0.3, "values": 100}}
-    block = {"feasible": True, "kmax": kmax, "table": {str(k): thr for k in range(10, kmax + 1)}, "null_drivers_by_k": {str(k): 12 for k in range(10, kmax + 1)},
-             "null_values_by_k": {str(k): 3000 for k in range(10, kmax + 1)}, "bootstrap_95_at_kmax": [thr * 0.9, thr * 1.1], "bootstrap_draws": 2000,
-             "extension": {"form": "sqrt(a/k + c)", "a": 0.0, "c": thr * thr, "fitted_over": [10, kmax]}, "common_mode_factor": factor,
-             "common_mode_basis": {}, "validation": {"method": "test", "bins": []}, "window_cross_check": {"role": "test", "bins": []}}
-    return {"segments": 25, "min_common_laps": 10, "policy": "representative_race_pace", "target_false_positive_rate": 0.05, "threshold_method": "solved",
-            "pair": dict(block, solved=dict(solved)), "triple": dict(block, common_mode_factor=1.0, solved=dict(solved, table=dict(solved["table"])))}
+def _table(thr, kmax, solver, role):
+    return {"solver": solver, "role": role, "feasible": True, "kmax": kmax, "table": {str(k): thr for k in range(10, kmax + 1)},
+            "extension": {"form": "sqrt(a/k + c)", "a": 0.0, "c": thr * thr, "fitted_over": [10, kmax], "max_relative_error": 0.0}}
+
+
+def calibration(thr=0.05, kmax=30, factor=1.0, iid_offset=-0.01):
+    """A hand-built calibration: five tables, each naming its solver; the run-bootstrap table is primary. The others are deliberately DIFFERENT."""
+    def kind():
+        runb = _table(thr, kmax, "run_bootstrap", "primary")
+        runb.update(populations=12, min_population_laps=30, draws=100, world="test world")
+        aligned = _table(thr + iid_offset / 2, kmax, "run_aligned", "cross_check")
+        aligned.update(length_distribution={"runs": 50, "median": 8, "size_weighted_mean": 14.0, "p10": 3, "p90": 25, "scale": 1.0},
+                       length_scale_sensitivity={"scales": [0.5, 1.0, 2.0], "at_k": {}})
+        block = _table(thr - iid_offset, kmax, "block_bootstrap", "cross_check")
+        block.update(block_selection={"L": 8, "L_acf": 6, "L_run": 8, "cap": 15, "cap_binding": False, "tension": None, "rule": "test rule"}, sensitivity={"block_lengths": [1, 4, 8, 12, 16], "at_k": {}})
+        window = _table(thr + 2 * iid_offset, kmax, "window_null", "cross_check")
+        window.update(null_drivers_by_k={str(k): 12 for k in range(10, kmax + 1)}, null_values_by_k={str(k): 3000 for k in range(10, kmax + 1)}, bootstrap_95_at_kmax=[thr * 0.9, thr * 1.1])
+        return {"primary_solver": "run_bootstrap", "common_mode_factor": factor,
+                "tables": {"run_bootstrap": runb, "run_aligned": aligned, "block_bootstrap": block, "iid": _table(thr + iid_offset, kmax, "iid", "cross_check"), "window_null": window},
+                "serial_correlation": {"median": 0.1, "excess": 0.13, "p10": -0.1, "p90": 0.3, "values": 100},
+                "validation": {"solver": "run_bootstrap", "bins": []},
+                "cross_check_validation": {n: {"bins": []} for n in ("run_aligned", "block_bootstrap", "iid", "window_null")}}
+    return {"segments": 25, "min_common_laps": 10, "policy": "representative_race_pace", "target_false_positive_rate": 0.05, "threshold_method": "run_bootstrap",
+            "pair": kind(), "triple": kind()}
 
 
 def lap(driver, number, durations, compound="MEDIUM", policies=REP):
@@ -146,20 +159,36 @@ def test_only_representative_laps_are_compared_and_compounds_are_carried():
 
 def test_the_threshold_used_is_the_one_for_the_pairs_own_common_lap_count_and_is_disclosed():
     doc = make_doc(race(["AAA", "BBB"], 25))
-    doc["calibration"]["pair"]["solved"]["table"] = {str(k): 0.1 - 0.001 * k for k in range(10, 31)}
+    doc["calibration"]["pair"]["tables"]["run_bootstrap"]["table"] = {str(k): 0.1 - 0.001 * k for k in range(10, 31)}
     doc["calibration"]["pair"]["common_mode_factor"] = 0.9          # a stale factor in the file must NOT be applied
     out = tm.track_map(doc, "AAA", "BBB")
     assert out["pairs"][0]["threshold_s"] == pytest.approx(round(0.1 - 0.025, 4)) == out["headline"]["threshold_s"]
     summary = out["calibration"]["pair"]
-    assert summary["solved"]["populations"] == 12 and summary["solved"]["autocorrelation"]["median"] == 0.1 and summary["window_null_cross_check"]["bootstrap_95_at_kmax"]
+    assert summary["primary_solver"] == "run_bootstrap" and summary["served_table"]["solver"] == "run_bootstrap" and summary["served_table"]["populations"] == 12
+    assert summary["serial_correlation"]["excess"] == 0.13 and set(summary["cross_checks"]) == {"run_aligned", "block_bootstrap", "iid", "window_null"}
+    assert summary["block"]["L"] == 8 and summary["run_aligned"]["length_distribution"]["scale"] == 1.0
+
+
+def test_the_api_reads_the_primary_table_and_follows_primary_solver_not_a_table_name_guess():
+    """Five tables differ; the threshold served must be the one primary_solver names - flip it and the served threshold flips."""
+    doc = make_doc(race(["AAA", "BBB"], 25))
+    pair = doc["calibration"]["pair"]
+    served = tm.track_map(doc, "AAA", "BBB")["pairs"][0]["threshold_s"]
+    assert served == pytest.approx(pair["tables"]["run_bootstrap"]["table"]["25"], abs=1e-4)
+    for solver in ("run_aligned", "block_bootstrap", "iid", "window_null"):
+        pair["primary_solver"] = solver
+        assert tm.track_map(doc, "AAA", "BBB")["pairs"][0]["threshold_s"] == pytest.approx(pair["tables"][solver]["table"]["25"], abs=1e-4)
+    pair["primary_solver"] = "run_bootstrap"
+    pair["tables"]["run_bootstrap"]["feasible"] = False
+    assert tm.track_map(doc, "AAA", "BBB")["pairs"][0]["computable"] is False           # no feasible primary: not computable, never a silent fallback to another table
 
 
 def test_threshold_for_k_in_track_map_matches_the_analysis_module():
-    block = {"feasible": True, "solved": {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002}}}
+    kb = {"primary_solver": "run_bootstrap", "tables": {"run_bootstrap": {"feasible": True, "kmax": 20, "table": {str(k): 0.1 - 0.001 * k for k in range(10, 21)}, "extension": {"a": 0.02, "c": 0.002}}}}
     for k in (9, 10, 15, 20, 21, 40, 90):
-        a, b = tm.threshold_for_k(block, k), ms.threshold_for_k(block, k)
+        a, b = tm.threshold_for_k(kb, k), ms.threshold_for_k(kb, k)
         assert (a is None and b is None) or a == pytest.approx(b)
-    assert tm.threshold_for_k({"feasible": True}, 15) is None and tm.threshold_for_k({"solved": {"feasible": False}}, 15) is None
+    assert tm.threshold_for_k({"primary_solver": "run_bootstrap"}, 15) is None and tm.threshold_for_k({"primary_solver": "x", "tables": {"run_bootstrap": {"feasible": True}}}, 15) is None
 
 
 def test_nothing_unavailable_is_dressed_up_and_the_vocabulary_matches_the_speed_block():

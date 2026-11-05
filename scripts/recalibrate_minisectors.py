@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from saif1 import minisector_store as store  # noqa: E402
 from saif1.analysis import minisectors as ms  # noqa: E402
 
-ACCEPTED_SCHEMAS = ("1.0", "1.1", store.SCHEMA_VERSION)
+ACCEPTED_SCHEMAS = ("1.0", "1.1", "1.2", "1.3", store.SCHEMA_VERSION)
 
 
 def recalibrated(doc: dict) -> dict:

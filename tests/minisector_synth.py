@@ -41,10 +41,14 @@ def make_race(drivers: dict[str, dict], n_laps: int = 40, seed: int = 1, common_
     rng = np.random.default_rng(seed)
     common = common_sd * rng.standard_normal(n_laps + 1)          # one disturbance per lap number, shared by everyone
     laps = []
-    for code, kw in drivers.items():
+    for idx, (code, kw) in enumerate(drivers.items()):
+        pit1, pit2 = 8 + (idx * 3) % 7, 20 + (idx * 5) % 9                 # different pit laps per driver, so a pair's laps fall into several stint-runs
         for lap in range(1, n_laps + 1):
-            laps.append(make_lap(code, lap, rng, common_noise=float(common[lap]), **kw))
+            lp = make_lap(code, lap, rng, common_noise=float(common[lap]), **kw)
+            lp["stint"] = 1 + int(lap > pit1) + int(lap > pit2)
+            laps.append(lp)
     return laps
 
 
 DRIVERS = {f"D{i:02d}": {"pace": 1.0 + 0.004 * i} for i in range(10)}
+SMALL_DRIVERS = dict(list(DRIVERS.items())[:8])        # the fewest drivers a window-null calibration accepts

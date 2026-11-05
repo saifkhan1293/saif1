@@ -54,18 +54,18 @@ def _intensity(magnitude: float, threshold: float) -> float:
     return round(0.25 + 0.75 * min(1.0, (magnitude - threshold) / (3.0 * threshold)), 3)
 
 
-def threshold_for_k(block: dict, k: int) -> Optional[float]:
-    """The threshold at k common laps from a persisted calibration block: the SOLVED threshold (table up to its kmax, the fitted curve
-    beyond it but never above the table's last value). Same rule as analysis/minisectors.threshold_for_k (a test asserts they agree).
+def threshold_for_k(kind_block: dict, k: int) -> Optional[float]:
+    """The threshold at k common laps: the table the kind's calibration names as `primary_solver` (the run-bootstrap table): table lookup up to its
+    kmax, the fitted curve beyond it but never above the table's last value. Same rule as analysis/minisectors.threshold_for_k (a test asserts they agree).
     No scaling factor is applied."""
-    solved = block.get("solved")
-    if not solved or not solved.get("feasible") or k < MIN_COMMON_LAPS:
+    table_block = (kind_block.get("tables") or {}).get(kind_block.get("primary_solver"))
+    if not table_block or not table_block.get("feasible") or k < MIN_COMMON_LAPS:
         return None
-    table = {int(a): b for a, b in solved["table"].items()}
-    kmax = solved["kmax"]
+    table = {int(a): b for a, b in table_block["table"].items()}
+    kmax = table_block["kmax"]
     if k <= kmax:
         return table[k]
-    ext = solved.get("extension")
+    ext = table_block.get("extension")
     return table[kmax] if ext is None else min(table[kmax], (ext["a"] / k + ext["c"]) ** 0.5)
 
 
@@ -148,20 +148,34 @@ def _headline_sentence(first: str, second: str, k: int, summed: float, lap_diff:
             f"(the median lap-time difference is {_fmt(lap_diff)} s). {n} of {SEGMENTS} segments are distinguishable.")
 
 
+METHOD_TEXT = {
+    "run_bootstrap": ("run_bootstrap: the threshold whose rate is 5% (the target) in a world that resamples whole stint-runs of a pair's common laps from the session's own pairs; a "
+                      "statement about that world, not a guarantee for real pairs. The stint labels enter the calibration of a pooled table (a function of the common-lap count alone), "
+                      "never an individual pair's threshold."),
+}
+
+
 def _calibration_summary(doc: dict, kind: str) -> dict:
     c = doc["calibration"][kind]
-    solved = c.get("solved") or {}
-    if not solved.get("feasible"):
-        return {"feasible": False, "threshold_method": "solved"}
-    out = {"feasible": True, "threshold_method": "solved: the threshold whose rate in the known-truth world is 5% (the target; a statement about that world, not a guarantee for real pairs)",
-           "solved": {"world": solved["world"], "populations": solved["populations"], "min_population_laps": solved["min_population_laps"], "draws": solved["draws"],
-                      "kmax": solved["kmax"], "extension": solved.get("extension"), "autocorrelation": solved.get("autocorrelation")},
+    primary = c.get("primary_solver")
+    tables = c.get("tables") or {}
+    served = tables.get(primary) or {}
+    if not served.get("feasible"):
+        return {"feasible": False, "primary_solver": primary}
+    block = tables.get("block_bootstrap") or {}
+    aligned = tables.get("run_aligned") or {}
+    out = {"feasible": True, "primary_solver": primary,
+           "served_table": {"solver": served.get("solver"), "kmax": served["kmax"], "extension": served.get("extension"), "world": served.get("world"),
+                            "populations": served.get("populations"), "min_population_laps": served.get("min_population_laps"), "draws": served.get("draws")},
+           "threshold_method": METHOD_TEXT.get(primary, str(primary)),
+           "serial_correlation": c.get("serial_correlation"), "dependence_structure": c.get("dependence_structure"),
+           "run_aligned": {"length_distribution": aligned.get("length_distribution"), "length_scale_sensitivity": aligned.get("length_scale_sensitivity")} if aligned.get("feasible") else None,
+           "block": {"L": (block.get("block_selection") or {}).get("L"), "L_acf": (block.get("block_selection") or {}).get("L_acf"), "L_run": (block.get("block_selection") or {}).get("L_run"),
+                     "sensitivity": block.get("sensitivity"), "rule": (block.get("block_selection") or {}).get("rule")} if block.get("feasible") else None,
            "validation": c.get("validation"), "common_mode_factor": c.get("common_mode_factor"), "common_mode_diagnostic": c.get("common_mode_diagnostic"),
-           "target_false_positive_rate": doc["calibration"]["target_false_positive_rate"]}
-    if c.get("feasible"):
-        out["window_null_cross_check"] = {"kmax": c["kmax"], "extension": c.get("extension"), "null_drivers_at_kmax": c["null_drivers_by_k"][str(c["kmax"])],
-                                          "null_values_at_kmax": c["null_values_by_k"][str(c["kmax"])], "bootstrap_95_at_kmax": c["bootstrap_95_at_kmax"],
-                                          "measured_rates": c.get("window_cross_check")}
+           "target_false_positive_rate": doc["calibration"]["target_false_positive_rate"],
+           "cross_checks": {name: {"solver": name, "kmax": (tables.get(name) or {}).get("kmax"), "measured_rates": (c.get("cross_check_validation") or {}).get(name)}
+                            for name in ("run_aligned", "block_bootstrap", "iid", "window_null") if name != primary and (tables.get(name) or {}).get("feasible")}}
     return out
 
 
@@ -276,8 +290,9 @@ def _notes(k: int, line: dict, doc: dict) -> list[str]:
         notes.append("The two measures of the lap disagree in sign, so no direction is given for the headline. Individual segments are still compared above.")
     if k < FEW_LAPS:
         notes.append(_few_laps_note(k))
-    notes.append("A segment is distinguishable when the difference between the two drivers' median times exceeds a noise threshold calibrated on this session "
-                 "(one driver's own laps split into two sets, alternating laps). The target is 5% of segments flagged when there is no real difference; for real pairs that is an estimate with a stated bias, not a guarantee - see calibration.validation.")
+    notes.append("A segment is distinguishable when the difference between the two drivers' median times exceeds a noise threshold solved on this session "
+                 "by resampling whole stint-runs of the pair's laps (so that the level, drift and correlation within a stint are carried). The target is 5% of segments flagged when there is no real "
+                 "difference; for real pairs that is an estimate with a stated bias, not a guarantee, and the instruments that estimate it assume laps are exchangeable - see calibration.")
     return notes
 
 
