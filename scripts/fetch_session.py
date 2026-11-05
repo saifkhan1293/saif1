@@ -192,11 +192,13 @@ def main(argv=None) -> int:
     import fastf1  # noqa: PLC0415
     import fastf1._api as api  # noqa: PLC0415
     import requests  # noqa: PLC0415
-    from fastf1.exceptions import F1AuthError  # noqa: PLC0415
-    from fastf1.internals.f1account import token_manager  # noqa: PLC0415
 
+    # The guard comes BEFORE the 3.9-only imports below: under 3.8.3 they raise ImportError (the auth module was renamed f1auth -> f1account in 3.9).
     if not fastf1.__version__.startswith("3.9"):
         return _fail(f"this must run under FastF1 3.9.x (a separate fetch venv), not {fastf1.__version__}; the project venv stays on the pinned 3.8.3", 2)
+
+    from fastf1.exceptions import F1AuthError  # noqa: PLC0415
+    from fastf1.internals.f1account import token_manager  # noqa: PLC0415
 
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_dir = Path(args.staging_dir) / f"{args.year}_R{args.round_number:02d}_{args.session}_{stamp}"

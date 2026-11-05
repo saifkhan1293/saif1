@@ -150,3 +150,28 @@ def test_the_interpreter_comes_from_the_main_checkout_unless_overridden_and_a_ba
     assert fs.resolve_verify_python(wt, mroot, environ={}) == own                       # this checkout's own venv wins
     assert fs.resolve_verify_python(wt, mroot, environ={"SAIF1_PYTHON": str(tmp_path / "nope.exe")}) is None
     assert fs.resolve_verify_python(wt, mroot, environ={"SAIF1_PYTHON": str(py)}) == py
+
+
+def _project_python():
+    """The project venv's interpreter, resolved the way the script resolves it (SAIF1_PYTHON, then .venv / venv here, then in the main checkout)."""
+    return fs.resolve_verify_python(ROOT, fs.main_checkout_root(ROOT))
+
+
+def test_under_the_project_fastf1_the_script_refuses_with_the_clear_message_not_an_import_traceback(tmp_path):
+    """The version guard must fire BEFORE any import that exists only in FastF1 3.9.x (F1AuthError, f1account). Asserting the absence of a traceback is the point:
+    the old ordering also exited non-zero, with an ImportError."""
+    import subprocess
+    py = _project_python()
+    if py is None:
+        pytest.skip("no project interpreter found")
+    version = subprocess.run([str(py), "-c", "import fastf1; print(fastf1.__version__)"], capture_output=True, text=True, timeout=120).stdout.strip()
+    if version.startswith("3.9"):
+        pytest.skip(f"the resolved interpreter has FastF1 {version}; this test needs the pinned project one")
+    staging = tmp_path / "staging"
+    r = subprocess.run([str(py), str(ROOT / "scripts" / "fetch_session.py"), "--year", "2024", "--round", "21", "--session", "R", "--dry-run", "--staging-dir", str(staging)],
+                       capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    out = r.stdout + r.stderr
+    assert r.returncode != 0
+    assert "this must run under FastF1 3.9.x" in out and version in out
+    assert "Traceback" not in out and "ImportError" not in out and "ModuleNotFoundError" not in out
+    assert not staging.exists() or not any(staging.iterdir())         # nothing reached the probe, so nothing was staged and no request was made
