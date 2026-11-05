@@ -675,7 +675,7 @@ Air/track temperature and humidity are recorded as **descriptive ranges only**. 
 
 **What it is.** A 25-segment map of where each requested driver's race went on the circuit: for each segment, each driver's median time over the laps the drivers **both ran**, whether the difference clears a noise threshold, and the geometry to draw it. **It describes where a race went. It never says who was faster**, and it carries no ranking, no share or percentage of segments, and no "segments won". Every methodology judgement (which laps, the thresholds, what direction the headline may assert, the colour intensity) is made in Python; a client only draws and prints what it is handed.
 
-**Availability.** Only sessions whose raw telemetry was fetched have a profile file (`data/profiles/*.minisectors.json`; today 2024 China R, 2025 Monaco R, 2026 United States R). For any other persisted session the response is `200` with `"available": false, "unavailable_reason": "minisectors_not_persisted"`, `"segments": []`, `"pairs": []`, `"headline": null` (the same vocabulary as the `speed` block of `/compare`). A session that is not persisted at all is `404` `session_not_persisted`.
+**Availability.** Only sessions whose raw telemetry was fetched have a profile file (`data/profiles/*.minisectors.json`; today 2024 China R, 2025 Monaco R, 2026 United States R, 2026 Mexico City R). For any other persisted session the response is `200` with `"available": false, "unavailable_reason": "minisectors_not_persisted"`, `"segments": []`, `"pairs": []`, `"headline": null` (the same vocabulary as the `speed` block of `/compare`). A session that is not persisted at all is `404` `session_not_persisted`.
 
 **Query.** `driver_a`, `driver_b` required; `driver_c` optional (two or three drivers). Codes are upper-cased. A stray parameter (a `driver_d`, a `lap`), a repeated driver, or too few drivers is `422`, never silently ignored. An unknown driver is `404` `{"status":"no_data","reason":"driver_not_in_session","driver":"ZZZ"}`; a driver with no usable laps is `driver_did_not_run`. A malformed profile file is `500` `{"status":"profile_unreadable"}`, never a wrong map.
 
@@ -714,19 +714,22 @@ Air/track temperature and humidity are recorded as **descriptive ranges only**. 
 - China 2024: 3.5% / 4.5%, 3.0% / 3.8%, 2.3% / 3.0%
 - Monaco 2025: (none with 10-19 laps), 2.4% / 3.1%, 2.9% / 3.6%
 - United States 2026: 3.7% / 4.9%, 4.1% / 5.0%, 2.6% / 3.3%
+- Mexico City 2026: (none with 10-19 laps), 2.9% / 3.5%, 3.3% / 3.7%
 Triples:
 - China 2024: 3.2% / 4.7%, 2.4% / 3.2%, 2.0% / 2.8%
 - Monaco 2025: (none with 10-19 laps), 2.5% / 3.6%, 2.8% / 3.8%
 - United States 2026: 2.7% / 3.7%, 2.6% / 3.1%, 1.8% / 2.8%
+- Mexico City 2026: (none with 10-19 laps), 2.9% / 3.9%, 3.2% / 3.8%
 The estimates are at or below the 5% target in every bin (1.8-5.0%), most below it. **These figures cannot see serial correlation** (next paragraph), so they are likely to understate the true rate. The window-null cross-check on the same pairs and triples reads:
 - China 2024: pairs 4.9% / 6.2%, 2.6% / 3.4%, 1.9% / 2.5%; triples 6.4% / 8.7%, 6.1% / 7.4%, 5.6% / 6.7%
 - Monaco 2025: pairs (none with 10-19 laps), 4.9% / 6.3%, 5.4% / 6.4%; triples (none with 10-19 laps), 9.7% / 11.3%, 5.4% / 6.6%
 - United States 2026: pairs 6.3% / 7.9%, 6.5% / 7.6%, 3.9% / 4.8%; triples 5.7% / 7.3%, 6.7% / 7.7%, 5.2% / 7.2%
+- Mexico City 2026: pairs (none with 10-19 laps), 6.0% / 7.1%, 6.5% / 7.1%; triples (none with 10-19 laps), 2.8% / 3.8%, 2.6% / 3.1%
 
 **Known biases of the solved thresholds - disclosed, not corrected.**
-- **Serial correlation (the iid world discards it; the direction is permissive).** The lag-1 autocorrelation of a pair's paired per-lap differences is positive: median China 2024 0.10 (pairs) / 0.21 (triples); Monaco 2025 0.17 (pairs) / 0.27 (triples); United States 2026 0.10 (pairs) / 0.18 (triples). Correlated laps carry less independent information than are counted, so an iid threshold is too low. As a size indication only, re-solving with resampled 5-lap blocks of consecutive laps (not shipped) raises the pair threshold by about 9-13% at China and the United States and about 25% at Monaco, and the triple threshold by 5-15% and about 24%; a threshold 10-25% too low corresponds to a true rate of roughly 7-9% where the estimate says 5%. Monaco is the most affected.
+- **Serial correlation (the iid world discards it; the direction is permissive).** The lag-1 autocorrelation of a pair's paired per-lap differences is positive: median China 2024 0.10 (pairs) / 0.21 (triples); Monaco 2025 0.17 (pairs) / 0.27 (triples); United States 2026 0.10 (pairs) / 0.18 (triples); Mexico City 2026 0.20 (pairs) / 0.28 (triples). Correlated laps carry less independent information than are counted, so an iid threshold is too low. As a size indication only, re-solving with resampled 5-lap blocks of consecutive laps (not shipped) raises the pair threshold by about 9-13% at China and the United States, 17-23% at Mexico City and about 25% at Monaco, and the triple threshold by 5-15%, 20-23% and about 24% respectively; a threshold 10-25% too low corresponds to a true rate of roughly 7-9% where the estimate says 5%. Monaco is the most affected.
 - **Pairs are pooled.** One threshold per session realises the target averaged over the session's pairs, so a pair quieter than average is held to a stricter standard and a noisier pair to a looser one. (True of the window null as well.)
-- **China's table is the thinner one.** It rests on populations of 30-42 common laps where Monaco's and the United States' rest on up to 78 and 49.
+- **China's table is the thinner one.** It rests on populations of 30-42 common laps where Monaco's, the United States' and Mexico City's rest on up to 78, 49 and 48.
 - **Skew and symmetry.** Solving on the raw residuals gives a threshold 2-15% higher than solving on symmetrised ones at every lap count (it is never lower), so assuming symmetry would have been the more permissive choice.
 
 **`full_throttle`** - the share of lap time at throttle >= 98 percent, per driver over the common laps (`per_driver_whole_lap_share`), with `lap_to_lap_p95_share` (how far one driver's laps vary) and `sensitivity` (the session median share at thresholds 90 / 95 / 98 / 99). Heavy braking and a cornering residual were measured and are **not** offered: their definition-dependence was too large to defend.
