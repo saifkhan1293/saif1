@@ -36,7 +36,7 @@ from typing import Optional
 
 from saif1.config import PROJECT_ROOT, slugify
 
-SCHEMA_VERSION = "1.3"
+SCHEMA_VERSION = "1.4"
 DEFAULT_PROFILES_DIR = PROJECT_ROOT / "data" / "profiles"
 SEGMENTS = 25
 DURATION_DECIMALS = 7

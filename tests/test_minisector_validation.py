@@ -158,7 +158,7 @@ def test_the_persisted_files_record_instrument_readings_inside_the_stated_tolera
         cal = json.loads(Path(path).read_text(encoding="utf-8"))["calibration"]
         for kind, ld_range in (("pair", PAIR_LAP_DIFFERENCE_RANGE), ("triple", TRIPLE_LAP_DIFFERENCE_RANGE)):
             block = cal[kind]
-            if not block["tables"]["block_bootstrap"].get("feasible"):
+            if not block["tables"]["run_bootstrap"].get("feasible"):
                 continue
             for k, row in block["validation"]["known_truth_bias"]["by_k"].items():
                 assert ld_range[0] - 0.01 <= row[mv.LAP_DIFFERENCE] - row["truth"] <= ld_range[1] + 0.01, (path, kind, k, row)
@@ -216,3 +216,96 @@ def test_no_persisted_file_or_contract_sentence_claims_five_percent_by_construct
     assert "by construction" not in section
     for path, doc in _profiles():
         assert "by construction" not in json.dumps(doc["calibration"]).lower(), path
+
+
+# ------------------------------------------------------------------------------------- the per-circuit bound on the block correction
+def test_correction_bound_formula_properties():
+    from saif1.analysis.minisector_validation import correction_bound
+    assert correction_bound(0.0, 10, 0.0) == pytest.approx(1.0)
+    assert correction_bound(0.05, 10, 0.1) < correction_bound(0.10, 10, 0.1) < correction_bound(0.10, 10, 0.3)
+    assert correction_bound(0.05, 5, 0.1) < correction_bound(0.05, 11, 0.1)
+    assert correction_bound(0.04, 8, 0.056) == pytest.approx((0.04 * 8 + 0.96 * 1.056 / 0.944) ** 0.5)
+
+
+def _planted_pairs(rng, n_pairs=60, level=0.0, phi=0.0, drift=0.0, n=45):
+    from saif1.analysis import minisector_worlds as w
+    pops = []
+    for _ in range(n_pairs):
+        rid = w._partition(rng, n)
+        R = rid.max() + 1
+        C = np.sqrt(level) * rng.standard_normal((R, 25))[rid] if level else np.zeros((n, 25))
+        if drift:
+            sl = np.sqrt(3 * drift) * rng.standard_normal((R, 25))
+            for j in range(R):
+                m = rid == j
+                C[m] += sl[j][None, :] * (np.linspace(-1, 1, int(m.sum())) if m.sum() > 1 else np.zeros(1))[:, None]
+        noise = w._ar(rng, 25, n, phi).T if phi else rng.standard_normal((n, 25))
+        C = C + np.sqrt(1 - level - drift) * noise
+        pops.append((C - np.median(C, axis=0), rid))
+    return pops
+
+
+@pytest.mark.parametrize("planted", [0.04, 0.08, 0.12, 0.15, 0.25])
+def test_the_level_share_estimator_recovers_a_planted_share(planted):
+    """THE ESTIMATOR IS VALIDATED AGAINST PLANTED TRUTH before any output of it is quoted. (The first estimator, a median SSB/SST minus a shuffle
+    expectation, read 0.15 as 0.056 and put the real circuits wrongly outside the level-shift regime.)"""
+    from saif1.analysis import minisector_validation as mv
+    s = mv.stint_structure(_planted_pairs(np.random.default_rng(8), level=planted))
+    assert abs(s["level_share"]["estimate"] - planted) < 0.02, (planted, s["level_share"])
+
+
+def test_the_level_share_estimator_reads_near_zero_when_there_is_no_level_shift():
+    from saif1.analysis import minisector_validation as mv
+    assert mv.stint_structure(_planted_pairs(np.random.default_rng(9)))["level_share"]["estimate"] < 0.02
+
+
+@pytest.mark.parametrize("phi", [0.06, 0.14, 0.25])
+def test_the_within_run_correlation_estimator_reads_about_four_fifths_of_a_planted_ar_coefficient(phi):
+    from saif1.analysis import minisector_validation as mv
+    s = mv.stint_structure(_planted_pairs(np.random.default_rng(5), phi=phi))
+    assert 0.6 * phi <= s["within_run_lag1"]["excess"] <= 1.0 * phi, (phi, s["within_run_lag1"])
+
+
+@pytest.mark.parametrize("planted", [0.03, 0.06, 0.10])
+def test_the_within_run_drift_estimator_recovers_a_planted_drift_share(planted):
+    from saif1.analysis import minisector_validation as mv
+    s = mv.stint_structure(_planted_pairs(np.random.default_rng(3), drift=planted))
+    assert abs(s["drift_share_excess"] - planted) < 0.02, (planted, s["drift_share_excess"])
+
+
+def test_the_persisted_bound_is_reproducible_from_its_own_inputs_and_drift_is_not_in_it():
+    from saif1.analysis.minisector_validation import correction_bound
+    for path, doc in _profiles():
+        ds = doc["calibration"]["pair"]["dependence_structure"]
+        b = ds["bound"]
+        assert b["formula"] == "sqrt(f*R + (1-f)*(1+r)/(1-r))"
+        assert b["max_block_over_iid"] == pytest.approx(correction_bound(b["f"], b["R"], b["r"]))
+        assert ds["exceeds_bound_by"] == pytest.approx(ds["observed_primary_over_iid"]["median_over_k"] / b["max_block_over_iid"] - 1)
+        assert "drift" in ds["drift_note"].lower() and "drift" not in b["formula"]
+
+
+def test_the_contract_states_each_circuits_bound_and_the_circuit_that_exceeds_it_and_no_detrend_figure():
+    contract = (ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
+    section = contract[contract.index("## Track map (LIVE)"):contract.index("## Ordering guarantees")]
+    over = []
+    for path, doc in _profiles():
+        ds = doc["calibration"]["pair"]["dependence_structure"]
+        assert f"{ds['bound']['max_block_over_iid']:.3f}" in section and f"{ds['observed_primary_over_iid']['median_over_k']:.3f}" in section, path
+        assert f"{100 * ds['exceeds_bound_by']:+.1f}%" in section, path
+        if ds["exceeds_bound_by"] > 0:
+            over.append(doc["session"]["event_name"])
+    assert "sqrt(f*R + (1-f)*(1+r)/(1-r))" in section and "It is an UPPER bound" in section
+    assert (not over) or "exceeds the bound its measured structure allows" in section
+    assert "linear trend over the race" not in section and "1.41 to 1.30" not in section        # the detrend figure rests on a tool that misbehaved at another circuit
+
+
+def test_the_contract_states_the_triple_pair_ratio_ranges_it_computed_from_the_files():
+    contract = (ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
+    docs = [d for _, d in _profiles()]
+    for solver in ("iid", "run_bootstrap"):
+        vals = []
+        for d in docs:
+            kb = d["calibration"]
+            kmax = min(kb["pair"]["tables"][solver]["kmax"], kb["triple"]["tables"][solver]["kmax"])
+            vals += [kb["triple"]["tables"][solver]["table"][str(k)] / kb["pair"]["tables"][solver]["table"][str(k)] for k in range(10, kmax + 1, 4)]
+        assert f"{min(vals):.3f}-{max(vals):.3f} (spread {max(vals) - min(vals):.3f})" in contract, solver

@@ -21,23 +21,25 @@ THE METHOD (settled on three sessions - China 2024, Austin 2026, Monaco 2025; se
   ("summed segment difference over the median lap" - it is NOT the median of the per-lap lap-time differences, which is
   carried beside it as a cross-check; the two differ because a sum of medians is not a median of sums).
 
-  THE THRESHOLD IS SOLVED, PER SESSION AND PER COMMON-LAP COUNT k (method 1.2.0). The session's own pairs (or triples) with at
-  least 30 common laps give a "known-truth world": their RAW centred paired-lap rows, skew kept, drawn iid with replacement.
-  The threshold T(k) is the value whose rate in that world is 5% - the pooled p95 of the method's statistic over k-lap datasets.
-  The 5% is the TARGET and a statement about that world; it is never claimed for real pairs, which can only be ESTIMATED by
-  independent instruments (analysis/minisector_validation.py). Triples use the top-two-of-three statistic, which is never
-  negative and biased upward, so a triple has its own threshold. The solve is seeded and deterministic. It replaced a
-  window-null calibration (method 1.0-1.1) that measured 1.1-1.3x too lenient for triples; that null is KEPT, persisted as an
-  independent cross-check with its own measured rates (one driver's laps dealt alternately to pseudo-drivers inside windows
-  of consecutive laps; its table runs to half a driver's laps, then follows a fitted curve).
-  KNOWN BIASES OF THE SOLVED WORLD, DISCLOSED NOT FIXED: it resamples laps independently, so it discards serial correlation
-  (positive correlation means fewer independent laps than counted, so the threshold is too permissive; the lag-1
-  autocorrelation is measured and persisted); and one threshold per session realises the target averaged over the session's
-  pairs, so a pair quieter than average is held to a stricter standard and a noisier pair to a looser one.
-  NO COMMON-MODE FACTOR IS APPLIED: var(A-B) / (var(A) + var(B)) (0.85-0.89 on the circuits measured) is a persisted diagnostic.
-  THE REALISED RATE of real pairs cannot be observed; it is ESTIMATED at each pair's own common-lap count by two
-  instruments with stated biases (analysis/minisector_validation.py), whose bias is itself measured against a world with a
-  known answer. They are estimates, not a bracket, and assume exchangeable laps.
+  THE THRESHOLD IS SOLVED, PER SESSION AND PER COMMON-LAP COUNT k (method 1.4.0). The session's own pairs (or triples) with at
+  least 30 common laps give a "known-truth world": their RAW centred paired-lap rows, skew kept. The threshold T(k) is the value
+  whose rate in that world is 5% - the pooled p95 of the method's statistic over k-lap datasets. The 5% is the TARGET and a
+  statement about that world; it is never claimed for real pairs, which can only be ESTIMATED by instruments that assume
+  exchangeable laps (analysis/minisector_validation.py). Triples use the top-two-of-three statistic, which is never negative
+  and biased upward, so a triple has its own threshold. Everything is seeded and deterministic.
+  HOW THE WORLD RESAMPLES IS THE METHOD. Real lap sequences are NOT exchangeable: a stint-run carries a level (12-16% of the
+  variance at three circuits, measured with a validated variance-components estimator), a drift and short-memory correlation.
+  Resampling single laps (iid) realises 11-19% in worlds with that structure; fixed-length blocks 6-14% (a block straddles
+  run boundaries and averages the level shift away, whatever L); resampling WHOLE STINT-RUNS of a pair's common laps realises
+  6-8% and is the PRIMARY. The stint labels enter the CALIBRATION of a pooled table (a function of k alone, solved from all the
+  session's pairs), never an individual pair's threshold. run_aligned (blocks starting at a run boundary, lengths from the
+  session's run-length distribution), block_bootstrap, iid and window_null are persisted as cross-checks with their own rates.
+  A pre-registered rule (adopt run_aligned iff its mean true rate over seven worlds and seven seeds is <= 7.5% everywhere)
+  FAILED on the pure level-shift world (8.3%), so the pooled run bootstrap is the primary, with its over-target range disclosed.
+  NO COMMON-MODE FACTOR IS APPLIED: var(A-B) / (var(A) + var(B)) is a persisted diagnostic.
+  THE REALISED RATE of real pairs cannot be observed; it is ESTIMATED at each pair's own common-lap count by two instruments
+  with stated biases, whose bias is itself measured against a world with a known answer. They are estimates, not a bracket,
+  and assume exchangeable laps - so they cannot see the structure the primary corrects.
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ import numpy as np
 from saif1.analysis import minisector_validation as mv
 from saif1.exceptions import MinisectorReconciliationError
 
-MINISECTOR_METHOD_VERSION = "1.3.0"
+MINISECTOR_METHOD_VERSION = "1.4.0"
 SEGMENTS = 25
 MIN_COMMON_LAPS = 10                       # below this there is not enough to build a null from at all
 FULL_THROTTLE_THRESHOLD = 98.0             # percent; see the throttle sensitivity block
@@ -314,8 +316,8 @@ def table_threshold_for_k(kind_block: dict, solver: str, k: int) -> Optional[flo
 
 
 def threshold_for_k(kind_block: dict, k: int) -> Optional[float]:
-    """The threshold the map USES at k common laps: the table named by the kind's `primary_solver` (the block-bootstrap table). No scaling factor."""
-    return table_threshold_for_k(kind_block, kind_block.get("primary_solver", "block_bootstrap"), k)
+    """The threshold the map USES at k common laps: the table named by the kind's `primary_solver` (the run-bootstrap table). No scaling factor."""
+    return table_threshold_for_k(kind_block, kind_block.get("primary_solver", "run_bootstrap"), k)
 
 
 def window_threshold_for_k(kind_block: dict, k: int) -> Optional[float]:
@@ -361,14 +363,16 @@ def stints_by_driver(profiles: list[dict], policy: str = MAP_POLICY) -> dict[str
 
 
 def calibrate(profiles: list[dict]) -> dict:
-    """The session's persisted calibration (method 1.3.0). Per kind (pair, triple) FOUR threshold tables, each named by its `solver`:
-      block_bootstrap  PRIMARY. The T whose rate is 5% in a known-truth world that resamples circular blocks of L consecutive common laps from the
-                       session's own raw centred paired-lap rows. L = max(95%-mass autocorrelation lag + 1, median stint-run length), per session.
-      iid              cross-check: the same world resampling single laps (discards serial correlation; too permissive when laps are correlated).
-      run_bootstrap    cross-check: whole stint-runs resampled (uses stint labels, which may NOT enter the shipped threshold).
+    """The session's persisted calibration (method 1.4.0). Per kind (pair, triple) FIVE threshold tables, each naming its `solver`:
+      run_bootstrap    PRIMARY. The T whose rate is 5% in a known-truth world that resamples WHOLE STINT-RUNS of a pair's common laps (with replacement, until k laps are
+                       covered) from the session's own raw centred paired-lap rows. The stint labels enter the CALIBRATION of this pooled table (a function of k alone,
+                       solved from all of the session's pairs at once) - never an individual pair's threshold.
+      run_aligned      cross-check: blocks that start at a run boundary of the series with lengths drawn from the session's pooled run-length distribution.
+      block_bootstrap  cross-check: circular blocks of a fixed per-session length L (the rule in select_block_length).
+      iid              cross-check: single laps resampled (ignores serial structure; too permissive).
       window_null      cross-check: one driver's laps dealt alternately to pseudo-drivers inside windows of consecutive laps.
-    The API reads the table named by `primary_solver`. Each table's realised rate on the real pairs/triples is ESTIMATED by instruments that assume
-    exchangeable laps, so they cannot see the serial correlation the primary corrects; the 5% is a TARGET, never claimed for real pairs. No scaling factor."""
+    The API reads the table named by `primary_solver`. Each table's realised rate on the real pairs/triples is ESTIMATED by instruments that assume exchangeable laps,
+    so they cannot see the serial structure the primary corrects; the 5% is a TARGET, never claimed for real pairs. No scaling factor."""
     matrices = driver_matrices(profiles)
     per_driver = laps_by_driver(profiles)
     stints = stints_by_driver(profiles)
@@ -382,19 +386,40 @@ def calibrate(profiles: list[dict]) -> dict:
         if window["feasible"]:
             window["extension"] = fit_extension({int(k): v for k, v in window["table"].items()})
         pops_runs = mv.populations_with_runs(per_driver, stints, kind)
+        structure = serial = None
         if len(pops_runs) >= 5:
             selection = mv.select_block_length(pops_runs, kind)
             block = mv.scheme_table(per_driver, stints, kind, "block_bootstrap", selection["L"], pops_runs=pops_runs)
-            block.update(role="primary", block_selection=selection, sensitivity=mv.block_sensitivity(pops_runs, kind, selection["L"], block["table"]),
-                         autocorrelation=mv.lag1_autocorrelation([p for p, _ in pops_runs], kind))
+            block.update(block_selection=selection, sensitivity=mv.block_sensitivity(pops_runs, kind, selection["L"], block["table"]))
             iid = mv.scheme_table(per_driver, stints, kind, "iid", pops_runs=pops_runs)
             runb = mv.scheme_table(per_driver, stints, kind, "run_bootstrap", pops_runs=pops_runs)
+            aligned = mv.scheme_table(per_driver, stints, kind, "run_aligned", pops_runs=pops_runs)
+            serial = mv.lag1_autocorrelation([p for p, _ in pops_runs], kind)
+            if kind == "pair":
+                structure = mv.stint_structure(pops_runs)
+                if structure is not None:
+                    ks = list(range(10, min(runb["kmax"], iid["kmax"], block["kmax"]) + 1))
+                    ratio = lambda t: float(np.median([t["table"][str(k)] / iid["table"][str(k)] for k in ks]))
+                    structure["observed_primary_over_iid"] = {"solver": "run_bootstrap", "median_over_k": ratio(runb),
+                                                              "at_k": {str(k): runb["table"][str(k)] / iid["table"][str(k)] for k in (10, 20, 30, 40) if k in ks}}
+                    structure["observed_block_over_iid"] = {"solver": "block_bootstrap", "median_over_k": ratio(block)}
+                    structure["observed_run_aligned_over_iid"] = {"solver": "run_aligned", "median_over_k": ratio(aligned)}
+                    structure["exceeds_bound_by"] = structure["observed_primary_over_iid"]["median_over_k"] / structure["bound"]["max_block_over_iid"] - 1.0
+                    structure["window_variance_diagnostic"] = mv.window_variance_diagnostic(pops_runs, selection["L"])
         else:
-            block = {"solver": "block_bootstrap", "role": "primary", "feasible": False, "populations": len(pops_runs)}
+            block = {"solver": "block_bootstrap", "feasible": False, "populations": len(pops_runs)}
             iid = {"solver": "iid", "feasible": False}
-            runb = {"solver": "run_bootstrap", "feasible": False}
-        iid["role"] = runb["role"] = "cross_check"
-        kb = {"primary_solver": "block_bootstrap", "tables": {"block_bootstrap": block, "iid": iid, "run_bootstrap": runb, "window_null": window}, "common_mode_factor": 1.0}
+            runb = {"solver": "run_bootstrap", "feasible": False, "populations": len(pops_runs)}
+            aligned = {"solver": "run_aligned", "feasible": False}
+        runb["role"] = "primary"
+        for t in (block, iid, aligned):
+            t["role"] = "cross_check"
+        kb = {"primary_solver": "run_bootstrap", "common_mode_factor": 1.0,
+              "tables": {"run_bootstrap": runb, "run_aligned": aligned, "block_bootstrap": block, "iid": iid, "window_null": window}}
+        if serial is not None:
+            kb["serial_correlation"] = serial
+        if structure is not None:
+            kb["dependence_structure"] = structure
         if kind == "pair" and window["feasible"]:
             diag = common_mode_factor(per_driver)
             kb["common_mode_diagnostic"] = {"median_variance_ratio": diag["median_variance_ratio"], "implied_sd_factor": diag["factor"], "pairs": diag["pairs"],
@@ -408,16 +433,16 @@ def calibrate(profiles: list[dict]) -> dict:
     of = lambda kb, solver: (lambda k: table_threshold_for_k(kb, solver, k))
     bias = mv.instrument_bias_table(per_driver, primary(kinds["pair"][0]), primary(kinds["triple"][0]))
     for kind, (kb, noun) in kinds.items():
-        block = kb["tables"]["block_bootstrap"]
+        prim = kb["tables"]["run_bootstrap"]
         rates = mv.pair_rates if kind == "pair" else mv.triple_rates
-        if block.get("feasible"):
-            res = rates(per_driver, primary(kb), VALIDATION_BINS, *( [block["kmax"]] if kind == "pair" else [] ))
-            kb["validation"] = {**meta, "solver": "block_bootstrap", "bins": res["bins"],
+        if prim.get("feasible"):
+            res = rates(per_driver, primary(kb), VALIDATION_BINS, *([prim["kmax"]] if kind == "pair" else []))
+            kb["validation"] = {**meta, "solver": "run_bootstrap", "bins": res["bins"],
                                 "known_truth_bias": {"by_k": bias[kind + "s_by_k"], "populations": bias[kind + "_populations"], "population_min_laps": bias["min_population_laps"],
-                                                     "note": ("the known-truth world here is the iid one (no serial correlation), so the block-bootstrap thresholds read BELOW the 5% target in it; "
+                                                     "note": ("the known-truth world here is the iid one (no serial correlation), so the primary thresholds read BELOW the 5% target in it; "
                                                               "these rows measure the INSTRUMENTS' bias against that world, not the threshold")}}
         cross = {}
-        for solver in ("iid", "run_bootstrap", "window_null"):
+        for solver in ("run_aligned", "block_bootstrap", "iid", "window_null"):
             tb = kb["tables"][solver]
             if not tb.get("feasible"):
                 continue
@@ -429,7 +454,7 @@ def calibrate(profiles: list[dict]) -> dict:
                 cross[solver] = {"bins": mv.triple_rates(per_driver, of(kb, solver), VALIDATION_BINS)["bins"]}
         kb["cross_check_validation"] = cross
     return {"segments": SEGMENTS, "min_common_laps": MIN_COMMON_LAPS, "policy": MAP_POLICY, "target_false_positive_rate": 0.05,
-            "threshold_method": "block_bootstrap", "pair": kinds["pair"][0], "triple": kinds["triple"][0]}
+            "threshold_method": "run_bootstrap", "pair": kinds["pair"][0], "triple": kinds["triple"][0]}
 
 
 def throttle_summary(profiles: list[dict], policy: str = MAP_POLICY) -> dict:

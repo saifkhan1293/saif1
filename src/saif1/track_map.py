@@ -55,7 +55,7 @@ def _intensity(magnitude: float, threshold: float) -> float:
 
 
 def threshold_for_k(kind_block: dict, k: int) -> Optional[float]:
-    """The threshold at k common laps: the table the kind's calibration names as `primary_solver` (the block-bootstrap table): table lookup up to its
+    """The threshold at k common laps: the table the kind's calibration names as `primary_solver` (the run-bootstrap table): table lookup up to its
     kmax, the fitted curve beyond it but never above the table's last value. Same rule as analysis/minisectors.threshold_for_k (a test asserts they agree).
     No scaling factor is applied."""
     table_block = (kind_block.get("tables") or {}).get(kind_block.get("primary_solver"))
@@ -148,25 +148,34 @@ def _headline_sentence(first: str, second: str, k: int, summed: float, lap_diff:
             f"(the median lap-time difference is {_fmt(lap_diff)} s). {n} of {SEGMENTS} segments are distinguishable.")
 
 
+METHOD_TEXT = {
+    "run_bootstrap": ("run_bootstrap: the threshold whose rate is 5% (the target) in a world that resamples whole stint-runs of a pair's common laps from the session's own pairs; a "
+                      "statement about that world, not a guarantee for real pairs. The stint labels enter the calibration of a pooled table (a function of the common-lap count alone), "
+                      "never an individual pair's threshold."),
+}
+
+
 def _calibration_summary(doc: dict, kind: str) -> dict:
     c = doc["calibration"][kind]
     primary = c.get("primary_solver")
-    served = (c.get("tables") or {}).get(primary) or {}
+    tables = c.get("tables") or {}
+    served = tables.get(primary) or {}
     if not served.get("feasible"):
         return {"feasible": False, "primary_solver": primary}
-    block = (c["tables"].get("block_bootstrap") or {})
-    sel = block.get("block_selection") or {}
-    out = {"feasible": True, "primary_solver": primary, "served_table": {"solver": served.get("solver"), "kmax": served["kmax"], "extension": served.get("extension")},
-           "threshold_method": ("block_bootstrap: the threshold whose rate is 5% (the target) in a world that resamples circular blocks of consecutive common laps from the "
-                                "session's own pairs; a statement about that world, not a guarantee for real pairs"),
-           "block": {"L": sel.get("L"), "L_acf": sel.get("L_acf"), "L_run": sel.get("L_run"), "cap": sel.get("cap"), "cap_binding": sel.get("cap_binding"),
-                     "politis_white": sel.get("politis_white"), "tension": sel.get("tension"), "rule": sel.get("rule"), "sensitivity": block.get("sensitivity"),
-                     "population_min_laps": block.get("min_population_laps"), "populations": block.get("populations"), "draws": block.get("draws"), "kmax": block.get("kmax"),
-                     "extension": block.get("extension"), "world": block.get("world"), "autocorrelation": block.get("autocorrelation")},
+    block = tables.get("block_bootstrap") or {}
+    aligned = tables.get("run_aligned") or {}
+    out = {"feasible": True, "primary_solver": primary,
+           "served_table": {"solver": served.get("solver"), "kmax": served["kmax"], "extension": served.get("extension"), "world": served.get("world"),
+                            "populations": served.get("populations"), "min_population_laps": served.get("min_population_laps"), "draws": served.get("draws")},
+           "threshold_method": METHOD_TEXT.get(primary, str(primary)),
+           "serial_correlation": c.get("serial_correlation"), "dependence_structure": c.get("dependence_structure"),
+           "run_aligned": {"length_distribution": aligned.get("length_distribution"), "length_scale_sensitivity": aligned.get("length_scale_sensitivity")} if aligned.get("feasible") else None,
+           "block": {"L": (block.get("block_selection") or {}).get("L"), "L_acf": (block.get("block_selection") or {}).get("L_acf"), "L_run": (block.get("block_selection") or {}).get("L_run"),
+                     "sensitivity": block.get("sensitivity"), "rule": (block.get("block_selection") or {}).get("rule")} if block.get("feasible") else None,
            "validation": c.get("validation"), "common_mode_factor": c.get("common_mode_factor"), "common_mode_diagnostic": c.get("common_mode_diagnostic"),
            "target_false_positive_rate": doc["calibration"]["target_false_positive_rate"],
-           "cross_checks": {name: {"solver": name, "kmax": (c["tables"].get(name) or {}).get("kmax"), "measured_rates": (c.get("cross_check_validation") or {}).get(name)}
-                            for name in ("block_bootstrap", "iid", "run_bootstrap", "window_null") if name != primary and (c["tables"].get(name) or {}).get("feasible")}}
+           "cross_checks": {name: {"solver": name, "kmax": (tables.get(name) or {}).get("kmax"), "measured_rates": (c.get("cross_check_validation") or {}).get(name)}
+                            for name in ("run_aligned", "block_bootstrap", "iid", "window_null") if name != primary and (tables.get(name) or {}).get("feasible")}}
     return out
 
 
@@ -282,7 +291,7 @@ def _notes(k: int, line: dict, doc: dict) -> list[str]:
     if k < FEW_LAPS:
         notes.append(_few_laps_note(k))
     notes.append("A segment is distinguishable when the difference between the two drivers' median times exceeds a noise threshold solved on this session "
-                 "by resampling blocks of consecutive laps (so that serial correlation between laps is carried). The target is 5% of segments flagged when there is no real "
+                 "by resampling whole stint-runs of the pair's laps (so that the level, drift and correlation within a stint are carried). The target is 5% of segments flagged when there is no real "
                  "difference; for real pairs that is an estimate with a stated bias, not a guarantee, and the instruments that estimate it assume laps are exchangeable - see calibration.")
     return notes
 

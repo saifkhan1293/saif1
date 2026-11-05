@@ -11,9 +11,9 @@ THE FAMILIES (their parameters come from the measurement of four circuits; see d
   level           a level per stint-run (random, from the empirical run-length distribution) plus independent noise: the shift persists for a whole run.
   hybrid          level per run + a random linear drift within each run + AR(1) noise: the measured mixture (level 4-8%, drift 3-8%, within-run lag-1 0.05-0.14).
 THE PURE LEVEL-SHIFT WORLD IS A CHARACTERISATION CASE, NOT A TOLERANCE CASE: block resampling of fixed length cannot correct a level that persists
-for a whole run (it reads 13-15% where the target is 5%), and a stint-run bootstrap can. It is kept so that behaviour cannot change unnoticed and
-so the contract can name it as a known failure mode with its measured size, and the reason we believe the real data are outside it (the measured
-level-shift excess is 0.04-0.08 of the variance, not 0.15).
+for a whole run (it reads 13-15% where the target is 5%), and a stint-run bootstrap can. IT IS NOT A REMOTE STRESS CASE: with a validated estimator the
+real level share is 0.155 (China), 0.144 (Monaco), 0.119 (United States) and 0.077 (Mexico City), so three of four circuits sit near its 0.15. An earlier
+estimator read 2-3 times too low and wrongly put the real data outside it; the corrected per-circuit worlds below fail the block tolerance for the same reason.
 """
 
 from __future__ import annotations
@@ -31,12 +31,13 @@ WORLDS = {
     "hybrid_measured": {"family": "hybrid", "level": 0.06, "drift": 0.06, "phi": 0.12},
     "level_shift_15": {"family": "level", "level": 0.15},    # CHARACTERISATION: 2-4 times the measured level-shift excess
 }
-# variance shares measured per circuit (level = between-run excess; drift = within-run linear-drift excess scaled to the total; phi = within-run lag-1 excess)
+# variance shares measured per circuit with VALIDATED estimators: level = variance-components share of a level shared by a whole stint-run; drift = within-run
+# linear-drift excess; phi = the measured within-run lag-1 excess divided by 0.8, the recovery factor measured on planted AR worlds
 CIRCUIT_HYBRIDS = {
-    "china": {"family": "hybrid", "level": 0.04, "drift": 0.03, "phi": 0.06},
-    "monaco": {"family": "hybrid", "level": 0.04, "drift": 0.05, "phi": 0.14},
-    "united_states": {"family": "hybrid", "level": 0.04, "drift": 0.025, "phi": 0.05},
-    "mexico": {"family": "hybrid", "level": 0.08, "drift": 0.075, "phi": 0.14},
+    "china": {"family": "hybrid", "level": 0.155, "drift": 0.035, "phi": 0.070},
+    "monaco": {"family": "hybrid", "level": 0.144, "drift": 0.056, "phi": 0.166},
+    "united_states": {"family": "hybrid", "level": 0.119, "drift": 0.028, "phi": 0.075},
+    "mexico": {"family": "hybrid", "level": 0.077, "drift": 0.086, "phi": 0.169},
 }
 
 
@@ -81,11 +82,19 @@ def generate(world: dict, size: int, rng: np.random.Generator, n: int = N):
 
 
 def solve(x: np.ndarray, rids: list, scheme: str, L: int, rng: np.random.Generator, draws: int = 100) -> float:
-    """The threshold solved from ONE realisation per series, pooled: the p95 of |median of an n-lap resample| of the series centred on its own median."""
+    """The threshold solved from ONE realisation per series, pooled: the p95 of |median of an n-lap resample| of the series centred on its own median.
+    Schemes: iid, block_bootstrap (circular blocks of L), run_bootstrap (whole stint-runs), run_aligned (blocks starting at a run boundary, lengths from the pooled
+    run-length distribution of the realisations)."""
     n = x.shape[1]
+    pool = mv.run_length_pool([(s, r) for s, r in zip(x, rids)]) if scheme == "run_aligned" else None
     vals = []
     for s, r in zip(x - np.median(x, axis=1, keepdims=True), rids):
-        idx = mv._run_indices(r, n, rng, draws) if scheme == "run_bootstrap" else mv._indices_c(n, n, rng, draws, 1 if scheme == "iid" else L)
+        if scheme == "run_bootstrap":
+            idx = mv._run_indices(r, n, rng, draws)
+        elif scheme == "run_aligned":
+            idx = mv._aligned_indices(n, n, rng, draws, pool, mv._boundaries(r))
+        else:
+            idx = mv._indices_c(n, n, rng, draws, 1 if scheme == "iid" else L)
         vals.append(np.abs(np.median(s[idx], axis=1)))
     return float(np.percentile(np.concatenate(vals), 95))
 
@@ -103,12 +112,12 @@ def block_length_for(x: np.ndarray, rids: list) -> int:
 
 
 def compare_schemes(world: dict, seed: int, pairs: int = 400, truth: int = 8000) -> dict:
-    """{scheme: (threshold, true rate)} for iid, the rule's block length, and the run bootstrap; plus the rule's L."""
+    """{scheme: (threshold, true rate)} for iid, the rule's block length, the run bootstrap and the run-aligned blocks; plus the rule's L."""
     rng = np.random.default_rng(seed)
     x, rids = generate(world, pairs, rng)
     L = block_length_for(x, rids)
     out = {"L": L}
-    for scheme in ("iid", "block_bootstrap", "run_bootstrap"):
+    for scheme in ("iid", "block_bootstrap", "run_bootstrap", "run_aligned"):
         T = solve(x, rids, scheme, L, rng)
         out[scheme] = (T, true_rate(world, T, np.random.default_rng(seed + 1), truth))
     return out
