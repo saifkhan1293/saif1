@@ -95,6 +95,11 @@ def main(argv=None) -> int:
     print("  derived from (sha256):")
     for f in doc["provenance"]["source_files"]:
         print(f"    {f['sha256']}  {f['path']}")
+    print("\n  numbers that must now appear in docs/api_contract.md (a test requires every bin of every profile file; commit them with this file):")
+    for kind, noun in (("pair", "pairs"), ("triple", "triples")):
+        for source, label in (("validation", "solved"), ("window_cross_check", "window-null cross-check")):
+            cells = ["none" if not b[noun] else f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%" for b in doc["calibration"][kind][source]["bins"]]
+            print(f"    {kind} {label}: " + ", ".join(cells))
     print("\nThe raw telemetry pickles (car_data / position_data) can now be removed BY HAND - after copying the WHOLE cache directory "
           "to a backup (a pickle-only copy does not load). This tool deletes nothing.")
     return 0
