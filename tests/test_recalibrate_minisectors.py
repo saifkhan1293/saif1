@@ -11,7 +11,7 @@ import pytest
 
 from saif1 import minisector_store as store
 from saif1.analysis import minisectors as ms
-from tests.minisector_synth import DRIVERS, make_race
+from tests.minisector_synth import SMALL_DRIVERS, make_race
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("recalibrate_minisectors", ROOT / "scripts" / "recalibrate_minisectors.py")
@@ -24,7 +24,7 @@ SESSION = {"year": 2099, "round_number": 2, "session_type": "R", "event_name": "
 
 @pytest.fixture(scope="module")
 def fresh():
-    return ms.derive_document(make_race(DRIVERS, n_laps=40, seed=3), SESSION, {"fastf1_version": "x"}, store.SCHEMA_VERSION)
+    return ms.derive_document(make_race(SMALL_DRIVERS, n_laps=34, seed=3), SESSION, {"fastf1_version": "x"}, store.SCHEMA_VERSION)
 
 
 def old_file(doc):

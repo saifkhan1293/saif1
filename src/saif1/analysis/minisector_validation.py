@@ -321,7 +321,7 @@ def _fit_extension(table: dict):
         return None
     fit = np.sqrt(a / ks + c)
     return {"form": "sqrt(a/k + c)", "a": float(a), "c": float(c), "fitted_over": [int(ks.min()), int(ks.max())],
-            "max_relative_error": float(np.max(np.abs(fit - np.sqrt(y)) / np.sqrt(y)))}
+            "max_relative_error": float(np.max(np.abs(fit - np.sqrt(y)) / np.maximum(np.sqrt(y), 1e-12)))}
 
 
 def lag1_autocorrelation(populations, kind: str) -> dict:
@@ -357,3 +357,214 @@ def solved_table(per_driver, kind: str) -> dict:
     return {"feasible": True, "world": SOLVE_WORLD, "target": 0.05, "populations": len(pops), "min_population_laps": SOLVE_MIN_LAPS, "draws": SOLVE_DRAWS,
             "kmax": kmax, "table": {str(k): table[k] for k in sorted(table)}, "extension": _fit_extension(table),
             "autocorrelation": lag1_autocorrelation(pops, kind)}
+
+
+# ----------------------------------------------------------------------------------------- BLOCK-BOOTSTRAP solver (method 1.3.0)
+# The iid solve above resamples laps one at a time and so discards the serial structure of real lap sequences. The primary solve
+# resamples CIRCULAR BLOCKS of consecutive common laps of fixed length L (the pair's common-lap order is the series; a block may span a
+# lap that one driver or the other did not run, which is disclosed, not corrected). L is chosen per session by a stated rule from the
+# MEASURED structure: L = max(95%-mass autocorrelation lag + 1, median stint-run length), capped. Stint labels are used only to MEASURE
+# that constant, aggregated over pairs; they never enter an individual pair's resampling. A run-bootstrap (whole stint-runs resampled) is
+# computed as a cross-check only.
+BLOCK_CAP = 15
+ACF_LAGS = 12
+ACF_MASS = 0.95
+BLOCK_SEED = 20261108
+RUN_SEED = 20261109
+SENSITIVITY_KS = (10, 20, 30, 40)
+SOLVERS = ("block_bootstrap", "iid", "run_bootstrap", "window_null")
+BLOCK_RULE = ("L = max(L_acf, L_run), capped at 15. L_acf = 1 + the smallest lag h at which the cumulative positive excess autocorrelation "
+              "(the aggregated median autocorrelation of the paired per-lap differences minus the same for shuffled laps) reaches 95% of its total over lags 1-12. "
+              "L_run = the median stint-run length (a run = consecutive common laps with the same stint of both drivers). Both are measured per session, "
+              "pooled over its pairs (or triples).")
+
+
+def _indices_c(n: int, k: int, rng: np.random.Generator, draws: int, block: int, circular: bool = True) -> np.ndarray:
+    """k lap indices per draw from circular (default) or non-circular blocks of `block` consecutive laps; the last block is truncated to k."""
+    if block <= 1:
+        return rng.integers(0, n, size=(draws, k))
+    block = min(block, k, n)
+    nb = -(-k // block)
+    hi = n if circular else n - block + 1
+    starts = rng.integers(0, max(hi, 1), size=(draws, nb))
+    idx = starts[:, :, None] + np.arange(block)[None, None, :]
+    return (idx % n if circular else idx).reshape(draws, -1)[:, :k]
+
+
+def _run_indices(rid: np.ndarray, k: int, rng: np.random.Generator, draws: int) -> np.ndarray:
+    """k lap indices per draw made by resampling WHOLE stint-runs (consecutive laps of one run) with replacement until k laps are covered."""
+    starts = np.flatnonzero(np.r_[True, rid[1:] != rid[:-1]])
+    lens = np.diff(np.r_[starts, len(rid)])
+    R = len(starts)
+    m = min(k, -(-k // int(lens.min())) + 1)
+    pick = rng.integers(0, R, size=(draws, m))
+    cum = np.cumsum(lens[pick], axis=1)
+    pos = np.arange(k)
+    q = (cum[:, None, :] <= pos[None, :, None]).sum(axis=2)                       # which picked run holds position j
+    q = np.minimum(q, m - 1)
+    prev = np.where(q > 0, np.take_along_axis(cum, np.maximum(q - 1, 0), axis=1), 0)
+    return starts[np.take_along_axis(pick, q, axis=1)] + (pos[None, :] - prev)
+
+
+def _stat_from_idx(kind: str, data: np.ndarray, idx: np.ndarray) -> np.ndarray:
+    if kind == "pair":
+        return np.abs(np.median(data[idx], axis=1)).ravel()
+    med = np.median(data[:, idx, :], axis=2)
+    s = np.sort(med, axis=0)
+    return (s[1] - s[0]).ravel()
+
+
+def _pop_len(p, kind: str) -> int:
+    return len(p) if kind == "pair" else p.shape[1]
+
+
+def run_ids(stint_a: list, stint_b: list, stint_c: list | None = None) -> np.ndarray:
+    keys = list(zip(stint_a, stint_b)) if stint_c is None else list(zip(stint_a, stint_b, stint_c))
+    return np.cumsum([0] + [int(keys[i] != keys[i - 1]) for i in range(1, len(keys))])
+
+
+def populations_with_runs(per_driver, stints, kind: str, min_laps: int = SOLVE_MIN_LAPS, cap: int = SOLVE_MAX_TRIPLES):
+    """[(rows, run id per lap)] for the session's pairs (laps x 25) or triples (3 x laps x 25) with at least `min_laps` common laps.
+    `stints`: driver -> {lap: stint}. Same selection and order as raw_pair_populations / raw_triple_populations."""
+    out = []
+    if kind == "pair":
+        for a, b in combinations(sorted(per_driver), 2):
+            common = sorted(set(per_driver[a]) & set(per_driver[b]))
+            if len(common) >= min_laps:
+                D = np.array([per_driver[a][lap] - per_driver[b][lap] for lap in common])
+                out.append((D - np.median(D, axis=0), run_ids([stints[a].get(l) for l in common], [stints[b].get(l) for l in common])))
+        return out
+    triples = list(combinations(sorted(per_driver), 3))
+    for tr in triples[::max(1, len(triples) // (cap * 3))]:
+        common = sorted(set.intersection(*(set(per_driver[d]) for d in tr)))
+        if len(common) >= min_laps:
+            X = np.array([[per_driver[d][lap] for lap in common] for d in tr])
+            out.append((X - np.median(X, axis=1, keepdims=True), run_ids(*[[stints[d].get(l) for l in common] for d in tr])))
+        if len(out) >= cap:
+            break
+    return out
+
+
+def _series_rows(pops, kind: str):
+    """The 1-D-per-segment series (laps x 25) whose dependence the block length must span: the pair's rows, or each driver's rows of a triple."""
+    for p in pops:
+        for C in ([p] if kind == "pair" else [p[i] for i in range(3)]):
+            yield C
+
+
+def _acf(C: np.ndarray, lags: int = ACF_LAGS) -> np.ndarray:
+    x = C - C.mean(axis=0)
+    den = (x * x).sum(axis=0)
+    out = np.full((lags, C.shape[1]), np.nan)
+    for h in range(1, lags + 1):
+        if len(C) > h:
+            out[h - 1] = (x[:-h] * x[h:]).sum(axis=0) / np.where(den > 0, den, np.nan)
+    return out
+
+
+def politis_white(series: np.ndarray) -> float | None:
+    """Politis-White (2004) automatic block length for the CIRCULAR bootstrap of the mean of one series (Patton, Politis & White 2009
+    correction): b = (2 G^2 / D)^(1/3) n^(1/3), D = 2 g(0)^2, flat-top lag window. Reported beside the rule, not used by it."""
+    x = np.asarray(series, dtype=float)
+    n = len(x)
+    if n < 20 or np.ptp(x) == 0:
+        return None
+    x = x - x.mean()
+    K = max(5, int(np.ceil(np.sqrt(np.log10(n)))))
+    maxlag = int(min(n - 1, np.ceil(np.sqrt(n)) + K))
+    r = np.array([(x[:n - h] * x[h:]).sum() / n for h in range(maxlag + 1)])
+    rho = r / r[0]
+    band = 2 * np.sqrt(np.log10(n) / n)
+    m = 0
+    for cand in range(1, maxlag - K + 1):
+        if np.all(np.abs(rho[cand:cand + K]) < band):
+            m = cand - 1
+            break
+    else:
+        m = maxlag - K
+    M = min(2 * max(m, 1), maxlag)
+    h = np.arange(0, M + 1)
+    lam = np.where(h / M <= 0.5, 1.0, 2.0 * (1.0 - h / M))
+    G = 2.0 * np.sum(lam[1:] * h[1:] * r[1:M + 1])
+    g0 = r[0] + 2.0 * np.sum(lam[1:] * r[1:M + 1])
+    D = 2.0 * g0 ** 2
+    if D <= 0 or G == 0:
+        return 1.0
+    return float(max(1.0, (2.0 * G ** 2 / D) ** (1 / 3) * n ** (1 / 3)))
+
+
+def select_block_length(pops_runs, kind: str) -> dict:
+    """The per-session block length L and everything it was computed from (reported, not hidden)."""
+    series = list(_series_rows([p for p, _ in pops_runs], kind))
+    A = np.concatenate([_acf(C) for C in series], axis=1)                         # lags x (series*25)
+    med = np.nanmedian(A, axis=1)
+    rng = np.random.default_rng(BLOCK_SEED)
+    null = np.nanmedian(np.stack([np.nanmedian(np.concatenate([_acf(C[rng.permutation(len(C))]) for C in series], axis=1), axis=1) for _ in range(20)]), axis=0)
+    excess = np.maximum(med - null, 0.0)
+    total = float(excess.sum())
+    if total > 0:
+        h95 = int(np.argmax(np.cumsum(excess) >= ACF_MASS * total)) + 1
+        l_acf = h95 + 1
+    else:
+        h95, l_acf = 0, 1
+    run_lengths = np.concatenate([np.diff(np.r_[np.flatnonzero(np.r_[True, rid[1:] != rid[:-1]]), len(rid)]) for _, rid in pops_runs])
+    l_run = int(np.median(run_lengths))
+    L = int(max(l_acf, l_run))
+    cap_binding = L > BLOCK_CAP
+    L = min(L, BLOCK_CAP)
+    pw = [v for v in (politis_white(C[:, j]) for C in series[:60] for j in range(0, C.shape[1], 4)) if v is not None]
+    tension = None
+    if max(l_acf, l_run) > 2 * min(l_acf, l_run):
+        tension = f"the two inputs differ by more than a factor of two (L_acf {l_acf}, L_run {l_run}); the larger was used, as the rule says"
+    return {"rule": BLOCK_RULE, "L": L, "L_acf": l_acf, "L_run": l_run, "acf_lag_95pct_mass": h95, "cap": BLOCK_CAP, "cap_binding": bool(cap_binding),
+            "acf": {"lags": list(range(1, ACF_LAGS + 1)), "median": [float(v) for v in med], "shuffle_null_median": [float(v) for v in null],
+                    "excess": [float(v) for v in excess]},
+            "run_length": {"median": l_run, "p10": float(np.percentile(run_lengths, 10)), "p90": float(np.percentile(run_lengths, 90)), "runs": int(len(run_lengths))},
+            "politis_white": ({"median": float(np.median(pw)), "p10": float(np.percentile(pw, 10)), "p90": float(np.percentile(pw, 90)), "series": len(pw)} if pw else None),
+            "tension": tension}
+
+
+def solve_scheme(pops_runs, kind: str, scheme: str, k: int, rng: np.random.Generator, draws: int = SOLVE_DRAWS, L: int = 1) -> float:
+    """Pooled p95 of the statistic over k-lap datasets drawn from every population by `scheme`: iid laps, circular blocks of L laps, or whole runs."""
+    vals = []
+    for p, rid in pops_runs:
+        n = _pop_len(p, kind)
+        idx = _run_indices(rid, k, rng, draws) if scheme == "run_bootstrap" else _indices_c(n, k, rng, draws, 1 if scheme == "iid" else L)
+        vals.append(_stat_from_idx(kind, p, idx))
+    return float(np.percentile(np.concatenate(vals), 95))
+
+
+def scheme_table(per_driver, stints, kind: str, scheme: str, L: int = 1, selection: dict | None = None, pops_runs=None) -> dict:
+    """One persisted threshold table: k = 10 .. the longest common-lap count among the populations, seeded, with the extension form."""
+    pops_runs = pops_runs if pops_runs is not None else populations_with_runs(per_driver, stints, kind)
+    seed = {"block_bootstrap": BLOCK_SEED, "iid": SOLVE_SEED, "run_bootstrap": RUN_SEED}[scheme] + (0 if kind == "pair" else 1)
+    if len(pops_runs) < 5:
+        return {"solver": scheme, "feasible": False, "populations": len(pops_runs), "min_population_laps": SOLVE_MIN_LAPS}
+    kmax = max(_pop_len(p, kind) for p, _ in pops_runs)
+    rng = np.random.default_rng(seed)
+    table = {k: solve_scheme(pops_runs, kind, scheme, k, rng, SOLVE_DRAWS, L) for k in range(10, kmax + 1)}
+    out = {"solver": scheme, "feasible": True, "target": 0.05, "populations": len(pops_runs), "min_population_laps": SOLVE_MIN_LAPS, "draws": SOLVE_DRAWS,
+           "kmax": kmax, "table": {str(k): table[k] for k in sorted(table)}, "extension": _fit_extension(table)}
+    if scheme == "block_bootstrap":
+        out["block_length"] = L
+        out["blocks"] = "circular; ceil(k/L) blocks of consecutive common laps, the last truncated to k; L never longer than k"
+        out["world"] = ("circular blocks of L consecutive common laps drawn with replacement from the RAW centred paired-lap rows of the session's own pairs "
+                        "(or triples) with at least 30 common laps; no symmetrisation; the common-lap order is the series")
+    elif scheme == "iid":
+        out["world"] = SOLVE_WORLD
+    else:
+        out["world"] = ("whole stint-runs of the pair's common laps drawn with replacement until k laps are covered (a cross-check only: it needs the pair's stint "
+                        "labels, which are NOT allowed to enter the shipped threshold)")
+    return out
+
+
+def block_sensitivity(pops_runs, kind: str, L: int, table: dict) -> dict:
+    """How far the threshold moves with the block length: T at a few k for L = 1 (iid), L/2, L, 1.5L, 2L, and the ratio to the chosen L."""
+    Ls = sorted({1, max(2, L // 2), L, int(np.ceil(1.5 * L)), 2 * L})
+    kmax = max(_pop_len(p, kind) for p, _ in pops_runs)
+    rng = np.random.default_rng(BLOCK_SEED + 7)
+    out = {"block_lengths": Ls, "at_k": {}}
+    for k in [k for k in SENSITIVITY_KS if k <= kmax]:
+        row = {str(l): solve_scheme(pops_runs, kind, "block_bootstrap", k, rng, SOLVE_DRAWS, l) for l in Ls}
+        out["at_k"][str(k)] = {"threshold_s": row, "ratio_to_chosen": {l: row[l] / row[str(L)] for l in row}}
+    return out

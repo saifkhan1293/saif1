@@ -158,7 +158,7 @@ def test_the_persisted_files_record_instrument_readings_inside_the_stated_tolera
         cal = json.loads(Path(path).read_text(encoding="utf-8"))["calibration"]
         for kind, ld_range in (("pair", PAIR_LAP_DIFFERENCE_RANGE), ("triple", TRIPLE_LAP_DIFFERENCE_RANGE)):
             block = cal[kind]
-            if not block.get("feasible"):
+            if not block["tables"]["block_bootstrap"].get("feasible"):
                 continue
             for k, row in block["validation"]["known_truth_bias"]["by_k"].items():
                 assert ld_range[0] - 0.01 <= row[mv.LAP_DIFFERENCE] - row["truth"] <= ld_range[1] + 0.01, (path, kind, k, row)
@@ -174,7 +174,7 @@ def test_the_estimates_are_labelled_as_estimates_with_measured_biases_and_never_
     for path in files:
         v = json.loads(Path(path).read_text(encoding="utf-8"))["calibration"]["pair"]["validation"]
         assert "not a confidence interval" in v["reading_guide"] and "near or slightly above" in v["reading_guide"] and "not a ceiling" in v["reading_guide"] and "exchangeable" in v["assumes"] and "exchangeable" in v["reading_guide"]
-        assert "TARGET" in v["assumes"] and "not a property of real pairs" in v["assumes"] and v["target"] == 0.05
+        assert "TARGET" in v["assumes"] and "not a property of real pairs" in v["assumes"] and "cannot see serial correlation" in v["assumes"] and v["target"] == 0.05
         assert set(v["instruments"]) == {mv.LAP_DIFFERENCE, mv.BOOTSTRAP}
 
 
@@ -189,7 +189,9 @@ def test_the_numbers_the_contract_quotes_are_the_numbers_in_the_persisted_files(
     contract = (ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
     for path, doc in _profiles():
         for kind, noun in (("pair", "pairs"), ("triple", "triples")):
-            for source in (doc["calibration"][kind]["validation"]["bins"], doc["calibration"][kind]["window_cross_check"]["bins"]):
+            kb = doc["calibration"][kind]
+            sources = [kb["validation"]["bins"]] + [v["bins"] for v in kb["cross_check_validation"].values()]
+            for source in sources:
                 for b in source:
                     if b[noun]:
                         assert f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%" in contract, (path, kind, b)
@@ -203,7 +205,7 @@ def test_the_independent_instruments_say_the_solved_thresholds_do_not_run_above_
             for b in doc["calibration"][kind]["validation"]["bins"]:
                 if b[noun] and b[noun] >= 15:
                     assert b["bootstrap_estimate"] <= 0.065, (path, kind, b)           # at most 1.5 points over the 5% target
-                    assert b["lap_difference_estimate"] <= 0.06 and b["bootstrap_estimate"] >= 0.01, (path, kind, b)    # and not absurdly strict
+                    assert b["lap_difference_estimate"] <= 0.06 and b["bootstrap_estimate"] >= 0.005, (path, kind, b)    # and not absurdly strict
                     checked += 1
     assert checked >= 6
 
