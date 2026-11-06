@@ -45,3 +45,10 @@ data/results/_ingest_attempt.json
 # Interactive-fetch staging runs (scripts/fetch_session.py): a half-verified download, possibly the only copy of
 # raw telemetry. Local only, never committed.
 data/staging/
+
+# Rendered Formation Lap 02 social cards. These are build output: the generator
+# in the repo plus the vendored Anton face reproduces them exactly -- verified by
+# regenerating into a sandbox, which gave pixel-identical PNGs (zero channel
+# delta on all 13) and byte-identical SVGs. Source of truth is the generator.
+content/formation-lap-02-cards/[0-9]*.png
+content/formation-lap-02-cards/svg/
