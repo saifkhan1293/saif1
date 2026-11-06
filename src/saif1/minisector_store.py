@@ -22,7 +22,8 @@ SHAPE (all arrays are plain lists; durations in seconds to 1e-7, full-throttle t
   calibration        see analysis/minisectors.py: per kind (pair, triple) the window-threshold table, the fitted extension,
                      the common-mode factor, the bootstrap interval, the null draws behind it and the validation
   throttle           threshold, sensitivity to the threshold, lap-to-lap p95
-  verification       reconcile_max_abs_s, laps_derived, excluded {reason: n}, round_trip_ok
+  verification       reconcile_max_abs_s_before_rounding (unrounded computation), reconcile_max_abs_s_persisted_bytes (recomputable from the
+                     durations_s in this file; the gate), laps_derived, laps_candidates, excluded {reason: n}
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from typing import Optional
 
 from saif1.config import PROJECT_ROOT, slugify
 
-SCHEMA_VERSION = "1.4"
+SCHEMA_VERSION = "1.5"
 DEFAULT_PROFILES_DIR = PROJECT_ROOT / "data" / "profiles"
 SEGMENTS = 25
 DURATION_DECIMALS = 7
@@ -68,6 +69,13 @@ def validate_document(doc: dict) -> None:
         raise MinisectorFileError(f"schema_version {doc['schema_version']!r} is not {SCHEMA_VERSION!r}")
     if doc["geometry"].get("segments") != SEGMENTS or len(doc["geometry"].get("segment_paths", [])) != SEGMENTS:
         raise MinisectorFileError(f"geometry must hold exactly {SEGMENTS} segments")
+    ver = doc["verification"]
+    for k in ("reconcile_max_abs_s_before_rounding", "reconcile_max_abs_s_persisted_bytes"):
+        if not isinstance(ver.get(k), (int, float)) or not math.isfinite(ver[k]):
+            raise MinisectorFileError(f"verification.{k} is missing")
+    recomputed = max((abs(sum(lap["durations_s"]) - lap["lap_time_s"]) for lap in doc["laps"]), default=0.0)
+    if abs(ver["reconcile_max_abs_s_persisted_bytes"] - recomputed) > 1e-12:
+        raise MinisectorFileError(f"verification.reconcile_max_abs_s_persisted_bytes {ver['reconcile_max_abs_s_persisted_bytes']} is not what the file's own durations give ({recomputed})")
     seen = set()
     for lap in doc["laps"]:
         key = (lap["driver"], lap["lap"])
@@ -80,7 +88,7 @@ def validate_document(doc: dict) -> None:
                 raise MinisectorFileError(f"{key}: {name} must be {SEGMENTS} finite non-negative numbers")
         if abs(sum(lap["durations_s"]) - lap["lap_time_s"]) > STORED_RECONCILE_TOLERANCE_S:
             raise MinisectorFileError(f"{key}: the stored durations sum to {sum(lap['durations_s'])}, not the lap time {lap['lap_time_s']}")
-        if any(f > d + 1e-4 for f, d in zip(lap["full_throttle_s"], lap["durations_s"])):
+        if any(f > d for f, d in zip(lap["full_throttle_s"], lap["durations_s"])):
             raise MinisectorFileError(f"{key}: more full-throttle time than segment time")
 
 

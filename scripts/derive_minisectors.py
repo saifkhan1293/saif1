@@ -87,7 +87,7 @@ def main(argv=None) -> int:
         return 1
     v = doc["verification"]
     print(f"{outcome}: {path}\n  laps derived {v['laps_derived']} of {v['laps_candidates']} candidates, excluded {v['excluded']}, "
-          f"reconciliation max |error| {v['reconcile_max_abs_s']:.2e} s\n  re-read: validates, and the calibration reproduces exactly")
+          f"reconciliation max |error| {v['reconcile_max_abs_s_persisted_bytes']:.2e} s from the persisted bytes ({v['reconcile_max_abs_s_before_rounding']:.2e} s before rounding)\n  re-read: validates, and the calibration reproduces exactly")
     for kind in ("pair", "triple"):
         c = doc["calibration"][kind]
         print(f"  {kind}: " + ("not feasible (too few drivers with enough laps)" if not c["feasible"] else
