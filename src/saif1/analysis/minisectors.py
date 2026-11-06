@@ -475,8 +475,10 @@ def throttle_summary(profiles: list[dict], policy: str = MAP_POLICY) -> dict:
     return out
 
 
-def _round_profiles(profiles: list[dict], decimals: int = 7, throttle_decimals: int = 4) -> list[dict]:
-    """Round to the stored precision BEFORE calibrating, so calibrating the reloaded file reproduces the persisted tables exactly."""
+def _round_profiles(profiles: list[dict], decimals: int = 7, throttle_decimals: int = 7) -> list[dict]:
+    """Round to the stored precision BEFORE calibrating, so calibrating the reloaded file reproduces the persisted tables exactly.
+    Durations and full-throttle times are rounded to the SAME number of places: rounding is monotone, so full-throttle time <= segment time (true before
+    rounding) stays true in the persisted bytes. At different precisions it did not (4 dp against 7 dp put full-throttle time above segment time on 10-16% of entries)."""
     out = []
     for p in profiles:
         q = dict(p)
@@ -498,6 +500,7 @@ def derive_document(laps: list[dict], session: dict, provenance: dict, schema_ve
     round_number, session_type, event_name, session_date}; `provenance` is passed through (digests, versions, row counts)."""
     derived = derive_profiles(laps)
     profiles = _round_profiles(derived["profiles"])
+    persisted_worst = max((abs(sum(float(v) for v in p["durations"]) - p["lap_time_s"]) for p in profiles), default=0.0)     # recomputable from the persisted bytes
     cal = calibrate(profiles)
     outline, ref = derived["outline"], derived["reference"]
     return {
@@ -511,6 +514,8 @@ def derive_document(laps: list[dict], session: dict, provenance: dict, schema_ve
                  for p in profiles],
         "calibration": cal,
         "throttle": throttle_summary(profiles),
-        "verification": {"reconcile_max_abs_s": derived["reconcile_max_abs_s"], "laps_derived": len(profiles),
+        "verification": {"reconcile_max_abs_s_before_rounding": derived["reconcile_max_abs_s"],        # exact arithmetic on the unrounded in-memory durations
+                         "reconcile_max_abs_s_persisted_bytes": persisted_worst,                       # recomputed from the 7 dp durations_s in THIS file: the gate an auditor can reproduce
+                         "laps_derived": len(profiles),
                          "laps_candidates": len(profiles) + sum(derived["excluded"].values()), "excluded": derived["excluded"]},
     }

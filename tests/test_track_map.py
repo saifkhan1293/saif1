@@ -56,7 +56,7 @@ def make_doc(laps, thr=0.05, **cal):
             "laps": laps, "calibration": calibration(thr, **cal),
             "throttle": {"threshold_percent": 98.0, "unit": "share of lap time", "policy": "representative_race_pace",
                          "levels": {lvl: {"median_share": 0.4, "driver_median_min": 0.3, "driver_median_max": 0.5, "lap_to_lap_p95": 0.05} for lvl in ("90", "95", "98", "99")}},
-            "verification": {"reconcile_max_abs_s": 1e-14, "laps_derived": len(laps), "laps_candidates": len(laps), "excluded": {}}}
+            "verification": {"reconcile_max_abs_s_before_rounding": 1e-14, "reconcile_max_abs_s_persisted_bytes": max((abs(sum(l["durations_s"]) - l["lap_time_s"]) for l in laps), default=0.0), "laps_derived": len(laps), "laps_candidates": len(laps), "excluded": {}}}
 
 
 def base_durations(rng, offset=0.0):

@@ -306,6 +306,6 @@ def _throttle_block(doc: dict, views: dict) -> dict:
 
 def _reconciliation(doc: dict, line: dict) -> dict:
     v = doc["verification"]
-    return {"per_lap_max_abs_error_s": v["reconcile_max_abs_s"], "laps_derived": v["laps_derived"], "laps_excluded": v["excluded"],
+    return {"per_lap_max_abs_error_s": v["reconcile_max_abs_s_persisted_bytes"], "per_lap_max_abs_error_before_rounding_s": v["reconcile_max_abs_s_before_rounding"], "laps_derived": v["laps_derived"], "laps_excluded": v["excluded"],
             "summed_vs_lap_time_difference_s": line.get("difference_between_the_two_s"),
             "note": "Every lap's 25 segment times add up to its lap time (per-lap error above). The headline sums medians, so it need not equal the median of the per-lap differences."}
