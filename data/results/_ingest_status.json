@@ -1,19 +1,17 @@
 {
-  "timestamp": "2026-11-05T14:27:59.460446+00:00",
+  "timestamp": "2026-11-07T00:30:24.437756+00:00",
   "outcome": "ok",
   "sessions": {
-    "due": 1,
+    "due": 0,
     "updated_bookkeeping": 0,
-    "updated_data": 1,
+    "updated_data": 0,
     "unchanged": 0,
     "failed": 0,
     "awaiting_fetch": 0,
     "still_due": 0
   },
   "error_summary": [],
-  "data_changed_sessions": [
-    "2026 R19 R (Mexico City Grand Prix, pass 1)"
-  ],
+  "data_changed_sessions": [],
   "awaiting_fetch": [],
   "fastf1_version": "3.8.3",
   "methodology_version": "1.9.0"
