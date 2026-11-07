@@ -89,6 +89,8 @@ def test_the_marker_is_never_mistaken_for_a_session_file(tmp_path):
     assert c.get("/seasons").json() == {"seasons": []}
 
 
+# NEEDS A REAL GIT CHECKOUT: this shells out to `git check-ignore`. In a `git archive` export (no .git) it fails with "fatal: not a git repository" (128) - that is the
+# environment, not a defect. The same is true of test_speed_traps.py::test_the_corpus_backfill_changes_no_other_field_in_git (verify_backfill.py runs `git diff ... main`).
 def test_the_marker_is_gitignored_so_it_can_never_be_committed():
     out = subprocess.run(["git", "check-ignore", "data/results/_ingest_attempt.json"], cwd=ROOT, capture_output=True, text=True)
     assert out.returncode == 0

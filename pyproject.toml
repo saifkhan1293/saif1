@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4.0"]
+dev = ["pytest>=7.4.0", "pytest-timeout>=2.3.1"]
 # The read-only HTTP API (saif1.api). Needs neither fastf1 nor an LLM SDK.
 api = ["fastapi>=0.104", "uvicorn>=0.24", "httpx>=0.25"]
 # Only saif1.agent.investigator (the actual LLM-calling module) needs this -
@@ -48,3 +48,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+# A BACKSTOP against a hang, not a performance check: the slowest legitimate tests (the known-truth worlds) run for minutes, so the default is generous and a test
+# that is genuinely slower carries its own @pytest.mark.timeout(N). The suite is kept offline by tests/conftest.py; this only turns a stall into a named failure.
+timeout = 300
+timeout_method = "thread"
+markers = ["allow_network_attempts: the test deliberately provokes a refused network attempt (only tests/test_no_network_guard.py)"]
