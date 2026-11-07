@@ -41,6 +41,12 @@ def fetch_corner_rows(cache_dir: Path, year: int, circuit_key: int, *, offline: 
         fastf1.Cache.offline_mode(True)
     try:
         ci = get_circuit_info(year=year, circuit_key=circuit_key)
+    except AttributeError as exc:
+        if offline and "decode" in str(exc):
+            # FastF1 bug: in offline mode an uncached URL comes back as a 504 "Not Cached" response with content=None, and get_circuit's own debug line calls
+            # .decode() on it before it can return None. The behaviour is safe (nothing is fetched); only the message is misleading, so say what actually happened.
+            raise CornerSourceError(f"the corner list for circuit {circuit_key} ({year}) is not in the cache; run once with --online to fetch and cache it (a public API, no sign-in)") from exc
+        raise CornerSourceError(f"could not read the corner list for circuit {circuit_key} ({year}): {type(exc).__name__}: {exc}") from exc
     except Exception as exc:  # noqa: BLE001 - whatever the transport raises, the caller is told what was being read
         raise CornerSourceError(f"could not read the corner list for circuit {circuit_key} ({year}){' offline' if offline else ''}: {type(exc).__name__}: {exc}") from exc
     if ci is None or ci.corners is None or len(ci.corners) == 0:

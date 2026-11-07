@@ -253,8 +253,9 @@ def test_the_source_rows_come_from_the_cache_with_the_network_off_and_match_the_
 def test_an_uncached_circuit_fails_offline_instead_of_reaching_the_network():
     from saif1.data import corner_capture as cap
     cache = _cache()
-    with pytest.raises(cap.CornerSourceError):
+    with pytest.raises(cap.CornerSourceError, match="not in the cache; run once with --online") as e:
         cap.fetch_corner_rows(cache, 2031, 987654, offline=True)
+    assert "decode" not in str(e.value) and "NoneType" not in str(e.value)       # FastF1's internal AttributeError is explained, not shown
 
 
 def test_the_derive_script_runs_offline_and_writes_nothing_when_the_order_is_wrong(tmp_path, monkeypatch):
