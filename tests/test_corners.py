@@ -150,7 +150,7 @@ def test_the_block_is_served_only_while_the_outline_it_was_projected_on_is_uncha
     path, _ = cn.save_artifact(art, tmp_path)
     block = cn.corners_block(prof, tmp_path)
     assert block["available"] and len(block["items"]) == 3 and block["has_names"] is False and "third-party" in block["disclosure"] and "name for a segment" in block["position_note"]
-    assert all(set(c) == {"number", "letter", "segment_index", "fraction_along_segment", "lap_fraction", "projection_residual_m"} for c in block["items"])
+    assert all(set(c) == {"number", "letter", "segment_index", "fraction_along_segment", "lap_fraction", "projection_residual_m", "x", "y"} for c in block["items"])
     moved = json.loads(json.dumps(prof))
     moved["geometry"]["segment_paths"][0]["path"][1][0] += 1.0
     assert cn.corners_block(moved, tmp_path)["reason"] == "outline_changed_since_corners_were_derived"
@@ -323,3 +323,43 @@ def test_every_wrong_circuit_pairing_of_the_four_held_circuits_is_refused():
             if stem_a != stem_b:
                 with pytest.raises(cn.CornerError):
                     cn.place_corners(art["source_corners"], prof["geometry"]["segment_paths"])
+
+
+def _dist_to_polyline_m(x, y, outline):
+    best = float("inf")
+    pts = outline["points"]
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        dx, dy = bx - ax, by - ay
+        L2 = dx * dx + dy * dy
+        t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / L2))
+        best = min(best, math.hypot(x - (ax + t * dx), y - (ay + t * dy)) / 10.0)
+    return best
+
+
+def test_the_emitted_foot_lies_on_the_outline_and_is_the_residual_away_from_the_source_point_synthetic():
+    paths, length, pts = ring_geometry()
+    rows = rows_on(pts, [3, 40, 75, 120], offset_dm=20.0)
+    corners, _ = cn.place_corners(rows, paths)
+    o = cn.rebuild_outline(paths)
+    for c, r in zip(corners, rows):
+        assert _dist_to_polyline_m(c["x"], c["y"], o) < 0.001                                                    # the FOOT is on the polyline (not the residual)
+        assert abs(math.hypot(r["x"] - c["x"], r["y"] - c["y"]) / 10.0 - c["projection_residual_m"]) < 0.001      # and the residual is the source-to-foot distance
+
+
+def test_the_emitted_foot_lies_on_the_outline_within_a_millimetre_on_every_held_circuit():
+    for stem, art, prof in _pairs():
+        o = cn.rebuild_outline(prof["geometry"]["segment_paths"])
+        src = {r["number"]: r for r in art["source_corners"]}
+        for c in art["corners"]:
+            assert _dist_to_polyline_m(c["x"], c["y"], o) < 0.001, (stem, c["number"])
+            r = src[c["number"]]
+            assert abs(math.hypot(r["x"] - c["x"], r["y"] - c["y"]) / 10.0 - c["projection_residual_m"]) < 0.001, (stem, c["number"])
+
+
+def test_a_persisted_corner_without_a_foot_is_refused():
+    paths, length, pts = ring_geometry()
+    art = cn.build_artifact(profile(paths, length), circuit_key=7, circuit_short_name="Ring", source_rows=rows_on(pts, [3, 40]), rotation=0.0, fastf1_version="x")
+    assert art["schema_version"] == "1.1"
+    del art["corners"][0]["x"]
+    with pytest.raises(cn.CornerError, match="x/y"):
+        cn.validate_artifact(art)
