@@ -344,3 +344,10 @@ def test_solving_on_raw_residuals_never_gives_a_lower_threshold_than_on_symmetri
         raw = mv.solve_threshold(pops, "pair", k, np.random.default_rng(9))
         sym = mv.solve_threshold([np.concatenate([p, -p]) for p in pops], "pair", k, np.random.default_rng(9))
         assert raw >= sym * 0.98, (k, raw, sym)
+
+
+
+# These modules calibrate real sessions (the slowest single test runs about 200 s alone and several times that under load): their own limit, so the default stays a hang backstop.
+import pytest as _pytest_for_timeout  # noqa: E402
+
+pytestmark = _pytest_for_timeout.mark.timeout(900)

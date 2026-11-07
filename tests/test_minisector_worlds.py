@@ -90,3 +90,10 @@ def test_the_circuit_worlds_use_the_validated_measured_level_shares_of_the_persi
         assert abs(w.CIRCUIT_HYBRIDS[key]["level"] - measured) < 0.01, (key, measured)
     levels = [v["level"] for v in w.CIRCUIT_HYBRIDS.values()]
     assert max(levels) / w.WORLDS["level_shift_15"]["level"] < 1.2 and min(levels) / w.WORLDS["level_shift_15"]["level"] > 0.4
+
+
+
+# These modules calibrate real sessions (the slowest single test runs about 200 s alone and several times that under load): their own limit, so the default stays a hang backstop.
+import pytest as _pytest_for_timeout  # noqa: E402
+
+pytestmark = _pytest_for_timeout.mark.timeout(900)

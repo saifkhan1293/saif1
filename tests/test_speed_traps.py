@@ -313,6 +313,7 @@ def test_the_headline_trap_has_both_a_vouched_and_an_unvouched_kind_of_session()
 
 
 # ---------------------------------------------------------------- the generic verifier, against git
+# NEEDS A REAL GIT CHECKOUT (verify_backfill.py runs `git diff --name-only main`); in a `git archive` export it fails for that reason alone.
 def test_the_corpus_backfill_changes_no_other_field_in_git():
     """The most recent additive backfill (chosen from the corpus's own schema, not pinned to one
     version) must change nothing but its block and the two version lines, line by line, versus main.

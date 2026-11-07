@@ -309,3 +309,10 @@ def test_the_contract_states_the_triple_pair_ratio_ranges_it_computed_from_the_f
             kmax = min(kb["pair"]["tables"][solver]["kmax"], kb["triple"]["tables"][solver]["kmax"])
             vals += [kb["triple"]["tables"][solver]["table"][str(k)] / kb["pair"]["tables"][solver]["table"][str(k)] for k in range(10, kmax + 1, 4)]
         assert f"{min(vals):.3f}-{max(vals):.3f} (spread {max(vals) - min(vals):.3f})" in contract, solver
+
+
+
+# These modules calibrate real sessions (the slowest single test runs about 200 s alone and several times that under load): their own limit, so the default stays a hang backstop.
+import pytest as _pytest_for_timeout  # noqa: E402
+
+pytestmark = _pytest_for_timeout.mark.timeout(900)

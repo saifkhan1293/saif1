@@ -67,3 +67,10 @@ def test_it_never_reads_telemetry_or_deletes_anything():
     code = "\n".join(l for l in (ROOT / "scripts" / "recalibrate_minisectors.py").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
     for banned in ("fastf1", "unlink", "rmtree", "os.remove", "load_session", "ff1pkl"):
         assert banned not in code, banned
+
+
+
+# These modules calibrate real sessions (the slowest single test runs about 200 s alone and several times that under load): their own limit, so the default stays a hang backstop.
+import pytest as _pytest_for_timeout  # noqa: E402
+
+pytestmark = _pytest_for_timeout.mark.timeout(900)
