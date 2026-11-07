@@ -6,7 +6,7 @@ FastF1-touching step is data/corner_capture.py, which reads the third-party corn
 WHAT THIS IS. A corner is a POSITION on the outline, never a name for a segment. Each corner is projected (point-to-polyline, nearest foot) onto the outline rebuilt
 from a profile's geometry.segment_paths, and carries: number, letter (nullable), lap_fraction (where to draw the marker), segment_index and fraction_along_segment
 (for grouping and hit-testing only; a corner within a few percent of a segment edge is attributed to a segment by a coin flip, so a client must not use it as a label)
-and projection_residual_m (the metres from the third-party point to the nearest point on our outline: a disclosure field; it discriminates ~30x between circuits).
+x and y (the projection foot, in the frame of geometry.segment_paths, 1/10 m, so a client draws the marker with the same transform it applies to the paths and does no geometry of its own) and projection_residual_m (the metres from the third-party point to the nearest point on our outline: a disclosure field; it discriminates ~30x between circuits).
 
 WHAT THIS IS NOT. There are no corner names (the source has no name field; any name would be typed by us, an invented fact in the data layer). The numbering is
 third-party and hand-made (FastF1's own docstring: "manually created and is not highly accurate but sufficient for visualization"; sourced from MultiViewer), not
@@ -36,7 +36,7 @@ from typing import Optional
 
 from saif1.minisector_store import DEFAULT_PROFILES_DIR, profile_filename
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 CORNERS_METHOD_VERSION = "1.0.0"
 DEFAULT_CORNERS_DIR = DEFAULT_PROFILES_DIR.parent / "corners"
 RESIDUAL_BOUND_M = 25.0                      # about two track widths: above this the frame is wrong, not the coordinate rough
@@ -88,7 +88,7 @@ def rebuild_outline(segment_paths: list[dict]) -> dict:
 
 
 def project_point(p: tuple[float, float], outline: dict) -> dict:
-    """Nearest point of the polyline to p (decimetres): {s_m, residual_m}. Ties go to the smaller arclength."""
+    """Nearest point of the polyline to p (decimetres): {s_m, residual_m, x, y} (x, y = the foot, in the same decimetre frame as the path). Ties go to the smaller arclength."""
     pts, s = outline["points"], outline["s_m"]
     best = None
     for i in range(len(pts) - 1):
@@ -99,8 +99,8 @@ def project_point(p: tuple[float, float], outline: dict) -> dict:
         fx, fy = ax + t * dx, ay + t * dy
         d = math.hypot(p[0] - fx, p[1] - fy) / DECIMETRES_PER_METRE
         if best is None or d < best[0] - 1e-12:
-            best = (d, s[i] + t * (s[i + 1] - s[i]))
-    return {"s_m": best[1], "residual_m": best[0]}
+            best = (d, s[i] + t * (s[i + 1] - s[i]), fx, fy)
+    return {"s_m": best[1], "residual_m": best[0], "x": best[2], "y": best[3]}
 
 
 def _locate(s_m: float, outline: dict) -> tuple[int, float]:
@@ -126,7 +126,8 @@ def place_corners(source_rows: list[dict], segment_paths: list[dict]) -> tuple[l
         pr = project_point((r["x"], r["y"]), outline)
         seg, frac = _locate(pr["s_m"], outline)
         corners.append({"number": r["number"], "letter": r["letter"] or None, "segment_index": seg, "fraction_along_segment": round(frac, 4),
-                        "lap_fraction": round(pr["s_m"] / L, 6), "projection_residual_m": round(pr["residual_m"], 3)})
+                        "lap_fraction": round(pr["s_m"] / L, 6), "projection_residual_m": round(pr["residual_m"], 3),
+                        "x": round(pr["x"], 3), "y": round(pr["y"], 3)})
     fr = [c["lap_fraction"] for c in corners]
     bad = [(corners[i]["number"], corners[i + 1]["number"]) for i in range(len(fr) - 1) if not fr[i] < fr[i + 1]]
     if bad:
@@ -187,6 +188,8 @@ def validate_artifact(doc: dict) -> None:
         raise CornerError("the persisted corners are not in strictly increasing track order")
     if any(c["projection_residual_m"] > RESIDUAL_BOUND_M or not 0.0 <= c["lap_fraction"] <= 1.0 or not 0 <= c["segment_index"] < 25 for c in doc["corners"]):
         raise CornerError("a persisted corner is outside the allowed range")
+    if any(not all(isinstance(c.get(k), (int, float)) and math.isfinite(c[k]) for k in ("x", "y")) for c in doc["corners"]):
+        raise CornerError("a persisted corner has no finite x/y projection foot")
     if doc["source"].get("has_names") is not False or any("name" in c for c in doc["corners"]):
         raise CornerError("corner names are not allowed in the data layer")
 
@@ -242,6 +245,6 @@ def corners_block(profile_doc: Optional[dict], corners_dir: Path = DEFAULT_CORNE
         return {"available": False, "reason": "outline_changed_since_corners_were_derived"}
     return {"available": True, "reason": None, "circuit_key": doc["circuit"]["key"], "source": doc["source"]["name"], "disclosure": doc["source"]["disclosure"],
             "has_names": False, "residual_median_m": doc["verification"]["residual_median_m"], "residual_max_m": doc["verification"]["residual_max_m"],
-            "position_note": ("A corner is a position: draw the marker at lap_fraction along the outline. segment_index is for grouping and hit-testing only; a corner close to a "
-                              "segment edge belongs to either neighbour, so it is not a name for a segment."),
+            "position_note": ("A corner marker shows where that numbered corner sits on the lap. Corners near the boundary between two minisectors could fall in either one, "
+                              "so a marker is not a name for the minisector it sits in."),
             "items": [dict(c) for c in doc["corners"]]}
