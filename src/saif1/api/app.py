@@ -53,6 +53,7 @@ from saif1.classification import classify_drivers
 from saif1.comparison import ComparisonRefused, compare_drivers
 from saif1 import minisector_store
 from saif1.minisector_store import DEFAULT_PROFILES_DIR, MinisectorFileError
+from saif1.corners import corners_block
 from saif1.track_map import track_map
 from saif1.standings import compute_standings
 
@@ -313,7 +314,7 @@ class SessionStore:
             return None
 
 
-def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[Iterable[str]] = None, profiles_dir: Path = DEFAULT_PROFILES_DIR) -> FastAPI:
+def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[Iterable[str]] = None, profiles_dir: Path = DEFAULT_PROFILES_DIR, corners_dir: Optional[Path] = None) -> FastAPI:
     if cors_origins is None:
         cors_origins = (*LOCAL_DEV_ORIGINS, *extra_origins_from_env())
     store = SessionStore(results_dir)
@@ -413,7 +414,11 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[I
         if store.raw(year, round_number, session_type) is None:
             raise HTTPException(status_code=404, detail={"status": "no_data", "reason": "session_not_persisted", "driver": None})
         try:
-            return track_map(profile_document(year, round_number, session_type), *codes)
+            doc = profile_document(year, round_number, session_type)
+            payload = track_map(doc, *codes)
+            # Corner markers are joined here from a separate per-session artifact (data/corners); they never touch the profile or any threshold.
+            payload["corners"] = corners_block(doc, corners_dir if corners_dir is not None else Path(profiles_dir).parent / "corners") if payload.get("segments") else None
+            return payload
         except ComparisonRefused as refusal:
             raise HTTPException(status_code=404, detail={"status": "no_data", "reason": refusal.reason, "driver": refusal.driver})
 
