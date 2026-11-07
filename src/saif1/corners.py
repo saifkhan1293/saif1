@@ -245,6 +245,6 @@ def corners_block(profile_doc: Optional[dict], corners_dir: Path = DEFAULT_CORNE
         return {"available": False, "reason": "outline_changed_since_corners_were_derived"}
     return {"available": True, "reason": None, "circuit_key": doc["circuit"]["key"], "source": doc["source"]["name"], "disclosure": doc["source"]["disclosure"],
             "has_names": False, "residual_median_m": doc["verification"]["residual_median_m"], "residual_max_m": doc["verification"]["residual_max_m"],
-            "position_note": ("A corner is a position: draw the marker at (x, y), the projection foot on the outline in the same frame as segment_paths (so it sits on the drawn line); lap_fraction is for ordering. segment_index is for grouping and hit-testing only; a corner close to a "
-                              "segment edge belongs to either neighbour, so it is not a name for a segment."),
+            "position_note": ("A corner marker shows where that numbered corner sits on the lap. Corners near the boundary between two minisectors could fall in either one, "
+                              "so a marker is not a name for the minisector it sits in."),
             "items": [dict(c) for c in doc["corners"]]}

@@ -149,7 +149,9 @@ def test_the_block_is_served_only_while_the_outline_it_was_projected_on_is_uncha
     art = cn.build_artifact(prof, circuit_key=7, circuit_short_name="Ring", source_rows=rows_on(pts, [3, 40, 75], 20.0), rotation=0.0, fastf1_version="x")
     path, _ = cn.save_artifact(art, tmp_path)
     block = cn.corners_block(prof, tmp_path)
-    assert block["available"] and len(block["items"]) == 3 and block["has_names"] is False and "third-party" in block["disclosure"] and "name for a segment" in block["position_note"]
+    assert block["available"] and len(block["items"]) == 3 and block["has_names"] is False and "third-party" in block["disclosure"] and "not a name for the minisector" in block["position_note"]
+    note = block["position_note"]                                          # reader-facing prose: no payload vocabulary, no instruction to an implementer
+    assert not any(w in note for w in ("segment_index", "lap_fraction", "fraction_along", "projection_residual", "(x", "draw ", "hit-test"))
     assert all(set(c) == {"number", "letter", "segment_index", "fraction_along_segment", "lap_fraction", "projection_residual_m", "x", "y"} for c in block["items"])
     moved = json.loads(json.dumps(prof))
     moved["geometry"]["segment_paths"][0]["path"][1][0] += 1.0
