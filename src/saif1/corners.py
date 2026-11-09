@@ -46,7 +46,7 @@ BOUNDARY_MARGIN = 0.05                       # fraction of a segment; corners th
 SOURCE_NAME = "MultiViewer (api.multiviewer.app), read through FastF1's mvapi"
 DISCLOSURE = ("Corner numbers come from MultiViewer's hand-made circuit data as read by FastF1, whose own documentation says it was \"manually created and is not "
               "highly accurate but sufficient for visualization\". They are third-party and hand-numbered, not official FIA data, and not derived by us. Each marker is "
-              "placed by projecting that point onto this circuit's measured outline; projection_residual_m says how far the point sat from it. There are no corner names.")
+              "placed by projecting that point onto this circuit's measured outline, and the distance from the original point is given for each corner. There are no corner names.")
 REQUIRED_KEYS = ("schema_version", "corners_method_version", "circuit", "year", "profile", "source", "source_corners", "corners", "verification")
 _FILENAME = re.compile(r"^(?P<year>\d{4})_(?P<round>\d{2})_(?P<slug>.+)_(?P<type>[A-Z0-9]+)\.corners\.json$")
 
