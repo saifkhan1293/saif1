@@ -229,6 +229,18 @@ def test_the_profile_files_were_not_touched_by_this_feature():
         assert prof["schema_version"] == store.SCHEMA_VERSION == "1.5" and prof["minisector_method_version"] == "1.4.0"
 
 
+def test_every_value_copied_from_the_code_into_an_artifact_still_equals_the_code():
+    """Each of these is written into the artifact at derive time and the API serves the STORED copy, so editing the code alone changes nothing a reader sees.
+    The byte-identical re-derivation above already fails on any of them; this names the field and the remedy."""
+    for stem, art, _ in _pairs():
+        stored = {"schema_version": art["schema_version"], "corners_method_version": art["corners_method_version"], "source.name": art["source"]["name"],
+                  "source.disclosure": art["source"]["disclosure"], "verification.residual_bound_m": art["verification"]["residual_bound_m"]}
+        code = {"schema_version": cn.SCHEMA_VERSION, "corners_method_version": cn.CORNERS_METHOD_VERSION, "source.name": cn.SOURCE_NAME,
+                "source.disclosure": cn.DISCLOSURE, "verification.residual_bound_m": cn.RESIDUAL_BOUND_M}
+        drifted = sorted(k for k in code if stored[k] != code[k])
+        assert not drifted, f"{stem}: {drifted} differ from saif1.corners; re-derive with scripts/derive_corners.py --replace"
+
+
 # ---- the offline derivation ----
 
 def _cache():

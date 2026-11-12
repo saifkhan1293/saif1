@@ -789,6 +789,24 @@ against the same 50 entries, so generalisation to new answers is untested.
 python -m pytest tests/ -v
 ```
 
+Two environment variables decide what such a run actually tests. Set both when
+running from anywhere other than the primary checkout (a second git worktree,
+or a `git archive` export):
+
+```bash
+SAIF1_CACHE_DIR="<primary checkout>/data/cache" PYTHONPATH="<this tree>/src" python -m pytest tests/ -q
+```
+
+- `PYTHONPATH=<this tree>/src` - the venv's editable install pins `import saif1`
+  to the primary checkout's `src/` wherever pytest is started, so without it
+  the tests and data files of this tree run against the library code of
+  another. Nothing fails; the run is simply not a test of this tree. Confirm
+  with `python -c "import saif1; print(saif1.__file__)"`.
+- `SAIF1_CACHE_DIR` - `data/cache/` is untracked, so a worktree or an export
+  has none and the three corner tests that read the cached third-party corner
+  list skip silently (`tests/test_corners.py`: 25 passed, 3 skipped, instead
+  of 28 passed). They read the cache with the network off; they fetch nothing.
+
 Tests use synthetic `Laps`/`Session` data (see `tests/conftest.py` and the
 `_FakeSession`/`_FakeEvent`-style fixtures in `tests/test_persistence.py`
 and `tests/test_strategy.py`) rather than live FastF1 calls, so they run
