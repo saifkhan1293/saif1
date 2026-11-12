@@ -365,3 +365,26 @@ def test_a_persisted_corner_without_a_foot_is_refused():
     del art["corners"][0]["x"]
     with pytest.raises(cn.CornerError, match="x/y"):
         cn.validate_artifact(art)
+
+
+def test_no_reader_facing_string_carries_a_snake_case_token(tmp_path):
+    """Every string the corners module composes for a reader (the disclosure and the position note, as shipped and as stored in each artifact) is prose:
+    a snake_case identifier in it is a JSON key leaking into text a person reads."""
+    import re
+    snake = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
+    assert snake.search("projection_residual_m says") and not snake.search("the distance from the original point")   # the detector is not vacuous
+    strings = {"DISCLOSURE": cn.DISCLOSURE}
+    for p in sorted((ROOT / "data" / "corners").glob("*.corners.json")):
+        strings[p.name] = json.loads(p.read_text(encoding="utf-8"))["source"]["disclosure"]
+    src = (ROOT / "src" / "saif1" / "corners.py").read_text(encoding="utf-8")
+    import ast
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "DISCLOSURE" for t in node.targets):
+            continue
+        if isinstance(node, ast.Dict):
+            for k, v in zip(node.keys, node.values):
+                if isinstance(k, ast.Constant) and k.value in ("position_note", "disclosure") and isinstance(v, (ast.Constant, ast.Tuple, ast.JoinedStr, ast.BinOp)):
+                    strings[f"dict:{k.value}@{node.lineno}"] = "".join(c.value for c in ast.walk(v) if isinstance(c, ast.Constant) and isinstance(c.value, str))
+    assert len(strings) >= 6
+    offenders = {k: snake.findall(v) for k, v in strings.items() if snake.search(v)}
+    assert not offenders, offenders
