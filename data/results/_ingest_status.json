@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-11-12T21:29:39.309623+00:00",
+  "timestamp": "2026-11-15T04:57:44.554907+00:00",
   "outcome": "awaiting_fetch",
   "sessions": {
-    "due": 2,
-    "updated_bookkeeping": 1,
+    "due": 1,
+    "updated_bookkeeping": 0,
     "updated_data": 0,
     "unchanged": 0,
     "failed": 0,
