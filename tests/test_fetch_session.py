@@ -30,7 +30,9 @@ def test_the_fixed_outcome_vocabulary_separates_the_failure_kinds():
                                     "Failed to resolve 'account.formula1.com' ([Errno 11002] getaddrinfo failed))") == fs.NETWORK
     assert fs.classify_signin_error("[Errno 11002] getaddrinfo failed") == fs.NETWORK
     assert fs.classify_signin_error("Read timed out.") == fs.NETWORK
-    for marker in fs._NETWORK_MARKERS:                                              # each marker is load-bearing on its own: dropping one fails here
+    for marker in ("getaddrinfo", "name resolution", "name or service not known", "errno 11001", "errno 11002", "failed to resolve",      # written out here, NOT read from the module:
+                   "failed to establish a new connection", "max retries exceeded", "connection refused", "connection reset",             # iterating the module's own tuple would
+                   "connection aborted", "connection error", "connectionerror", "network is unreachable", "timed out", "timeout"):      # pass whatever it was edited to
         assert fs.classify_signin_error(f"sign-in could not complete: {marker.upper()} while contacting the host") == fs.NETWORK, marker
     assert fs.NETWORK not in (fs.SIGNIN_FAILED, fs.SIGNIN_REFUSED, fs.BLOCKED, fs.OTHER, fs.OK)
     assert fs.classify_signin_error("Sign-in failed: Invalid username or password") == fs.SIGNIN_FAILED          # a wrong password is still not a network error
