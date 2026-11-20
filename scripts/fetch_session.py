@@ -52,13 +52,24 @@ from saif1.exceptions import PromotionRefused  # noqa: E402
 DEFAULT_STAGING = ROOT / "data" / "staging"
 PROBE_FILE = "SessionInfo.jsonStream"       # the small file FastF1 itself asks for first
 
-# the fixed outcome vocabulary (so the three failure kinds are never confused)
+# the fixed outcome vocabulary (so the failure kinds are never confused). NETWORK is the one whose remedy is "just retry":
+# nothing is wrong with the account or the password, the machine could not reach the sign-in host.
 OK, SIGNIN_FAILED, SIGNIN_REFUSED, BLOCKED, OTHER = "OK", "SIGN-IN FAILED", "SIGN-IN REFUSED", "STILL BLOCKED", "UNEXPECTED"
+NETWORK = "NETWORK ERROR - RETRY"
+_NETWORK_MARKERS = ("getaddrinfo", "name resolution", "name or service not known", "errno 11001", "errno 11002", "failed to resolve",
+                    "failed to establish a new connection", "max retries exceeded", "connection refused", "connection reset",
+                    "connection aborted", "connection error", "connectionerror", "network is unreachable", "timed out", "timeout")
 
 
 def classify_signin_error(message: str) -> str:
-    """SIGN-IN REFUSED when FastF1 says the account has no subscription; otherwise SIGN-IN FAILED (credentials or flow)."""
-    return SIGNIN_REFUSED if "subscription" in (message or "").lower() else SIGNIN_FAILED
+    """SIGN-IN REFUSED when FastF1 says the account has no subscription; NETWORK ERROR when the sign-in host could not be reached
+    (DNS, connection, timeout: retry, nothing is wrong with the account); otherwise SIGN-IN FAILED (credentials or flow)."""
+    text = (message or "").lower()
+    if "subscription" in text:
+        return SIGNIN_REFUSED
+    if any(marker in text for marker in _NETWORK_MARKERS):
+        return NETWORK
+    return SIGNIN_FAILED
 
 
 def classify_probe(status) -> str:

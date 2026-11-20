@@ -23,9 +23,18 @@ def _load(name):
 fs = _load("fetch_session")
 
 
-def test_the_fixed_outcome_vocabulary_separates_the_three_failure_kinds():
+def test_the_fixed_outcome_vocabulary_separates_the_failure_kinds():
     assert fs.classify_signin_error("Access token contains no subscription token. An active F1TV subscription is required.") == fs.SIGNIN_REFUSED
     assert fs.classify_signin_error("Sign-in failed: Invalid username or password") == fs.SIGNIN_FAILED
+    assert fs.classify_signin_error("HTTPSConnectionPool(host='account.formula1.com', port=443): Max retries exceeded with url: /x (Caused by NameResolutionError: "
+                                    "Failed to resolve 'account.formula1.com' ([Errno 11002] getaddrinfo failed))") == fs.NETWORK
+    assert fs.classify_signin_error("[Errno 11002] getaddrinfo failed") == fs.NETWORK
+    assert fs.classify_signin_error("Read timed out.") == fs.NETWORK
+    for marker in fs._NETWORK_MARKERS:                                              # each marker is load-bearing on its own: dropping one fails here
+        assert fs.classify_signin_error(f"sign-in could not complete: {marker.upper()} while contacting the host") == fs.NETWORK, marker
+    assert fs.NETWORK not in (fs.SIGNIN_FAILED, fs.SIGNIN_REFUSED, fs.BLOCKED, fs.OTHER, fs.OK)
+    assert fs.classify_signin_error("Sign-in failed: Invalid username or password") == fs.SIGNIN_FAILED          # a wrong password is still not a network error
+    assert fs.classify_signin_error("Access token contains no subscription token; timed out") == fs.SIGNIN_REFUSED  # the entitlement answer wins
     assert fs.classify_probe(200) == fs.OK
     assert fs.classify_probe(401) == fs.BLOCKED and fs.classify_probe(403) == fs.BLOCKED
     assert fs.classify_probe(500) == fs.OTHER and fs.classify_probe(None) == fs.OTHER
