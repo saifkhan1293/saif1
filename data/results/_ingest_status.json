@@ -1,20 +1,20 @@
 {
-  "timestamp": "2026-11-15T04:57:44.554907+00:00",
-  "outcome": "awaiting_fetch",
+  "timestamp": "2026-11-20T00:42:43.013599+00:00",
+  "outcome": "ok",
   "sessions": {
     "due": 1,
     "updated_bookkeeping": 0,
-    "updated_data": 0,
+    "updated_data": 1,
     "unchanged": 0,
     "failed": 0,
-    "awaiting_fetch": 1,
+    "awaiting_fetch": 0,
     "still_due": 0
   },
   "error_summary": [],
-  "data_changed_sessions": [],
-  "awaiting_fetch": [
+  "data_changed_sessions": [
     "2026 R20 R (São Paulo Grand Prix, pass 1)"
   ],
+  "awaiting_fetch": [],
   "fastf1_version": "3.8.3",
   "methodology_version": "1.9.0"
 }
