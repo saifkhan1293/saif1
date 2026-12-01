@@ -380,8 +380,10 @@ def test_a_persisted_corner_without_a_foot_is_refused():
 
 
 def test_no_reader_facing_string_carries_a_snake_case_token(tmp_path):
-    """Every string the corners module composes for a reader (the disclosure and the position note, as shipped and as stored in each artifact) is prose:
-    a snake_case identifier in it is a JSON key leaking into text a person reads."""
+    """Every PYTHON-composed prose string in the corners module (the disclosure and the position note, as shipped and as stored in each artifact) carries no
+    snake_case identifier, because a JSON key in prose is a leak into text a person could read. This guards what Python composes, whether or not a client
+    currently shows it (the frontend now shows a short attribution it composes itself, from the served `source`). Text a client composes is outside this test
+    (it is TypeScript) and is guarded by the client's own tests."""
     import re
     snake = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
     assert snake.search("projection_residual_m says") and not snake.search("the distance from the original point")   # the detector is not vacuous
