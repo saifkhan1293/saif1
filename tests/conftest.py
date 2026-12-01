@@ -15,6 +15,23 @@ import pytest
 from fastf1.core import Laps
 
 
+def blocked_import_script(blocked_packages: list[str], body: str) -> str:
+    """A fresh-interpreter script that installs a meta-path finder refusing each of `blocked_packages` (and their submodules), then runs `body`."""
+    src_dir = Path(__file__).resolve().parents[1] / "src"
+    lines = [
+        "import sys",
+        f"sys.path.insert(0, {str(src_dir)!r})",
+        f"_blocked = {blocked_packages!r}",
+        "class _BlockImports:",
+        "    def find_spec(self, name, path, target=None):",
+        "        if any(name == b or name.startswith(b + '.') for b in _blocked):",
+        "            raise ImportError(name + ' blocked for this test')",
+        "        return None",
+        "sys.meta_path.insert(0, _BlockImports())",
+    ]
+    return "\n".join(lines) + "\n" + body
+
+
 def assert_importable_with_blocked(module_to_import: str, blocked_packages: list[str]) -> None:
     """Assert `import module_to_import` succeeds in a fresh subprocess with
     each of `blocked_packages` (and any of their submodules) blocked at the
@@ -27,20 +44,7 @@ def assert_importable_with_blocked(module_to_import: str, blocked_packages: list
     only needs anthropic). Runs in a subprocess, not an in-process
     sys.modules patch, so a failure can never leak into another test.
     """
-    src_dir = Path(__file__).resolve().parents[1] / "src"
-    script = (
-        f"import sys\n"
-        f"sys.path.insert(0, {str(src_dir)!r})\n"
-        f"_blocked = {blocked_packages!r}\n"
-        "class _BlockImports:\n"
-        "    def find_spec(self, name, path, target=None):\n"
-        "        if any(name == b or name.startswith(b + '.') for b in _blocked):\n"
-        "            raise ImportError(name + ' blocked for this test')\n"
-        "        return None\n"
-        "sys.meta_path.insert(0, _BlockImports())\n"
-        f"import {module_to_import}\n"
-        "print('OK')\n"
-    )
+    script = blocked_import_script(blocked_packages, f"import {module_to_import}\nprint('OK')\n")
     # Generous on purpose. This limit exists ONLY to stop a genuinely hung
     # subprocess wedging the suite forever - it asserts nothing about speed, and
     # a slow import is not a failure. At 30s it flaked: one of these imports
