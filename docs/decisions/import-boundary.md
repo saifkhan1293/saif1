@@ -17,7 +17,11 @@ It mattered because both SDKs (`anthropic`, `openai`) are installed in the proje
 1. **Static.** Every `import` / `from ... import` of an LLM SDK anywhere under `src/saif1`, at any nesting depth, must be in an allow-list in the test (today: `agent/investigator.py`, the module that calls a model). This is the check that sees an import written inside a function body, which only executes at call time and is invisible to an import test.
 2. **Dynamic.** Every module of the package, found by walking the source tree rather than by a hand-written list, imports in a fresh interpreter with the SDKs blocked at meta-path level. A module added tomorrow is covered tomorrow.
 
-Each layer was shown to catch what the other cannot: a lazy import inside a function fails only the static check; a brand-new module fails both.
+Each layer was shown to catch what the other cannot, by planting faults and reverting them. An `import anthropic` written inside a function body in `analysis/tyres.py` fails ONLY the static check: the import never runs when the module is imported, so the fresh-interpreter layer alone would have passed it. A top-level import in `pace.py`, a brand-new module that imports `openai`, an `importlib.import_module("anthropic")`, and `from openai import ...` in `persistence.py` each fail both. A separate test shows the blocker really blocks an installed SDK, so the dynamic layer cannot pass vacuously.
+
+## The sentence that is now true
+
+The allow-list is the only place in the package where a model may be imported, and it holds one module: `agent/investigator.py`. (It held a second, the OpenAI-compatible eval harness, until that was deleted.) That is a property of the whole package, not a count of tests.
 
 ## What this does not guarantee
 
