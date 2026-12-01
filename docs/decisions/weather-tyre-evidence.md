@@ -31,6 +31,12 @@ Re-tuning would turn two sessions green, leave Canada wrong (no constant can cla
 3. **`weather.classification` does not change**, in the file or in the response. The session response is the file's bytes with exactly one key inserted at the end of the object.
 4. **Python decides, the client words it.** Machine enum plus counts; no sentence composed in Python.
 
+## What this cost: the "byte for byte" property
+
+Until this change a session response was the persisted file's bytes, unchanged, and the contract and a test said so. That was a trust property, not a convenience: it meant the API provably did not transform the stored data, which a reader can check in one diff, and it belongs to the same family of claim as the three-layer rule (the data layer is never computed over by a model) and the import boundary.
+
+The ruling put the tyre evidence on that endpoint, which required spending a little of it. The weakest change that satisfies the ruling is what was built: the response is the file plus exactly one additive key (`conditions`), spliced in after the last value rather than re-serialised, so that deleting the key gives back the file's exact bytes. That is tested on every persisted session, and the test fails if a single byte of the file is lost. The strong version was given up on purpose and only to that extent; the alternative that keeps it whole is a separate endpoint, which was not what was ruled.
+
 ## `few_usable_laps` (approved with it)
 
 110 of 2248 published primary-policy medians (4.9%) rest on fewer than 10 usable laps, 19 on 1 to 3. At n=2 a median is the mean and at n=3 one traffic lap can be the median, so the stated reason for preferring the median does not hold at small n. It is a caveat, never a suppression: the median stays published. The threshold is the project's one `MIN_COMMON_LAPS` (`saif1/thresholds.py`), not a number invented for this. Zero usable laps remains the existing `not_computable` refusal.

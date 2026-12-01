@@ -665,6 +665,8 @@ Air/track temperature and humidity are recorded as **descriptive ranges only**. 
 - `wet_tyre_drivers` lists every driver with a wet stint, in the whole session.
 - `sample_caveats` is per pace policy, `null` when no driver is flagged. See `few_usable_laps` below.
 
+**Two fields, two shapes, two endpoints - do not confuse them.** `sample_caveat` (singular) is on each pair policy of `/compare` and is one object (or `null`) for that pair. `sample_caveats` (plural) is on the session endpoint's `conditions` and is an object keyed by pace policy, each value an object or `null`. A consumer reading the wrong one gets `null` or `undefined` forever, not an error.
+
 **`few_usable_laps`** (also on every pair policy in `/compare` as `sample_caveat`, with `pace.few_usable_laps_threshold` at the top). A driver's published median lap time rests on `usable_laps` laps; below `threshold` (10, the project's one `MIN_COMMON_LAPS`, `saif1/thresholds.py`) the caveat names that driver and the count. **It is a caveat, never a suppression**: the median is still published and still the headline. Why: a median's robustness is a large-sample property. At 2 laps it is the mean; at 3 one traffic lap can be the median. Measured over the 114 sessions with stints: 110 of 2248 published primary-policy medians (4.9%) rest on fewer than 10 usable laps, 19 of them on 1 to 3. Zero usable laps remains the existing `not_computable: no_usable_laps` refusal.
 
 ## Speed traps (LIVE, schema 1.6)
