@@ -32,10 +32,11 @@ from itertools import combinations
 from typing import Optional
 
 from saif1.comparison import ComparisonRefused
+from saif1.thresholds import MIN_COMMON_LAPS as _MIN_COMMON_LAPS
 
 SEGMENTS = 25
 MIN_DRIVERS, MAX_DRIVERS = 2, 3
-MIN_COMMON_LAPS = 10
+MIN_COMMON_LAPS = _MIN_COMMON_LAPS           # one definition: saif1.thresholds
 FEW_LAPS = 20                              # below this a note says the threshold is higher and fewer segments can clear it
 MAP_POLICY = "representative_race_pace"
 FRAMING = "Where each driver's race went on this circuit, segment by segment - not who was faster."

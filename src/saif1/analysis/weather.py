@@ -65,10 +65,20 @@ least 5% of stints on INTERMEDIATE/WET - used as outside corroboration only,
 never as an input):
   - 95 dry, 14 mixed, 2 wet. Of the 97 sessions with no wet tyres in use, 93 are
     dry by the rule; of the 14 with wet tyres, 12 are mixed or wet.
-  - dry-by-rule although wet tyres were used: 2 sessions (Canada 2026 R,
-    Bahrain 2026 R). The track was damp with no rain flag inside the lead-in
-    (Bahrain's rain ended about 55 minutes before the start). "Dry" means no
-    sustained rain was RECORDED in the window, not that the track was certainly dry.
+  - dry-by-rule although wet tyres were used: 3 sessions of 114 with stints
+    (Canada 2026 R, Bahrain 2026 R, Sao Paulo 2026 R20). The track was damp with
+    no rain flag inside the lead-in. Three different causes, none fixed by this
+    rule: Bahrain's rain ended about 54 minutes before the start (outside
+    LEAD_IN_S); Sao Paulo's one flag inside the race was an isolated sample
+    (below MIN_FLAGGED_SAMPLES) and the only sustained episode began 47.7 s after
+    the finish; Canada's feed flagged no rain at all (0 of 160 samples), so no
+    constant could classify it. "Dry" means no sustained rain was RECORDED in the
+    window, not that the track was certainly dry. The persisted classification is
+    deliberately left as the rule gave it; the contradiction is served beside it as
+    `conditions` on the session endpoint (see docs/decisions/weather-tyre-evidence.md).
+  - the only `wet` with no wet tyres in use: Sao Paulo 2024 S, coverage 0.504 against
+    WET_RACE_COVERAGE = 0.5 on a short session (16 of 76 samples flagged). A margin of
+    0.004: that label turns on one sample.
   - rain recorded but no wet tyres used: 4 sessions (Belgium 2023 R, Sao Paulo
     2024 S, Miami 2025 R, Dutch 2026 R) - showers that dry tyres coped with.
     "Mixed" or "wet" there means rain was recorded, not that it forced a change.

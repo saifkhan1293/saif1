@@ -132,19 +132,30 @@ def test_unknown_season_is_404(client):
     assert client.get("/seasons/1999/sessions").status_code == 404
 
 
-def test_session_response_is_the_persisted_file_unchanged(client):
+def _without_conditions(content: bytes) -> bytes:
+    """The served bytes with the one inserted `conditions` key removed: what is left must be the persisted file, byte for byte."""
+    doc = json.loads(content)
+    inserted = b"," + b'"conditions":' + json.dumps(doc["conditions"], separators=(",", ":")).encode("utf-8")
+    assert content.count(inserted) == 1
+    return content.replace(inserted, b"")
+
+
+def test_session_response_is_the_persisted_file_with_exactly_one_key_inserted(client):
     path = RESULTS / "2026_13_italian-grand-prix_R.json"
     r = client.get("/sessions/2026/13/R")
     assert r.status_code == 200 and r.headers["content-type"] == "application/json"
-    assert r.content == path.read_bytes()          # byte for byte: nothing computed, derived or filtered
-    assert r.json() == json.loads(path.read_text(encoding="utf-8"))
+    assert _without_conditions(r.content) == path.read_bytes()          # every byte of the file is served, in order; the only addition is the one key
+    served, stored = r.json(), json.loads(path.read_text(encoding="utf-8"))
+    assert list(served)[-1] == "conditions" and list(served)[:-1] == list(stored)
+    assert {k: v for k, v in served.items() if k != "conditions"} == stored
+    assert served["weather"] == stored["weather"]                       # the stored weather block, classification included, is never touched
 
 
-def test_every_persisted_session_is_served_identically(client):
+def test_every_persisted_session_is_served_as_its_file_plus_the_one_key(client):
     for path in sorted(RESULTS.glob("[0-9][0-9][0-9][0-9]_*.json")):
         s = json.loads(path.read_text(encoding="utf-8"))["session"]
         r = client.get(f"/sessions/{s['year']}/{s['round_number']}/{s['session_type']}")
-        assert r.status_code == 200 and r.content == path.read_bytes(), path.name
+        assert r.status_code == 200 and _without_conditions(r.content) == path.read_bytes(), path.name
 
 
 @pytest.mark.parametrize("url", ["/sessions/2026/99/R", "/sessions/2026/13/X", "/sessions/1999/1/R", "/sessions/2026/13/r"])

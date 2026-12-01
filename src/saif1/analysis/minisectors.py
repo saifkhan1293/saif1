@@ -51,10 +51,11 @@ import numpy as np
 
 from saif1.analysis import minisector_validation as mv
 from saif1.exceptions import MinisectorReconciliationError
+from saif1.thresholds import MIN_COMMON_LAPS as _MIN_COMMON_LAPS
 
 MINISECTOR_METHOD_VERSION = "1.4.0"
 SEGMENTS = 25
-MIN_COMMON_LAPS = 10                       # below this there is not enough to build a null from at all
+MIN_COMMON_LAPS = _MIN_COMMON_LAPS          # below this there is not enough to build a null from at all (one definition: saif1.thresholds)
 FULL_THROTTLE_THRESHOLD = 98.0             # percent; see the throttle sensitivity block
 THROTTLE_SENSITIVITY = (90.0, 95.0, 99.0)
 SPAN_TOLERANCE_S = 0.005                   # telemetry span vs official lap time, for a lap to be included
