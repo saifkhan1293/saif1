@@ -1680,8 +1680,8 @@ def save_findings(
     `harness`/`provider_host` are additive, off by default: the real
     (Anthropic) path never passes them, so its output is byte-identical to
     before this parameter existed. Set `harness=True` (with `provider_host`
-    naming the API host, never the key) only when saving output from the
-    temporary Gemini test harness - see harness_openai_compat.py - so that
+    naming the API host, never the key) only when saving output from a
+    non-Anthropic test harness (none is in this repository any more) so that
     output can never be mistaken for a real Claude investigation even if it
     ends up in the same directory tree by mistake.
     """

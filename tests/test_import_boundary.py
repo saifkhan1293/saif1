@@ -30,10 +30,9 @@ PACKAGE = SRC / "saif1"
 SDKS = ("anthropic", "openai", "google.generativeai", "google.genai", "mistralai", "cohere", "ollama", "litellm", "langchain")
 
 # file (relative to src/saif1, posix) -> the SDK packages it may import. The investigator is the model-facing layer: it sends questions to a model and is
-# never imported by anything that computes. (agent/harness_openai_compat.py is a second, temporary entry: the OpenAI-compatible eval harness.)
+# never imported by anything that computes.
 ALLOWED_SDK_IMPORTS = {
     "agent/investigator.py": {"anthropic"},
-    "agent/harness_openai_compat.py": {"openai"},
 }
 
 
