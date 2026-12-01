@@ -109,3 +109,8 @@ def test_agent_adapter_importable_without_fastf1():
 
 def test_agent_adapter_importable_without_anthropic():
     assert_importable_with_blocked("saif1.agent.adapter", ["anthropic"])
+
+
+def test_agent_adapter_importable_without_openai():
+    """Moved here from the OpenAI-compat harness tests (see test_agent_tools.py): a module-boundary test, not a harness test."""
+    assert_importable_with_blocked("saif1.agent.adapter", ["openai"])

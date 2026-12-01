@@ -475,3 +475,9 @@ def test_agent_tools_importable_without_anthropic():
     landed in the wrong file.
     """
     assert_importable_with_blocked("saif1.agent.tools", ["anthropic"])
+
+
+def test_agent_tools_importable_without_openai():
+    """Moved here from the OpenAI-compat harness tests: this is one of the module-boundary tests behind "no LLM SDK between the data and a number",
+    not a harness test. (tests/test_import_boundary.py also imports every module with openai blocked.)"""
+    assert_importable_with_blocked("saif1.agent.tools", ["openai"])
