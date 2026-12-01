@@ -52,8 +52,3 @@ data/staging/
 # delta on all 13) and byte-identical SVGs. Source of truth is the generator.
 content/formation-lap-02-cards/[0-9]*.png
 content/formation-lap-02-cards/svg/
-
-# New per-session result files are no longer added to git (decided 2026-12-02 before the repository was made public). The files already committed stay
-# tracked and keep their history; git ignores this pattern only for NEW files, so a re-ingestion of a committed file is still committed, and
-# data/results/_ingest_status.json (the record of what ran) stays tracked. They are still written here and still served by the API.
-data/results/[0-9][0-9][0-9][0-9]_*.json
