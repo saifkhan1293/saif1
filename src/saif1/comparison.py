@@ -57,6 +57,7 @@ from typing import Any, Optional
 
 from saif1.analysis.speed_traps import TRAPS
 from saif1.classification import classify_driver
+from saif1.thresholds import MIN_COMMON_LAPS as MIN_USABLE_LAPS
 
 PRIMARY_POLICY = "representative_race_pace"
 POLICIES = ("representative_race_pace", "green_flag_pace")
@@ -151,6 +152,18 @@ def _driver_block(doc: dict, code: str) -> dict:
     }
 
 
+FEW_USABLE_LAPS = "few_usable_laps"
+
+
+def sample_caveat(usable_laps_by_driver: dict) -> Optional[dict]:
+    """`few_usable_laps` for the drivers whose published median lap time rests on fewer than MIN_USABLE_LAPS usable laps (1 up to the threshold; zero is the
+    existing `not_computable` refusal), or None. A CAVEAT, never a suppression: the median is still published and still the headline. A median's robustness is
+    a large-sample property: at n=2 it IS the mean, at n=3 one traffic lap can be the median, so the stated reason for preferring it does not hold at small n.
+    Machine fields only (kind, threshold, driver, usable_laps); the words are the client's. The threshold is the project's one MIN_COMMON_LAPS."""
+    rows = [{"driver": d, "usable_laps": n} for d, n in usable_laps_by_driver.items() if isinstance(n, int) and not isinstance(n, bool) and 1 <= n < MIN_USABLE_LAPS]
+    return {"kind": FEW_USABLE_LAPS, "threshold": MIN_USABLE_LAPS, "drivers": rows} if rows else None
+
+
 MIN_DRIVERS, MAX_DRIVERS = 2, 3
 
 PAIR_ORDER_RULE = (
@@ -185,6 +198,7 @@ def _pair_block(a: dict, b: dict) -> dict:
             "median_and_mean_agree": None if by_median is None or by_mean is None else by_median == by_mean,
             "usable_laps": {first: pa["usable_laps"], second: pb["usable_laps"]},
             "not_computable": {"reason": "no_usable_laps", "drivers": no_laps} if median is None and mean is None else None,
+            "sample_caveat": sample_caveat({first: pa["usable_laps"], second: pb["usable_laps"]}),
         }
     return {
         "first": first,
@@ -259,6 +273,43 @@ def _rain_detail(weather: dict) -> str:
     return "in the lead-up to the race"
 
 
+def conditions_kind(classification: str, wet_tyre_stints: int) -> Optional[str]:
+    """THE ONE place the wet/dry contradiction is decided; /compare's caveat and the session endpoint's `conditions` both come from here.
+
+    ASYMMETRY (the safety property): the weather feed's classification decides first, and wet tyres can only ADD a finding to a `dry` verdict
+    (`wet_tyres_in_dry_classification`). They never produce a `dry`, never remove a caveat, and never change `mixed`, `wet` or `unknown`: wet tyres on a
+    dry track are essentially never a free choice, slicks in light rain are routine, so the tyre evidence is strong in one direction only. That keeps the
+    check one-way against compound_performance, tyre_degradation and race_pace, which consume both the flag and the compounds."""
+    if classification == "unknown":
+        return "conditions_unknown"
+    if classification == "mixed":
+        return "track_changed_state"
+    if classification == "wet":
+        return "wet_session"
+    return "wet_tyres_in_dry_classification" if wet_tyre_stints else None
+
+
+def conditions_facts(doc: dict, requested: Optional[list[str]] = None) -> dict:
+    """The machine-readable facts behind the conditions caveat: the stored weather classification (never modified), the whole-session wet-tyre use, and
+    the `kind` enum from conditions_kind. No prose: callers that need words compose them from `kind` and the counts."""
+    requested = list(requested or [])
+    weather = doc.get("weather") if isinstance(doc.get("weather"), dict) else None
+    available = bool(weather and weather.get("available"))
+    classification = weather.get("classification") if available else "unknown"
+    if classification not in ("dry", "wet", "mixed"):
+        classification = "unknown"
+    use = _wet_tyre_use(doc, requested)
+    return {
+        "weather_available": available,
+        "weather_classification": classification,
+        "weather_unavailable_reason": (weather or {}).get("unavailable_reason") if not available else None,
+        "wet_tyre_stints": use["stints"],
+        "wet_tyre_drivers": use["drivers"],
+        "requested_drivers_on_wet_tyres": use["requested_drivers"],
+        "kind": conditions_kind(classification, use["stints"]),
+    }
+
+
 def conditions_block(doc: dict, requested: list[str]) -> dict:
     """The SESSION-LEVEL conditions caveat for a comparison. Always returned; its
     `caveat` is null only when the session was dry by classification AND no driver
@@ -266,47 +317,47 @@ def conditions_block(doc: dict, requested: list[str]) -> dict:
 
     TRIGGER: weather.classification != "dry"  OR  any INTERMEDIATE/WET stint by any
     driver. Both, because each catches what the other misses: the classification
-    records sustained RAIN, and two persisted sessions are dry by that rule although
-    wet tyres were used (Canada 2026 R, Bahrain 2026 R - damp, the rain ended
-    outside the lead-in) - the dangerous direction, no caveat where one was needed.
+    records sustained RAIN, and three persisted sessions are dry by that rule although
+    wet tyres were used (Canada 2026 R, Bahrain 2026 R, Sao Paulo 2026 R20 - damp, no
+    rain flag inside the lead-in or the race window) - the dangerous direction, no caveat where one was needed.
     `unknown` is NOT dry: absent evidence is never read as evidence of absence."""
+    facts = conditions_facts(doc, requested)
+    kind = facts.pop("kind")
     weather = doc.get("weather") if isinstance(doc.get("weather"), dict) else None
-    available = bool(weather and weather.get("available"))
-    classification = weather.get("classification") if available else "unknown"
-    if classification not in ("dry", "wet", "mixed"):
-        classification = "unknown"
-    use = _wet_tyre_use(doc, requested)
-    triggers = {
-        "weather_available": available,
-        "weather_classification": classification,
-        "weather_unavailable_reason": (weather or {}).get("unavailable_reason") if not available else None,
-        "wet_tyre_stints": use["stints"],
-        "wet_tyre_drivers": use["drivers"],
-        "requested_drivers_on_wet_tyres": use["requested_drivers"],
-    }
+    classification = facts["weather_classification"]
+    use = {"stints": facts["wet_tyre_stints"], "drivers": facts["wet_tyre_drivers"], "requested_drivers": facts["requested_drivers_on_wet_tyres"]}
+    triggers = facts
     tyres = _wet_tyre_sentence(use, len(requested))
 
-    if classification == "unknown":
-        kind = "conditions_unknown"
+    if kind == "conditions_unknown":
         text = ("Track conditions for this session could not be determined (no usable weather data). This is NOT a clean dry race: "
                 "it is a weaker-confidence comparison, because laps may have been run in different conditions without the data showing it. "
                 f"{tyres}")
-    elif classification == "mixed":
-        kind = "track_changed_state"
+    elif kind == "track_changed_state":
         text = (f"Track conditions changed during this session: sustained rain was recorded {_rain_detail(weather)}. "
                 f"{_SAME_RACE_WARNING} {tyres}")
-    elif classification == "wet":
-        kind = "wet_session"
+    elif kind == "wet_session":
         text = ("Rain was recorded for at least half of this race, so much of it was run on a wet or damp track, and the track state still "
                 f"varied across the session. {_SAME_RACE_WARNING} {tyres}")
-    elif use["stints"]:
-        kind = "wet_tyres_in_dry_classification"
+    elif kind == "wet_tyres_in_dry_classification":
         text = ("The weather data recorded no sustained rain for this session, but wet-weather tyres were used, so the track was not uniformly "
                 f"dry for at least part of the race (the rain flag can miss a damp track). {_SAME_RACE_WARNING} {tyres}")
     else:
-        kind, text = None, None
+        text = None
 
     return {**triggers, "caveat": None if kind is None else {"kind": kind, "text": text}}
+
+
+def session_conditions(doc: dict) -> dict:
+    """What GET /sessions/... serves beside `weather`: the SAME facts /compare's conditions caveat is built from (conditions_facts, one implementation), without
+    the compare-only requested-driver field and without prose, plus the per-policy `few_usable_laps` caveats for the whole field. Computed at response time from
+    the persisted file; nothing is stored and `weather.classification` is never changed."""
+    facts = conditions_facts(doc)
+    facts.pop("requested_drivers_on_wet_tyres")
+    pace = doc.get("race_pace") if isinstance(doc.get("race_pace"), dict) else {}
+    facts["sample_caveats"] = {policy: sample_caveat({r["driver"]: r.get("usable_laps") for r in pace.get(policy, []) if isinstance(r, dict) and r.get("driver")})
+                               for policy in POLICIES}
+    return facts
 
 
 SPEED_TRAP = "st"
@@ -414,6 +465,7 @@ def compare_drivers(doc: Optional[dict], *drivers: str) -> dict:
         "pace": {
             "primary_policy": PRIMARY_POLICY,
             "primary_statistic": "median",
+            "few_usable_laps_threshold": MIN_USABLE_LAPS,
             "sign_convention": SIGN_CONVENTION,
             "ranking": {policy: _ranking(blocks, policy) for policy in POLICIES},
         },
