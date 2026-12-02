@@ -208,3 +208,32 @@ def test_few_usable_laps_over_the_corpus_reproduces_the_measured_counts():
     if belgium.exists():
         out = cmp.session_conditions(json.loads(belgium.read_text(encoding="utf-8")))["sample_caveats"]["representative_race_pace"]
         assert out is not None and len(out["drivers"]) >= 15       # the whole field of that session sits at 6-7 usable laps
+
+
+# ---- the coverage threshold ----
+
+def test_the_wet_coverage_threshold_is_the_rules_own_and_is_only_served_for_files_that_rule_classified():
+    from saif1.analysis import weather as wx
+    current = {"weather": {"available": True, "classification": "mixed", "rule": wx.WEATHER_RULE_VERSION}, "stints": []}
+    assert cmp.session_conditions(current)["wet_race_coverage_threshold"] == wx.WET_RACE_COVERAGE == 0.5
+    for weather in ({"available": True, "classification": "mixed", "rule": "rain_episodes_v0"}, {"available": True, "classification": "mixed"},
+                    {"available": False, "classification": "unknown", "rule": wx.WEATHER_RULE_VERSION}, None):
+        assert cmp.session_conditions({"weather": weather, "stints": []})["wet_race_coverage_threshold"] is None, weather
+
+
+def test_the_threshold_is_not_added_to_the_compare_conditions():
+    assert "wet_race_coverage_threshold" not in cmp.conditions_block(_doc("mixed"), ["AAA", "BBB"])
+
+
+@needs_results
+def test_on_every_persisted_session_the_served_threshold_agrees_with_the_stored_verdict():
+    checked = 0
+    for path in RESULTS:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        threshold, weather = cmp.session_conditions(doc)["wet_race_coverage_threshold"], doc.get("weather") or {}
+        if threshold is None or weather.get("classification") not in ("mixed", "wet"):
+            continue
+        coverage = weather["rain"]["race_window_coverage"]            # stored rounded to 3 dp; the rule compares the unrounded value, hence the half-unit margin
+        assert coverage >= threshold - 0.0005 if weather["classification"] == "wet" else coverage <= threshold + 0.0005, path
+        checked += 1
+    assert checked >= 10
