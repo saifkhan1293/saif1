@@ -2,7 +2,10 @@
 result files.
 
 It SERVES the persisted JSON. A session response is the persisted file's bytes,
-returned unchanged. The derived responses - the session-list metadata, the
+unchanged, with ONE key appended at the end of the object: `conditions` (the
+wet-tyre evidence and the few-usable-laps caveats, computed at response time by
+saif1.comparison.session_conditions - the same code /compare uses; nothing is
+stored and `weather` is never touched). The derived responses - the session-list metadata, the
 season standings (saif1.standings) and the two-driver comparison
 (saif1.comparison) - are plain aggregations in Python over
 fields already persisted; they add no data the analysis layer did not produce. No writes, no auth, no database, no
@@ -50,7 +53,7 @@ INGEST_ATTEMPT_FILENAME = "_ingest_attempt.json"
 # it is flagged never_completed (a long catch-up can legitimately run ~25 min).
 ATTEMPT_RUNNING_GRACE_SECONDS = 1800
 from saif1.classification import classify_drivers
-from saif1.comparison import ComparisonRefused, compare_drivers
+from saif1.comparison import ComparisonRefused, compare_drivers, session_conditions
 from saif1 import minisector_store
 from saif1.minisector_store import DEFAULT_PROFILES_DIR, MinisectorFileError
 from saif1.corners import corners_block
@@ -148,6 +151,22 @@ def extra_origins_from_env(environ=None) -> tuple[str, ...]:
             raise ValueError(f"{CORS_ORIGINS_ENV}: {item!r} is not an explicit http(s) origin (wildcards are refused)")
         origins.append(item)
     return tuple(origins)
+
+
+def _with_conditions(raw: bytes) -> bytes:
+    """The persisted file's bytes with `"conditions": {...}` inserted as the last key of the top-level object. It is SPLICED in right after the last value, so
+    every byte of the file is still there in order (delete the inserted key and what is left is the file, byte for byte). A file that is not a JSON object, or
+    that already has a `conditions` key, is served as it is: this never overwrites a stored value."""
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return raw
+    body = raw.rstrip()
+    if not isinstance(doc, dict) or "conditions" in doc or not body.endswith(b"}"):
+        return raw
+    head = body[:-1].rstrip()                       # up to and including the last value
+    inserted = (b"" if head.endswith(b"{") else b",") + b'"conditions":' + json.dumps(session_conditions(doc), separators=(",", ":")).encode("utf-8")
+    return head + inserted + raw[len(head):]
 
 
 class SessionStore:
@@ -355,7 +374,7 @@ def create_app(results_dir: Path = DEFAULT_RESULTS_DIR, cors_origins: Optional[I
         raw = store.raw(year, round_number, session_type)
         if raw is None:
             raise HTTPException(status_code=404, detail=f"No persisted session {year} round {round_number} {session_type}")
-        return Response(content=raw, media_type="application/json")
+        return Response(content=_with_conditions(raw), media_type="application/json")
 
     @app.get("/sessions/{year}/{round_number}/{session_type}/classification")
     def classification(year: int, round_number: int, session_type: str) -> dict:
