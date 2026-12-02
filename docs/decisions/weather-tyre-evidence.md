@@ -48,3 +48,11 @@ Median stays the headline: over 19,662 within-session driver pairs with at least
 - The corpus separates completely, so "any wet stint" versus a percentage is not decided by data.
 - 2024 São Paulo S is classified `wet` at coverage 0.504 against a 0.5 threshold with no wet tyres: that label turns on one sample. Recorded, not changed.
 - This does not make the classification right in every session. It makes the contradiction visible where the file itself shows it.
+
+## `wet_race_coverage_threshold`, and why it can be null
+
+The client needs the rule's `WET_RACE_COVERAGE` to say why a coverage figure reads `mixed` rather than `wet`, and must not retype it. It is served in `conditions` at response time: it is a code constant, not a measurement of the session, so persisting it would put into every artifact a value that can only ever match the code. It sits in `conditions` and not inside `weather` so the stored object stays untouched and deleting the one inserted key still gives back the file's bytes.
+
+**The guard, which must not be simplified away.** The field is `null` unless the weather is available AND the file's stored `weather.rule` equals the current rule id. The familiar drift is a stored or client copy of a constant going stale; this is the same failure running the other way: a FRESH constant applied to an OLD file. A session classified under `rain_episodes_v1` and explained with a later rule's threshold would give a verdict a reason that did not produce it. Nothing in today's corpus can show this, because every file carries the same rule id: the failure would first appear the day the rule is bumped, which is the day nobody is looking for it. `null` means say nothing about a threshold; no default belongs anywhere downstream.
+
+Two limits on wording: `race_window_coverage` is stored rounded to 3 decimals while the rule compares the unrounded value, so when the printed coverage equals the printed threshold, print the coverage alone and build no comparison. And the threshold explains `mixed` against `wet` only; it never belongs in the explanation of a `dry` verdict, which means no relevant sustained rain, whatever the coverage.
