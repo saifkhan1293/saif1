@@ -1,5 +1,9 @@
 # SAIF1
 
+[![Tests](https://github.com/saifkhan1293/saif1/actions/workflows/tests.yml/badge.svg)](https://github.com/saifkhan1293/saif1/actions/workflows/tests.yml)
+
+**What the badge covers.** `.github/workflows/tests.yml` runs the whole offline test suite on every push to `main` and every pull request, including the test that fails if a module that computes a number imports an LLM SDK (`tests/test_import_boundary.py`). It needs no secrets and no network. **It does not cover the tests that need the local FastF1 cache**: `data/cache` is not in the repository, so those tests skip in CI (the skip reasons are printed at the end of each run), and the check of a backfill against `main` skips too. A green badge means the rest of the suite passes, not those.
+
 SAIF1 is an independent Formula 1 data, strategy, and performance analytics
 platform. It is a personal/portfolio project and is **not affiliated with,
 endorsed by, or connected to Formula 1, the FIA, Liberty Media, or any F1
