@@ -10,14 +10,15 @@ name: Tests
 # This is a SEPARATE workflow from ingest.yml, whose schedule stays disabled (livetiming.formula1.com blocks GitHub Actions IP ranges; see that file's header).
 #
 # WHAT THIS DOES NOT COVER. data/cache (the FastF1 cache) is not in the repository, so the tests that read it skip here: tests/test_corners.py's three
-# cache-dependent tests, and any other test that skips with "the FastF1 cache is not present". The skip reasons are printed at the end of the run (-ra). A green
-# run therefore covers the whole suite MINUS those tests; the README says so next to the badge.
+# cache-dependent tests, and any other test that skips with "the FastF1 cache is not present". Also skipped on this Linux runner: the Windows PowerShell 5.1 parse
+# check of scripts/run_ingest_local.ps1 (its behaviour tests do run here, under pwsh). The skip reasons are printed at the end of the run (-ra). A green run
+# therefore covers the whole suite MINUS the skipped tests; the README says so next to the badge.
 #
 # FULL HISTORY (fetch-depth 0), on purpose: a few tests shell out to git (tests/test_ingest_attempt_marker.py, tests/test_speed_traps.py's backfill check). A
 # depth-1 checkout has a .git directory but almost no history, so those tests would behave differently here than on a developer's machine and the difference
 # would look like a test bug. The backfill check diffs against `main`, or `origin/main` where there is no local `main` (a pull-request checkout), so it really runs on a pull request that carries a backfill; it skips (with its reason printed) when nothing is pending, which is most runs.
 #
-# EVERYTHING RUNS, INCLUDING THE SLOW CALIBRATION MODULES (tens of minutes). Enforcement first; do not split it into a fast and a slow job without a reason,
+# EVERYTHING RUNS, INCLUDING THE SLOW CALIBRATION MODULES (measured on the first two runs, 2026-12: 7-8 minutes of pytest, 7m42s and 8m34s of job time on the runner; the same suite took about 19 minutes on the Windows development machine, so do not judge a split from a local run). Enforcement first; do not split it into a fast and a slow job without a reason,
 # because the half that is not run on every push is the half that quietly stops being run.
 
 on:
@@ -34,11 +35,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
