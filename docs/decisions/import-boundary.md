@@ -29,3 +29,7 @@ The allow-list is the only place in the package where a model may be imported, a
 - An import whose name is built at runtime (`importlib.import_module(name)` with a variable) is not seen.
 - It runs when someone runs the test suite. No CI runs it today.
 - It says the model cannot be reached from the calculation code. It does not say the model's text is correct.
+
+## Which layer carries which SDK in CI
+
+The CI workflow installs the `agent` extra, so `anthropic` is really installed there (`agent/investigator.py` genuinely needs it) and the dynamic layer blocks a package that exists: a real proof for `anthropic`. No other LLM SDK is installed in CI, and none should be: declaring an SDK as a dependency just so a test can show it is not imported would be backwards, and nothing legitimate needs one. For `openai`, `google.generativeai`, `google.genai`, `mistralai`, `cohere`, `ollama`, `litellm` and `langchain`, blocking a package that is absent is vacuous, so **in CI the dynamic layer proves nothing about them and the static (AST) layer is the only guard**. Locally, where `openai` is installed in the project environment, both layers apply to it. Read "both layers cover the listed SDKs" with that in mind.

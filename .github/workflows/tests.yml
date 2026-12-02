@@ -15,7 +15,7 @@ name: Tests
 #
 # FULL HISTORY (fetch-depth 0), on purpose: a few tests shell out to git (tests/test_ingest_attempt_marker.py, tests/test_speed_traps.py's backfill check). A
 # depth-1 checkout has a .git directory but almost no history, so those tests would behave differently here than on a developer's machine and the difference
-# would look like a test bug. The backfill-against-main check still skips in CI (there is no local `main` branch and no pending backfill to verify).
+# would look like a test bug. The backfill check diffs against `main`, or `origin/main` where there is no local `main` (a pull-request checkout), so it really runs on a pull request that carries a backfill; it skips (with its reason printed) when nothing is pending, which is most runs.
 #
 # EVERYTHING RUNS, INCLUDING THE SLOW CALIBRATION MODULES (tens of minutes). Enforcement first; do not split it into a fast and a slow job without a reason,
 # because the half that is not run on every push is the half that quietly stops being run.

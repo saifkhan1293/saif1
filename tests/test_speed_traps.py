@@ -313,22 +313,58 @@ def test_the_headline_trap_has_both_a_vouched_and_an_unvouched_kind_of_session()
 
 
 # ---------------------------------------------------------------- the generic verifier, against git
-# NEEDS A REAL GIT CHECKOUT (verify_backfill.py runs `git diff --name-only main`); in a `git archive` export it fails for that reason alone.
-def test_the_corpus_backfill_changes_no_other_field_in_git():
-    """The most recent additive backfill (chosen from the corpus's own schema, not pinned to one
-    version) must change nothing but its block and the two version lines, line by line, versus main.
-    Skips ONLY when there is no diff against main - i.e. nothing is pending - and runs again on the
-    next branch that carries a backfill."""
+# NEEDS A REAL GIT CHECKOUT (verify_backfill.py runs `git diff --name-only <base>`); in a `git archive` export it fails for that reason alone.
+def diff_base(repo):
+    """The ref a backfill is verified against: the local `main`, else `origin/main` (a CI pull-request checkout is detached and has no local `main`, but with full
+    history it has origin/main, and the diff against it is exactly what the pull request changes), else None."""
     import subprocess
 
-    # There is nothing to diff against when no local `main` ref exists (a CI checkout of a pull request, a detached or shallow clone): skip, naming the reason, instead of
-    # letting git's "unknown revision" (exit 128) come back through the verifier as a failure that looks like a bad backfill.
-    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", "main"], cwd=ROOT, capture_output=True).returncode != 0:
-        pytest.skip("no local `main` ref to diff a backfill against")
-    out = subprocess.run([sys.executable, str(ROOT / "scripts" / "verify_backfill.py"), "--base", "main"],
+    for ref in ("main", "origin/main"):
+        if subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=repo, capture_output=True).returncode == 0:
+            return ref
+    return None
+
+
+def _git(cwd, *args):
+    import subprocess
+
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def test_the_backfill_check_diffs_against_main_then_origin_main_and_only_skips_when_neither_exists(tmp_path):
+    only_other = tmp_path / "other"
+    only_other.mkdir()
+    _git(only_other, "init", "-q", "-b", "work")
+    _git(only_other, "commit", "-q", "--allow-empty", "-m", "x")
+    assert diff_base(only_other) is None                                   # neither ref: the one case that skips
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _git(origin, "init", "-q", "-b", "main")
+    _git(origin, "commit", "-q", "--allow-empty", "-m", "x")
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    assert diff_base(clone) == "main"                                      # a normal checkout
+    _git(clone, "checkout", "-q", "--detach")
+    _git(clone, "branch", "-q", "-D", "main")                              # what a pull-request checkout looks like: detached, no local main, origin/main present
+    assert diff_base(clone) == "origin/main"
+
+
+def test_the_corpus_backfill_changes_no_other_field_in_git():
+    """The most recent additive backfill (chosen from the corpus's own schema, not pinned to one
+    version) must change nothing but its block and the two version lines, line by line, versus main
+    (or origin/main where there is no local main, so that it really runs on a pull request).
+    Skips when there is no ref to diff against, or no diff against it - i.e. nothing is pending - and
+    runs again on the next branch that carries a backfill."""
+    import subprocess
+
+    base = diff_base(ROOT)
+    if base is None:
+        pytest.skip("no `main` or `origin/main` ref to diff a backfill against")
+    out = subprocess.run([sys.executable, str(ROOT / "scripts" / "verify_backfill.py"), "--base", base],
                          cwd=ROOT, capture_output=True, text=True)
     if out.stdout.startswith("0 changed result file") or out.returncode not in (0, 1):
-        pytest.skip("no backfill diff against main to verify")
+        pytest.skip(f"no backfill diff against {base} to verify")
     assert out.returncode == 0, out.stdout
 
 
