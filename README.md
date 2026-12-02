@@ -111,6 +111,12 @@ sources timing data from the F1 live timing API and Ergast. FastF1's
 on-disk cache is enabled automatically at `data/cache/` to avoid
 re-downloading session data on repeat runs.
 
+### What is in `data/results/`, and where ingestion runs
+
+The files in `data/results/` are this project's analysis output for each session: per-lap times, stints, pit stops, positions and the statistics derived from them. They are computed here from the F1 live timing data (through FastF1) and are not a copy of the raw feed, which is not in this repository (the FastF1 cache is git-ignored). The corner numbers shown on track maps are third-party data from MultiViewer, read through FastF1: hand-made, not official FIA data, and not derived by this project.
+
+Ingestion runs on a local machine, not in GitHub Actions: `livetiming.formula1.com` blocks GitHub Actions IP ranges at the WAF layer (confirmed 2026-09-23; see the header of `.github/workflows/ingest.yml`), so the scheduled workflow stays disabled.
+
 ### Environment variables
 
 | Variable | Effect |
