@@ -56,6 +56,7 @@ from itertools import combinations
 from typing import Any, Optional
 
 from saif1.analysis.speed_traps import TRAPS
+from saif1.analysis.weather import WEATHER_RULE_VERSION, WET_RACE_COVERAGE
 from saif1.classification import classify_driver
 from saif1.thresholds import MIN_COMMON_LAPS as MIN_USABLE_LAPS
 
@@ -354,6 +355,11 @@ def session_conditions(doc: dict) -> dict:
     the persisted file; nothing is stored and `weather.classification` is never changed."""
     facts = conditions_facts(doc)
     facts.pop("requested_drivers_on_wet_tyres")
+    weather = doc.get("weather") if isinstance(doc.get("weather"), dict) else {}
+    # The rule's own threshold, so a client can say why a coverage figure reads `mixed` rather than `wet` without retyping it. Served at response time, never stored
+    # (it is a code constant, not a measurement of the session), and only for a file classified by THIS rule: for any other rule version the current constant
+    # might not be the one that produced the stored verdict, so it is null rather than a guess.
+    facts["wet_race_coverage_threshold"] = WET_RACE_COVERAGE if weather.get("available") and weather.get("rule") == WEATHER_RULE_VERSION else None
     pace = doc.get("race_pace") if isinstance(doc.get("race_pace"), dict) else {}
     facts["sample_caveats"] = {policy: sample_caveat({r["driver"]: r.get("usable_laps") for r in pace.get(policy, []) if isinstance(r, dict) and r.get("driver")})
                                for policy in POLICIES}
