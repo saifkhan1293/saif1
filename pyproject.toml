@@ -28,7 +28,9 @@ api = ["fastapi>=0.104", "uvicorn>=0.24", "httpx>=0.25"]
 # guess. anthropic crossed 0.x -> 1.x with breaking changes, so a loose
 # floor here would silently permit installing a pre-1.0 SDK whose tool-use
 # surface doesn't match this code at all.
-agent = ["anthropic>=1.6.0"]
+# python-dotenv: the eval and report scripts (scripts/run_eval_set.py, run_critic_eval.py, run_current_season_report.py) read the API key from a .env file with it,
+# and tests/test_claude_runners.py tests that. It was declared only in an unrelated `harness` extra, so a clean install never had it and that test failed in CI.
+agent = ["anthropic>=1.6.0", "python-dotenv>=1.0.0"]
 
 # TEMPORARY. Only saif1.agent.harness_openai_compat needs this - a
 # throwaway test harness for running Milestone 2 live against a free-tier
