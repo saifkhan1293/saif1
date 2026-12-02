@@ -1,0 +1,55 @@
+name: Tests
+
+# Runs the whole test suite on every push to main and every pull request. This is what turns the project's structural claims into something that is
+# enforced rather than asserted: tests/test_import_boundary.py fails if any module that computes a number imports an LLM SDK, and nothing else runs it unless a
+# person chooses to.
+#
+# NO SECRETS. The suite is offline by design (tests/conftest.py fails any test that tries to open a network connection) and needs no F1 account and no LLM key.
+# If a change to this workflow ever seems to need a secret, stop and report it instead of adding one.
+#
+# This is a SEPARATE workflow from ingest.yml, whose schedule stays disabled (livetiming.formula1.com blocks GitHub Actions IP ranges; see that file's header).
+#
+# WHAT THIS DOES NOT COVER. data/cache (the FastF1 cache) is not in the repository, so the tests that read it skip here: tests/test_corners.py's three
+# cache-dependent tests, and any other test that skips with "the FastF1 cache is not present". The skip reasons are printed at the end of the run (-ra). A green
+# run therefore covers the whole suite MINUS those tests; the README says so next to the badge.
+#
+# FULL HISTORY (fetch-depth 0), on purpose: a few tests shell out to git (tests/test_ingest_attempt_marker.py, tests/test_speed_traps.py's backfill check). A
+# depth-1 checkout has a .git directory but almost no history, so those tests would behave differently here than on a developer's machine and the difference
+# would look like a test bug. The backfill-against-main check still skips in CI (there is no local `main` branch and no pending backfill to verify).
+#
+# EVERYTHING RUNS, INCLUDING THE SLOW CALIBRATION MODULES (tens of minutes). Enforcement first; do not split it into a fast and a slow job without a reason,
+# because the half that is not run on every push is the half that quietly stops being run.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      # FastF1 is pinned to the release that generated the persisted corpus, installed first so the editable install's range does not move it.
+      # The `api` extra is for the HTTP API tests (fastapi, httpx); the `agent` extra installs the Anthropic SDK so that the import-boundary test blocks
+      # a package that is really installed, the situation it exists for.
+      - name: Install
+        run: |
+          pip install fastf1==3.8.3
+          pip install -e ".[dev,api,agent]"
+
+      - name: Run the whole suite
+        run: python -m pytest tests/ -ra

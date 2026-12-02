@@ -321,6 +321,10 @@ def test_the_corpus_backfill_changes_no_other_field_in_git():
     next branch that carries a backfill."""
     import subprocess
 
+    # There is nothing to diff against when no local `main` ref exists (a CI checkout of a pull request, a detached or shallow clone): skip, naming the reason, instead of
+    # letting git's "unknown revision" (exit 128) come back through the verifier as a failure that looks like a bad backfill.
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", "main"], cwd=ROOT, capture_output=True).returncode != 0:
+        pytest.skip("no local `main` ref to diff a backfill against")
     out = subprocess.run([sys.executable, str(ROOT / "scripts" / "verify_backfill.py"), "--base", "main"],
                          cwd=ROOT, capture_output=True, text=True)
     if out.stdout.startswith("0 changed result file") or out.returncode not in (0, 1):
