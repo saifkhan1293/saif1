@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Score question mode against evals/eval_set.json on the REAL Anthropic API
-(claude-opus-5 by default) - the Claude counterpart of
-run_eval_set_harness.py (the temporary Gemini harness).
+(claude-opus-5 by default). It can also compare against an earlier
+Gemini-run results file passed with --gemini-results (read only; no Gemini code is in this repository).
 
 Everything here is real: token counts come from the API's own `usage` on every
 response and cost is those counts times the pricing table
