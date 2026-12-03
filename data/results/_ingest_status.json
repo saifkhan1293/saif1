@@ -1,20 +1,17 @@
 {
-  "timestamp": "2026-12-03T01:45:27.002699+00:00",
+  "timestamp": "2026-12-03T04:00:19.452903+00:00",
   "outcome": "ok",
   "sessions": {
-    "due": 2,
-    "updated_bookkeeping": 0,
-    "updated_data": 2,
+    "due": 1,
+    "updated_bookkeeping": 1,
+    "updated_data": 0,
     "unchanged": 0,
     "failed": 0,
     "awaiting_fetch": 0,
     "still_due": 0
   },
   "error_summary": [],
-  "data_changed_sessions": [
-    "2026 R21 R (Las Vegas Grand Prix, pass 1)",
-    "2026 R22 R (Qatar Grand Prix, pass 1)"
-  ],
+  "data_changed_sessions": [],
   "awaiting_fetch": [],
   "fastf1_version": "3.8.3",
   "methodology_version": "1.9.0"
