@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-12-03T04:00:19.452903+00:00",
+  "timestamp": "2026-12-04T10:30:04.808135+00:00",
   "outcome": "ok",
   "sessions": {
-    "due": 1,
-    "updated_bookkeeping": 1,
+    "due": 0,
+    "updated_bookkeeping": 0,
     "updated_data": 0,
     "unchanged": 0,
     "failed": 0,
