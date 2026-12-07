@@ -51,3 +51,15 @@ data/staging/
 # delta on all 13) and byte-identical SVGs. Source of truth is the generator.
 content/formation-lap-02-cards/[0-9]*.png
 content/formation-lap-02-cards/svg/
+
+# Video working files for the walkthrough: 196 MB of renders, cuts and subtitles,
+# plus the scripts they were cut from. Not project files, and far too large for a
+# public clone - ignored so that `git add -A` can never sweep them in. The scripts
+# are text and may yet belong in the repo; that decision is still open, and
+# `git add -f content/<file>` includes one without changing this.
+content/video/
+content/*.srt
+content/edit-plan.md
+content/full-walkthrough-script.md
+content/instagram-2min-script.md
+content/linkedin-walkthrough-script.md
