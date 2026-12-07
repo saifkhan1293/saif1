@@ -11,6 +11,12 @@ platform. It is a personal/portfolio project and is **not affiliated with,
 endorsed by, or connected to Formula 1, the FIA, Liberty Media, or any F1
 team**.
 
+**Two repositories.** This one holds the data, the analysis and the API - every
+number the project publishes is computed here. The web frontend that displays
+them is separate: [saif1-data-vault](https://github.com/saifkhan1293/saif1-data-vault).
+It performs no analysis of its own; the boundary between the two is deliberate
+and is described in `docs/api_contract.md`.
+
 ## Vision
 
 The long-term goal is an agentic F1 analyst that can investigate race data,
