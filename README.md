@@ -929,3 +929,17 @@ Where this README quotes a size or count measured on the original 33 sessions
 is stated where it appears; over all 107 the default session-wide
 race-control read averages 8.7 KB and peaks at 39 KB (one 2023 race with 96
 track-limit deletion messages), against 22 KB / 76 KB for everything.
+
+## License
+
+The source code is MIT licensed. The data is not.
+
+`LICENSE` carries the MIT terms followed by an explicit scope section, because
+this repository holds three things that are not mine to license: the analysis
+output under `data/` (derived from F1 timing data obtained through FastF1, with
+third-party MultiViewer corner numbers), the Anton typeface in `content/fonts/`
+(SIL Open Font License 1.1, terms in `content/fonts/OFL.txt`), and the rendered
+cards under `content/formation-lap-*-cards/` which display both. The MIT grant
+covers `src/`, `tests/`, `scripts/`, `docs/`, `evals/`, `.github/` and the
+top-level config files, and stops there. Read `LICENSE` rather than inferring
+from the badge.

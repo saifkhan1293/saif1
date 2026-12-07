@@ -1,0 +1,51 @@
+MIT License
+
+Copyright (c) 2026 Saif Khan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+-----------------------------------------------------------------------------
+SCOPE: WHAT THE LICENCE ABOVE DOES AND DOES NOT COVER
+-----------------------------------------------------------------------------
+
+The MIT licence above covers the SOURCE CODE of this project and nothing else:
+
+    src/  tests/  scripts/  docs/  evals/  .github/
+    pyproject.toml  requirements.txt  README.md  .gitignore
+
+It does NOT cover the following, which are in this repository but are not the
+copyright holder's to license:
+
+1. `data/` - the analysis output under `data/results/`, `data/profiles/` and
+   `data/corners/`. These files are computed by this project, but they are
+   derived from Formula 1 timing data obtained through FastF1, and the corner
+   numbers are third-party MultiViewer data. No permission to use, copy or
+   redistribute them is granted here, because it is not the copyright holder's
+   to grant. See the "Data" section of README.md.
+
+2. `content/fonts/Anton-Regular.ttf` - the Anton typeface, Copyright 2020 The
+   Anton Project Authors, licensed under the SIL Open Font License, Version 1.1.
+   Its terms are in `content/fonts/OFL.txt` and they govern that file, not the
+   terms above.
+
+3. `content/formation-lap-01-cards/` and `content/formation-lap-02-cards/` -
+   rendered social cards. They display F1-derived figures and use the font in
+   (2), so the same two reservations apply to them.
+
+Nothing here claims any right in Formula 1 data, marks or names. This project
+is not affiliated with, endorsed by, or connected to Formula 1, the FIA,
+Liberty Media, or any F1 team.

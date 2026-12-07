@@ -3,6 +3,7 @@ name = "saif1"
 version = "0.1.0"
 description = "SAIF1 - an independent F1 data, strategy, and performance analytics platform."
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = [
     "fastf1==3.8.3",
