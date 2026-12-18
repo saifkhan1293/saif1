@@ -922,19 +922,29 @@ questions that were dropped because the data cannot support a ground truth
 
 ## Coverage of `data/results/`
 
-107 persisted sessions under one schema (1.5) and one methodology version
-(1.8.0): every Race and Sprint of **2023** (22 + 6), **2024** (24 + 6) and
-**2025** (24 + 6), and **2026 to date** (14 Races + 5 Sprints, through the
-Spanish Grand Prix, round 14). Qualifying sessions are not persisted and
-2022 and earlier are not covered. 84 Races carry `lap1_times_source: "ergast"`
-and 23 Sprints `"not_applicable"`; none is `"unavailable"`. The 2023 season
-was completed rather than pruned: two stray 2023 races in a public repo invite
-the assumption that 2023 is covered, and completing it cost only compute.
-Where this README quotes a size or count measured on the original 33 sessions
-(for example the race-control payload figures in `docs/agent_tools.md`) that
-is stated where it appears; over all 107 the default session-wide
-race-control read averages 8.7 KB and peaks at 39 KB (one 2023 race with 96
-track-limit deletion messages), against 22 KB / 76 KB for everything.
+116 persisted sessions under one schema (1.6) and one methodology version
+(1.9.0): every Race and Sprint of **2023** (22 + 6), **2024** (24 + 6) and
+**2025** (24 + 6), and **2026 to date** (22 Races + 6 Sprints, through the
+Qatar Grand Prix, round 22). Qualifying sessions are not persisted and 2022 and
+earlier are not covered. 92 Races carry `lap1_times_source: "ergast"` and 24
+Sprints `"not_applicable"`; none is `"unavailable"`. The 2023 season was
+completed rather than pruned: two stray 2023 races in a public repo invite the
+assumption that 2023 is covered, and completing it cost only compute. Where
+this README quotes a size or count measured on the original 33 sessions (for
+example the race-control payload figures in `docs/agent_tools.md`) that is
+stated where it appears.
+
+**Track maps are the exception, and the gap is large.** The segment-dominance
+map needs raw position and car telemetry, which is about 77 MB a session on
+disk and is not promoted by the ordinary ingest (`scripts/fetch_session.py`
+only captures it with `--promote-telemetry`). It has been captured for **4 of
+the 116 sessions**: 2024 Chinese, 2025 Monaco, 2026 United States and 2026
+Mexico City. Every other session answers the track-map endpoint with
+`available: false` and `unavailable_reason: "minisectors_not_persisted"`, which
+the UI words as having no track map yet. Closing the gap would mean roughly
+8.4 GB of further telemetry and an interactive, authenticated fetch per
+session, so treat the map as a worked example on four circuits rather than a
+feature of the archive.
 
 ## License
 
