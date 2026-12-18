@@ -58,8 +58,8 @@ content/formation-lap-02-cards/svg/
 # are text and may yet belong in the repo; that decision is still open, and
 # `git add -f content/<file>` includes one without changing this.
 content/video/
-content/*.srt
-content/edit-plan.md
-content/full-walkthrough-script.md
-content/instagram-2min-script.md
-content/linkedin-walkthrough-script.md
+/content/*.srt
+/content/*.md
+/content/*.png
+/content/*.mp4
+/content/*.mov
