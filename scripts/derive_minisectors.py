@@ -46,6 +46,11 @@ def source_files(cache_dir: Path, api_path: str) -> list[dict]:
     return [{"path": p.relative_to(cache_dir).as_posix(), "sha256": sha256_file(p)} for p in sorted(root.glob("*.ff1pkl"))]
 
 
+def _bin_range(b: dict) -> str:
+    """How docs/api_contract.md writes a common-lap bin: the last one is open-ended."""
+    return f"{b['common_laps_from']}-{b['common_laps_to']}" if b["common_laps_to"] is not None else f"{b['common_laps_from']}+"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--year", type=int, required=True)
@@ -85,24 +90,38 @@ def main(argv=None) -> int:
     if json.dumps(recal, sort_keys=True) != json.dumps(again["calibration"], sort_keys=True):
         print(f"ABORTED: calibrating the persisted laps does not reproduce the persisted calibration ({path}); do not trust this file")
         return 1
+    report(doc, path, outcome)
+    return 0
+
+
+def report(doc: dict, path, outcome: str) -> None:
+    """What a finished derivation prints. A separate function because it reads keys of the calibration block:
+    when that schema moves, a test over the persisted profile files catches this, instead of a 29-minute
+    derivation ending in a traceback with its documentation step never reached."""
     v = doc["verification"]
     print(f"{outcome}: {path}\n  laps derived {v['laps_derived']} of {v['laps_candidates']} candidates, excluded {v['excluded']}, "
           f"reconciliation max |error| {v['reconcile_max_abs_s_persisted_bytes']:.2e} s from the persisted bytes ({v['reconcile_max_abs_s_before_rounding']:.2e} s before rounding)\n  re-read: validates, and the calibration reproduces exactly")
     for kind in ("pair", "triple"):
-        c = doc["calibration"][kind]
-        print(f"  {kind}: " + ("not feasible (too few drivers with enough laps)" if not c["feasible"] else
-              f"thresholds T(10)={c['table']['10']:.3f}s .. T({c['kmax']})={c['table'][str(c['kmax'])]:.3f}s, common-mode factor {c['common_mode_factor']:.3f}"))
+        kb = doc["calibration"][kind]
+        t = kb["tables"][kb["primary_solver"]]       # five tables are persisted per kind; the API reads the one primary_solver names, so report that one
+        print(f"  {kind}: " + ("not feasible (too few drivers with enough laps)" if not t["feasible"] else
+              f"thresholds T(10)={t['table']['10']:.3f}s .. T({t['kmax']})={t['table'][str(t['kmax'])]:.3f}s, "
+              f"common-mode factor {kb['common_mode_factor']:.3f} (solver {kb['primary_solver']})"))
     print("  derived from (sha256):")
     for f in doc["provenance"]["source_files"]:
         print(f"    {f['sha256']}  {f['path']}")
-    print("\n  numbers that must now appear in docs/api_contract.md (a test requires every bin of every profile file; commit them with this file):")
+    print("\n  numbers that must now appear in docs/api_contract.md (a test requires every bin of EVERY instrument of every profile file; commit them with this file):")
     for kind, noun in (("pair", "pairs"), ("triple", "triples")):
-        for source, label in (("validation", "solved"), ("window_cross_check", "window-null cross-check")):
-            cells = ["none" if not b[noun] else f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%" for b in doc["calibration"][kind][source]["bins"]]
+        kb = doc["calibration"][kind]
+        cross = kb["cross_check_validation"]
+        order = [k for k in kb["tables"] if k in cross] + [k for k in cross if k not in kb["tables"]]   # the tables order is the contract's order; anything new lands at the end rather than vanishing
+        for label, source in [(f"{kb['primary_solver']} (primary)", kb["validation"])] + [(f"{k} cross-check", cross[k]) for k in order]:
+            cells = [f"(none with {_bin_range(b)} laps)" if not b[noun]
+                     else f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%"
+                     for b in source["bins"]]
             print(f"    {kind} {label}: " + ", ".join(cells))
     print("\nThe raw telemetry pickles (car_data / position_data) can now be removed BY HAND - after copying the WHOLE cache directory "
           "to a backup (a pickle-only copy does not load). This tool deletes nothing.")
-    return 0
 
 
 if __name__ == "__main__":

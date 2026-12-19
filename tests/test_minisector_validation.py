@@ -10,6 +10,7 @@ which is what proves the check has teeth.
 from __future__ import annotations
 
 import glob
+import importlib.util
 import json
 from pathlib import Path
 
@@ -183,6 +184,41 @@ def _profiles():
     if not files:
         pytest.skip("no persisted profile files")
     return [(p, json.loads(Path(p).read_text(encoding="utf-8"))) for p in files]
+
+
+def _derive_script():
+    """scripts/ is not a package, so load the tool by path."""
+    spec = importlib.util.spec_from_file_location("derive_minisectors", ROOT / "scripts" / "derive_minisectors.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_derive_script_can_report_on_every_persisted_profile():
+    """derive_minisectors.py prints the calibration at the END of a ~30-minute derivation, so a key it reads that the
+    schema no longer has is invisible until that run tracebacks with its documentation step never reached. It happened:
+    the reporting block was still reading calibration.<kind>.feasible / .table / .kmax (now under .tables[primary_solver])
+    and a 'window_cross_check' source that never existed in this schema. This exercises that code in a second instead."""
+    for path, doc in _profiles():
+        _derive_script().report(doc, path, "OK")            # fails the test if it raises
+
+
+def test_the_derive_script_reports_every_number_the_contract_test_requires(capsys):
+    """The report exists to tell the operator which numbers to paste into docs/api_contract.md. If it prints fewer than
+    test_the_numbers_the_contract_quotes_are_the_numbers_in_the_persisted_files demands, an operator who follows it to the
+    letter still lands a file whose numbers are missing from the contract, and that test then fails on a sound file.
+    It did: the report covered 2 of the 5 persisted instruments. Same expression as that test, over the printed text."""
+    mod = _derive_script()
+    for path, doc in _profiles():
+        mod.report(doc, path, "OK")
+        printed = capsys.readouterr().out
+        for kind, noun in (("pair", "pairs"), ("triple", "triples")):
+            kb = doc["calibration"][kind]
+            for source in [kb["validation"]] + list(kb["cross_check_validation"].values()):
+                for b in source["bins"]:
+                    if b[noun]:
+                        cell = f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%"
+                        assert cell in printed, (path, kind, cell)
 
 
 def test_the_numbers_the_contract_quotes_are_the_numbers_in_the_persisted_files():
