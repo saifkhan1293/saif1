@@ -1,0 +1,22 @@
+# Runtime dependencies for the read-only HTTP API (saif1.api.app) ONLY.
+#
+# NOT the same as `pip install -e .[api]`, which also pulls the base package's
+# fastf1==3.8.3 and matplotlib. The API needs neither: it reads the persisted
+# JSON in data/results and data/profiles and never touches the FastF1 cache or
+# a chart. Installing them on a host would add hundreds of MB of wheels and
+# build time for code that never runs there.
+#
+# Measured, not assumed: importing saif1.api.app loads numpy and pandas and
+# nothing else heavy - no fastf1, no matplotlib, no anthropic, no rapidfuzz
+# (rapidfuzz lives only in saif1.data.event_resolution, which the API does not
+# import). A clean venv with exactly these four packages serves every one of
+# the nine routes, including the computational /compare and /track-map.
+#
+# Versions are pinned to what that check actually ran against. Left unpinned,
+# pip resolves pandas to 3.x and numpy to 2.5.x - which happens to work today,
+# but a deploy should install what was verified, not whatever is newest on the
+# day the host builds it.
+fastapi==0.168.4
+uvicorn==0.58.0
+pandas==3.1.2
+numpy==2.5.5

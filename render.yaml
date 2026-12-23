@@ -1,0 +1,33 @@
+# Render blueprint for the read-only SAIF1 API.
+#
+# WHAT THIS DOES NOT DO. It does not set SAIF1_CORS_ORIGINS, because that value
+# is the frontend's deployed origin, which does not exist until the frontend is
+# built - and the frontend cannot be built until this service has a URL, since
+# VITE_API_URL is baked in at build time. That ordering is in README terms:
+#   1. deploy this, note its URL
+#   2. build the frontend with VITE_API_URL set to that URL
+#   3. deploy the frontend, note ITS origin
+#   4. set SAIF1_CORS_ORIGINS here to that origin and restart
+# Until step 4 the browser blocks the frontend's requests. That is the CORS
+# policy working, not a broken deploy. Wildcards are refused by the app.
+#
+# plan: free spins the service down after 15 minutes without inbound traffic,
+# with roughly a one-minute cold start, and Render may restart it at any time.
+# The free allowance is 750 instance-hours per workspace per month; a calendar
+# month is ~730 hours, so ONE always-warm free service just fits - but only one,
+# and only if nothing else in the workspace is also burning hours.
+services:
+  - type: web
+    name: saif1-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-api.txt
+    # src/ layout: the package is not installed, so it has to be importable.
+    startCommand: PYTHONPATH=src uvicorn saif1.api.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.4"
+      # Deliberately absent: SAIF1_CORS_ORIGINS (see above), and any Anthropic
+      # key - the API never imports the LLM SDK, so a key here would grant the
+      # web service an ability it has no code to use.
