@@ -186,3 +186,90 @@ def test_under_the_project_fastf1_the_script_refuses_with_the_clear_message_not_
     assert "this must run under FastF1 3.9.x" in out and version in out
     assert "Traceback" not in out and "ImportError" not in out and "ModuleNotFoundError" not in out
     assert not staging.exists() or not any(staging.iterdir())         # nothing reached the probe, so nothing was staged and no request was made
+
+
+# ---- batching many sessions into ONE sign-in (2026-12-25) ----
+#
+# The batch exists to stop a 21-race backfill needing 21 passwords. It changes WHEN the sign-in happens and
+# nothing about what the sign-in protects, so the tests below cover the target arithmetic (pure, and the part
+# an operator can get wrong without a password) plus the invariants that must survive the refactor.
+
+
+@pytest.mark.parametrize("spec,year,expected", [
+    ("5:R", 2026, [(2026, 5, "R")]),
+    ("2025:8:R", None, [(2025, 8, "R")]),
+    ("1-3:R", 2026, [(2026, 1, "R"), (2026, 2, "R"), (2026, 3, "R")]),
+    ("3:R, 1:R", 2026, [(2026, 3, "R"), (2026, 1, "R")]),          # order is the operator's, not sorted
+    ("5:r", 2026, [(2026, 5, "R")]),                                # type is normalised
+    ("5:R,5:R", 2026, [(2026, 5, "R")]),                            # a duplicate is not fetched twice
+    ("2:R,2:S", 2026, [(2026, 2, "R"), (2026, 2, "S")]),            # same round, different session, both kept
+])
+def test_parse_targets(spec, year, expected):
+    assert fs.parse_targets(spec, year) == expected
+
+
+@pytest.mark.parametrize("spec,year,msg", [
+    ("5:R", None, "no year"),
+    ("nonsense", 2026, "is not round:TYPE"),
+    ("5-1:R", 2026, "counts backwards"),
+    ("0:R", 2026, "below 1"),
+    ("5:", 2026, "empty session type"),
+    ("", 2026, "no sessions"),
+    ("  ,  ", 2026, "no sessions"),
+])
+def test_parse_targets_refuses_rather_than_guesses(spec, year, msg):
+    """A malformed batch must fail before the sign-in, not halfway through a 21-session run."""
+    with pytest.raises(ValueError, match=msg):
+        fs.parse_targets(spec, year)
+
+
+def test_apply_skips_removes_only_exact_matches():
+    """The real use: a whole season minus the rounds already in the cache."""
+    season = fs.parse_targets("1-23:R", 2026)
+    left = fs.apply_skips(season, "18:R,19:R", 2026)
+    assert len(left) == 21
+    assert (2026, 18, "R") not in left and (2026, 19, "R") not in left
+    # a skip for another year, or another session type, must not touch this season's races
+    assert fs.apply_skips(season, "2025:18:R", 2026) == season
+    assert fs.apply_skips(season, "18:S", 2026) == season
+
+
+def test_apply_skips_without_a_spec_is_a_no_op():
+    season = fs.parse_targets("1-5:R", 2026)
+    assert fs.apply_skips(season, None, 2026) == season
+    assert fs.apply_skips(season, "", 2026) == season
+
+
+def test_a_leak_has_its_own_exception_so_it_can_end_the_whole_batch():
+    """Every other failure is isolated to one session; a credential loose on disk stops everything."""
+    assert issubclass(fs._TokenLeak, Exception)
+
+
+def test_the_source_still_holds_every_sign_in_safeguard():
+    """The batch must not have quietly bought convenience with any of these."""
+    src = (ROOT / "scripts" / "fetch_session.py").read_text(encoding="utf-8")
+    assert "sys.stdin.isatty()" in src, "the TTY gate is gone"
+    assert 'os.environ.pop("F1_USERNAME", None)' in src and 'os.environ.pop("F1_PASSWORD", None)' in src
+    assert "token_manager._token_path = token_dir" in src, "the token is no longer redirected away from %LOCALAPPDATA%"
+    assert "shutil.rmtree(token_dir, ignore_errors=True)" in src, "the token directory is no longer deleted"
+    assert "scan_for_secret" in src, "the leak scan is gone"
+    assert "verify_staged.py" in src, "the offline verify is gone"
+    # exactly one sign-in call in the file: the batch amortises it, it does not repeat or bypass it
+    assert src.count("token_manager.get(") == 1
+
+
+def test_sign_in_happens_once_before_the_session_loop():
+    """Ordering is the whole point: one prompt, then N sessions."""
+    src = (ROOT / "scripts" / "fetch_session.py").read_text(encoding="utf-8")
+    signin = src.index("token_manager.get(")
+    loop = src.index("for i, (year, rnd, stype) in enumerate(targets")
+    assert signin < loop, "the sign-in must precede the loop, not sit inside it"
+
+
+def test_the_per_session_worker_does_not_sign_in():
+    """_one_session receives a token; it must never obtain one."""
+    src = (ROOT / "scripts" / "fetch_session.py").read_text(encoding="utf-8")
+    worker = src[src.index("def _one_session("):src.index("def main(")]
+    assert "token_manager" not in worker and "F1AuthError" not in worker
+    for step in ("scan_for_secret", "verify_staged.py", "plan_promotion"):
+        assert step in worker, f"{step} must run per session, not once for the batch"
