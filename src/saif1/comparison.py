@@ -231,6 +231,20 @@ def _ranking(blocks: list[dict], policy: str) -> dict:
 WET_COMPOUNDS = ("INTERMEDIATE", "WET")
 CONDITIONS_KINDS = ("track_changed_state", "wet_session", "wet_tyres_in_dry_classification", "conditions_unknown")
 
+# Share of a session's laps run on wet-weather tyres at or above which `track_state` reads "wet".
+#
+# NOT a round number picked for looking reasonable. Measured 2026-12-24 over the 117 persisted sessions that
+# carry stints: 15 used wet tyres at all, and their wet-lap share is bimodal -
+#
+#     100.0  100.0  100.0  84.0  80.9  73.7  69.8  66.5  |  36.3  29.3  27.3  24.4  24.4  10.7  1.2   (%)
+#
+# Nothing lands between 66.5% and 36.3%, a 30-point gap, so EVERY threshold in roughly 40-65% produces the
+# same partition: the number is read off the data, not chosen. 0.5 sits inside the gap with room either side.
+# If an ingest ever puts a session in that gap this constant becomes a judgement call again - re-measure
+# before trusting it, and say so rather than nudging it.
+WET_LAP_SHARE_FOR_WET = 0.5
+TRACK_STATES = ("dry", "wet", "mixed", "unknown")
+
 _SAME_RACE_WARNING = (
     "Laps were not all run in the same conditions, so the compared median lap times may not describe the same race - "
     "a driver who ran more laps on a wet track than another is not being measured against the same race."
@@ -246,12 +260,20 @@ def _wet_tyre_use(doc: dict, requested: list[str]) -> dict:
     compared ones: the track state is a session fact). Any INTERMEDIATE or WET
     stint counts - deliberately not a percentage: the error of a low threshold
     is a caveat nobody needed, the error of a high one is a missed confound."""
-    wet = [s for s in doc.get("stints", []) if isinstance(s, dict) and s.get("compound") in WET_COMPOUNDS]
+    stints = [s for s in doc.get("stints", []) if isinstance(s, dict)]
+    wet = [s for s in stints if s.get("compound") in WET_COMPOUNDS]
     drivers = sorted({s["driver"] for s in wet if s.get("driver")})
+    # Share of all laps the field ran that were on wet-weather tyres. `stint_length` is the persisted lap
+    # count; a stint missing it contributes 0 to both sides rather than being guessed from start/end laps.
+    total_laps = sum(s.get("stint_length") or 0 for s in stints)
+    wet_laps = sum(s.get("stint_length") or 0 for s in wet)
     return {
         "stints": len(wet),
         "drivers": drivers,
         "requested_drivers": [c for c in requested if c in drivers],
+        "wet_laps": wet_laps,
+        "total_laps": total_laps,
+        "lap_share": (wet_laps / total_laps) if total_laps else None,
     }
 
 
@@ -290,6 +312,38 @@ def conditions_kind(classification: str, wet_tyre_stints: int) -> Optional[str]:
     return "wet_tyres_in_dry_classification" if wet_tyre_stints else None
 
 
+def track_state(classification: str, rain_coverage: Optional[float], wet_lap_share: Optional[float]) -> str:
+    """Was the TRACK wet? A different question from `weather.classification`, which answers only *was sustained
+    rain recorded* - and the two genuinely diverge, because a track stays wet after the rain stops. São Paulo
+    2026 is the proof: the downpour began 47.7 s AFTER the flag, so the feed honestly recorded no rain in the
+    window, while 21 of 21 drivers ran intermediates.
+
+        wet    rain covered at least half the window, OR at least half the laps were on wet tyres
+        mixed  any rain episode at all, OR any wet-tyre use below the wet bar
+        dry    neither
+
+    THREE PROPERTIES THIS MUST KEEP (ruling 2026-12-24):
+
+    1. Never stored. Computed per request, like the caveat beside it. No tyre-derived value may enter the
+       persisted artifact - that is the three-layer rule, and it is why option B was refused.
+    2. Never read by an analysis. Presentation only. race_pace, compound_performance and tyre_degradation all
+       consume the compounds, so a tyre-derived verdict feeding back into them would be circular.
+    3. Asymmetric: tyres only ESCALATE dry -> mixed -> wet, never the reverse, and never produce a `dry`. Wet
+       tyres on a dry track is essentially never a free choice; slicks in light rain is routine. So the tyre
+       evidence is strong in one direction only, and it may contradict a dry verdict but never assert one.
+
+    `unknown` stays `unknown`: with no usable weather the tyres alone do not establish what the track was."""
+    if classification == "unknown":
+        return "unknown"
+    share = wet_lap_share or 0.0
+    coverage = rain_coverage or 0.0
+    if classification == "wet" or coverage >= WET_RACE_COVERAGE or share >= WET_LAP_SHARE_FOR_WET:
+        return "wet"
+    if classification == "mixed" or coverage > 0.0 or share > 0.0:
+        return "mixed"
+    return "dry"
+
+
 def conditions_facts(doc: dict, requested: Optional[list[str]] = None) -> dict:
     """The machine-readable facts behind the conditions caveat: the stored weather classification (never modified), the whole-session wet-tyre use, and
     the `kind` enum from conditions_kind. No prose: callers that need words compose them from `kind` and the counts."""
@@ -299,6 +353,7 @@ def conditions_facts(doc: dict, requested: Optional[list[str]] = None) -> dict:
     classification = weather.get("classification") if available else "unknown"
     if classification not in ("dry", "wet", "mixed"):
         classification = "unknown"
+    rain_coverage = (weather or {}).get("rain", {}).get("race_window_coverage") if available else None
     use = _wet_tyre_use(doc, requested)
     return {
         "weather_available": available,
@@ -307,6 +362,10 @@ def conditions_facts(doc: dict, requested: Optional[list[str]] = None) -> dict:
         "wet_tyre_stints": use["stints"],
         "wet_tyre_drivers": use["drivers"],
         "requested_drivers_on_wet_tyres": use["requested_drivers"],
+        "wet_tyre_lap_share": use["lap_share"],
+        "wet_tyre_laps": use["wet_laps"],
+        "session_laps": use["total_laps"],
+        "track_state": track_state(classification, rain_coverage, use["lap_share"]),
         "kind": conditions_kind(classification, use["stints"]),
     }
 

@@ -237,3 +237,102 @@ def test_on_every_persisted_session_the_served_threshold_agrees_with_the_stored_
         assert coverage >= threshold - 0.0005 if weather["classification"] == "wet" else coverage <= threshold + 0.0005, path
         checked += 1
     assert checked >= 10
+
+
+# ---- track_state: was the TRACK wet, as distinct from was rain recorded (ruling 2026-12-24) ----
+
+
+def _doc_with_laps(classification, wet_laps, dry_laps, coverage=0.0, available=True):
+    stints = []
+    if dry_laps:
+        stints.append({"driver": "AAA", "compound": "MEDIUM", "stint_length": dry_laps})
+    if wet_laps:
+        stints.append({"driver": "BBB", "compound": "INTERMEDIATE", "stint_length": wet_laps})
+    weather = {
+        "available": available,
+        "classification": classification if available else "unknown",
+        "unavailable_reason": None if available else "no_weather_data",
+        "rain": {"race_window_coverage": coverage},
+    }
+    return {"weather": weather, "stints": stints, "race_pace": {"representative_race_pace": [], "green_flag_pace": []}}
+
+
+@pytest.mark.parametrize("stored", ["dry", "mixed", "wet", "unknown"])
+@pytest.mark.parametrize("coverage", [0.0, 0.2, 0.5, 1.0])
+@pytest.mark.parametrize("share", [0.0, 0.1, 0.5, 1.0])
+def test_track_state_never_downgrades_the_stored_verdict(stored, coverage, share):
+    """THE safety property. Tyre evidence may escalate dry -> mixed -> wet and may never move the other way:
+    wet tyres on a dry track is essentially never a free choice, slicks in light rain is routine. A downgrade
+    would let the tyres bury the feed's verdict, which is the failure mode option C was rejected for."""
+    rank = {"dry": 0, "mixed": 1, "wet": 2}
+    got = cmp.track_state(stored, coverage, share)
+    if stored == "unknown":
+        assert got == "unknown", "no usable weather means the tyres alone do not establish the track state"
+    else:
+        assert rank[got] >= rank[stored], f"{stored} was downgraded to {got}"
+
+
+def test_track_state_never_invents_wet_from_nothing():
+    """No rain and no wet tyres is dry, whatever else is going on. track_state must not manufacture a verdict."""
+    assert cmp.track_state("dry", 0.0, 0.0) == "dry"
+    assert cmp.track_state("dry", None, None) == "dry"
+
+
+@pytest.mark.parametrize("share,expected", [
+    (cmp.WET_LAP_SHARE_FOR_WET - 0.01, "mixed"),
+    (cmp.WET_LAP_SHARE_FOR_WET, "wet"),
+    (cmp.WET_LAP_SHARE_FOR_WET + 0.01, "wet"),
+])
+def test_the_wet_bar_is_inclusive_at_the_threshold(share, expected):
+    assert cmp.track_state("dry", 0.0, share) == expected
+
+
+def test_any_wet_tyre_use_at_all_lifts_a_dry_session_to_mixed():
+    """Canada 2026 ran 1.2% of its laps on wets with zero rain flagged. It is not a dry race, and `mixed` is
+    the honest label: the bar for leaving `dry` is any wet-tyre use, not a share."""
+    assert cmp.track_state("dry", 0.0, 0.001) == "mixed"
+
+
+@needs_results
+def test_track_state_is_never_written_into_the_persisted_artifact():
+    """Rule 1 of the ruling, and the three-layer rule behind it: the stored file holds no tyre-derived verdict.
+    It is computed per request or it is not computed at all."""
+    for path in RESULTS:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        assert "track_state" not in (doc.get("weather") or {}), path
+        assert "track_state" not in doc, path
+        assert "conditions" not in doc, f"{path}: the response-time block must not be persisted"
+
+
+@needs_results
+def test_the_three_contradicting_sessions_stop_reading_as_dry():
+    """São Paulo 2026 R20, Sepang 2026 R16 (named Bahrain) and Canada 2026 R5 are classified `dry` by the feed
+    and were run partly on wet tyres. Each must leave `dry` without the stored verdict being touched."""
+    seen = {}
+    for path in RESULTS:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        s = doc.get("session", {})
+        key = (s.get("year"), s.get("round_number"), s.get("session_type"))
+        if key in {(2026, 20, "R"), (2026, 16, "R"), (2026, 5, "R")}:
+            facts = cmp.conditions_facts(doc)
+            seen[key] = facts
+            assert facts["weather_classification"] == "dry", f"{key}: premise changed - re-read the ruling"
+            assert facts["track_state"] == "mixed", f"{key}: got {facts['track_state']}"
+    assert len(seen) == 3, f"expected all three sessions in the corpus, found {sorted(seen)}"
+
+
+@needs_results
+def test_the_threshold_still_sits_in_a_gap_no_session_falls_into():
+    """WET_LAP_SHARE_FOR_WET was read off the data, not chosen: measured 2026-12-24, no session's wet-lap share
+    lands between 36.3% and 66.5%, so any threshold in ~40-65% gives the same partition. If an ingest ever puts
+    a session inside that gap the constant becomes a judgement call, and this test says so rather than letting
+    it pass unnoticed. Fix by re-measuring and documenting, never by nudging the number."""
+    shares = []
+    for path in RESULTS:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        share = cmp.conditions_facts(doc)["wet_tyre_lap_share"]
+        if share:
+            shares.append((share, Path(path).name))
+    assert shares, "no session uses wet tyres - the corpus premise changed"
+    inside = [(round(s, 3), n) for s, n in shares if 0.40 < s < 0.65]
+    assert not inside, f"a session now falls in the gap the threshold was read from: {inside}"
