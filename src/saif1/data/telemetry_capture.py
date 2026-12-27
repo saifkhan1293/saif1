@@ -11,6 +11,15 @@ from saif1.exceptions import TelemetryNotCached
 
 MIN_SAMPLES = 50                     # a lap with fewer telemetry samples cannot be aligned
 
+# A session whose position telemetry downloaded only partially reads back as laps WITHOUT telemetry rather than as an
+# error, so the share of such laps is the only signal that the feed is short. Measured over the 18 derived sessions
+# (2024 China, 2025 Monaco, and sixteen 2026 races): every one has laps_without_telemetry == 0. Monaco 2026, whose
+# position_data.ff1pkl came down at 9.8 MB against 39.6 MB for the same race in 2025, has 1289 of 1415 - a share of
+# 0.911. The gap between 0.0 and 0.911 is the whole range, so any threshold in it gives the same verdict; 0.05 is
+# chosen to read as "essentially every lap has telemetry". If a session ever lands between, re-measure rather than
+# nudging this number: a partial feed that derives anyway is the failure this guards against.
+MAX_LAPS_WITHOUT_TELEMETRY = 0.05
+
 
 def require_telemetry(session) -> dict:
     """Row counts of the loaded car and position telemetry; raises TelemetryNotCached if either is empty or missing."""
@@ -23,6 +32,26 @@ def require_telemetry(session) -> dict:
         raise TelemetryNotCached(f"raw telemetry reads back empty (car rows {car}, position rows {pos}); it is not in the cache. "
                                  "Fetching it needs an interactive sign-in (scripts/fetch_session.py --telemetry).")
     return {"car_rows": car, "position_rows": pos}
+
+
+def require_telemetry_coverage(counts: dict) -> dict:
+    """The per-lap counts from laps_from_session; raises TelemetryNotCached if too many timed laps have no telemetry.
+
+    require_telemetry catches a feed that is wholly absent. This catches one that is SHORT: a truncated download leaves
+    most laps without samples, and the few that survive are enough to derive a profile from. Such a profile validates,
+    calibrates and renders - it is simply built on a fraction of the race, and nothing downstream says so. Refusing here
+    keeps a partial feed from becoming a persisted file, which is the same rule the module docstring states for an empty
+    one. It never deletes or re-fetches anything: the caller is told to fetch the session again.
+    """
+    timed = int(counts.get("laps_timed") or 0)
+    without = int(counts.get("laps_without_telemetry") or 0)
+    if timed and (without / timed) > MAX_LAPS_WITHOUT_TELEMETRY:
+        raise TelemetryNotCached(
+            f"{without} of {timed} timed laps have no telemetry ({without / timed:.1%}); the cached feed for this "
+            f"session is incomplete, so a profile derived from it would cover only part of the race. Fetch the session "
+            f"again (scripts/fetch_session.py --telemetry), which needs an interactive sign-in."
+        )
+    return counts
 
 
 def laps_from_session(session) -> tuple[list[dict], dict]:

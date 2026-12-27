@@ -76,6 +76,7 @@ def main(argv=None) -> int:
                                laps=True, telemetry=True, weather=False, messages=True, allow_missing_lap1_times=True)   # messages: race control marks the deleted laps
         rows = cap.require_telemetry(session)
         laps, counts = cap.laps_from_session(session)
+        cap.require_telemetry_coverage(counts)
         sess = {"year": args.year, "round_number": args.round_number, "session_type": args.session,
                 "event_name": str(session.event["EventName"]), "session_date": str(session.date.date())}
         provenance = {"fastf1_version": fastf1.__version__, "source_files": source_files(cache_dir, session.api_path),
