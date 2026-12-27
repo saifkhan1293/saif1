@@ -76,20 +76,65 @@ def test_the_block_length_rule_picks_a_length_near_the_generators_run_length(mea
     assert all(5 <= L <= 15 for r in means.values() for L in r["L"]), {k: r["L"] for k, r in means.items()}
 
 
-def test_the_circuit_worlds_use_the_validated_measured_level_shares_of_the_persisted_files():
-    """The worlds are built from the persisted measurement; the stress level-shift world is NOT remote from the real circuits (0.077-0.155 against 0.15)."""
+# The four hybrid worlds are keyed to the session each was BUILT from, by (year, event name). Event name alone is not a
+# key: two different sessions here are both "Chinese Grand Prix", with level shares of 0.155 (2024) and 0.059 (2026).
+HYBRID_SOURCES = {
+    "china": (2024, "Chinese Grand Prix"),
+    "monaco": (2025, "Monaco Grand Prix"),
+    "united_states": (2026, "United States Grand Prix"),
+    "mexico": (2026, "Mexico City Grand Prix"),
+}
+
+
+def _measured_level_shares():
     import glob
     files = sorted(glob.glob(str(Path(__file__).resolve().parents[1] / "data" / "profiles" / "*.minisectors.json")))
-    if not files:
-        pytest.skip("no persisted profile files")
-    names = {"Chinese Grand Prix": "china", "Monaco Grand Prix": "monaco", "United States Grand Prix": "united_states", "Mexico City Grand Prix": "mexico"}
+    out = {}
     for path in files:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
-        key = names[doc["session"]["event_name"]]
-        measured = doc["calibration"]["pair"]["dependence_structure"]["level_share"]["estimate"]
-        assert abs(w.CIRCUIT_HYBRIDS[key]["level"] - measured) < 0.01, (key, measured)
+        s = doc["session"]
+        out[(s["year"], s["event_name"])] = doc["calibration"]["pair"]["dependence_structure"]["level_share"]["estimate"]
+    return out
+
+
+def test_the_circuit_worlds_use_the_validated_measured_level_shares_of_the_persisted_files():
+    """Each hybrid world must still match the session it was built from. This used to look every profile up in a 4-entry
+    dict keyed by event name, so it raised KeyError the moment a fifth circuit was derived, and could not have told
+    2024 China from 2026 China in any case. It now checks the four worlds against their own sources and leaves the rest
+    to the coverage test below."""
+    measured = _measured_level_shares()
+    if not measured:
+        pytest.skip("no persisted profile files")
+    checked = 0
+    for key, src in HYBRID_SOURCES.items():
+        if src not in measured:
+            continue                                          # that session is not held right now; the others still bind
+        assert abs(w.CIRCUIT_HYBRIDS[key]["level"] - measured[src]) < 0.01, (key, src, measured[src])
+        checked += 1
+    assert checked >= 2, "too few hybrid sources held to check the worlds against anything"
     levels = [v["level"] for v in w.CIRCUIT_HYBRIDS.values()]
     assert max(levels) / w.WORLDS["level_shift_15"]["level"] < 1.2 and min(levels) / w.WORLDS["level_shift_15"]["level"] > 0.4
+
+
+def test_the_contract_discloses_every_circuit_whose_structure_is_outside_the_validated_worlds():
+    """The procedural-correctness check lives entirely in these worlds, so a circuit with MORE structure than any world
+    is a circuit whose thresholds were never checked at its own level of structure. Measured 2026-12-27 over the held
+    profiles: the worlds span level shares 0.077-0.155, while the circuits run 0.009-0.335 - Bahrain 2026 at 0.335 is
+    more than double the richest world. Below the span is benign (less structure to correct than any world had); ABOVE
+    it is not, and must be named in the contract rather than discovered by a reader. A new circuit above the span fails
+    this test until it is either disclosed or given a world."""
+    measured = _measured_level_shares()
+    if not measured:
+        pytest.skip("no persisted profile files")
+    ceiling = max(v["level"] for v in w.CIRCUIT_HYBRIDS.values())
+    above = {k: v for k, v in measured.items() if v > ceiling + 0.01}
+    contract = (Path(__file__).resolve().parents[1] / "docs" / "api_contract.md").read_text(encoding="utf-8")
+    section = contract[contract.index("## Track map (LIVE)"):contract.index("## Ordering guarantees")]
+    for (year, event), level in sorted(above.items(), key=lambda kv: -kv[1]):
+        name = event.replace(" Grand Prix", "")
+        assert f"{name} {year}" in section, (f"{name} {year}", level, "level share above every validated world, undisclosed")
+        assert f"{level:.3f}" in section, (f"{name} {year}", level)
+    assert "outside the validated worlds" in section or "above every world" in section
 
 
 
