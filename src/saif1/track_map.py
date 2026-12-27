@@ -43,6 +43,17 @@ FRAMING = "Where each driver's race went on this circuit, segment by segment - n
 INTENSITY_SCALE = ("0 for a segment that is not distinguishable; otherwise 0.25 + 0.75 * min(1, (|difference| - threshold) / "
                    "(3 * threshold)): 0.25 at the threshold, 1 at four times the threshold or more.")
 UNAVAILABLE = "minisectors_not_persisted"
+NO_FLOOR = "calibration_supports_no_floor"   # the session HAS a profile, but no lap count at which its own instruments back a map
+
+
+def floor_for(block: dict) -> Optional[int]:
+    """The fewest common laps this block's own calibration supports, or None for "no map at any lap count".
+
+    A block derived before per-circuit floors existed carries no key, and for those the project constant is still the
+    right answer - that IS what they were calibrated against. The distinction matters: a MISSING key means "the old
+    project-wide floor", a key whose value is None means "this circuit earns no floor", and collapsing the two would
+    serve a map for exactly the circuit that must not have one."""
+    return block["min_common_laps"] if "min_common_laps" in block else MIN_COMMON_LAPS
 
 
 def _med(values: list[float]) -> float:
@@ -60,7 +71,8 @@ def threshold_for_k(kind_block: dict, k: int) -> Optional[float]:
     kmax, the fitted curve beyond it but never above the table's last value. Same rule as analysis/minisectors.threshold_for_k (a test asserts they agree).
     No scaling factor is applied."""
     table_block = (kind_block.get("tables") or {}).get(kind_block.get("primary_solver"))
-    if not table_block or not table_block.get("feasible") or k < MIN_COMMON_LAPS:
+    floor = floor_for(kind_block)
+    if not table_block or not table_block.get("feasible") or floor is None or k < floor:
         return None
     table = {int(a): b for a, b in table_block["table"].items()}
     kmax = table_block["kmax"]
@@ -111,7 +123,8 @@ def _pair_line(doc: dict, by: dict, first: str, second: str) -> dict:
     line = {"first": first, "second": second, "common_laps": k}
     thr = threshold_for_k(cal, k)
     if thr is None:
-        reason = "fewer_than_10_common_laps" if k < MIN_COMMON_LAPS else "calibration_not_feasible"
+        floor = floor_for(cal)
+        reason = f"fewer_than_{floor}_common_laps" if floor is not None and k < floor else "calibration_not_feasible"
         return {**line, "computable": False, "not_computable_reason": reason, "distinguishable_segments": None, "of_segments": SEGMENTS,
                 "threshold_s": None, "summed_segment_difference": None, "median_lap_time_difference": None, "direction": None, "sentence": _not_computable_sentence(first, second, k, reason)}
     a = _driver_view([by[first][l] for l in common])
@@ -134,8 +147,9 @@ def _pair_line(doc: dict, by: dict, first: str, second: str) -> dict:
 
 
 def _not_computable_sentence(first: str, second: str, k: int, reason: str) -> str:
-    if reason == "fewer_than_10_common_laps":
-        return f"{first} and {second} ran only {k} laps in common; at least {MIN_COMMON_LAPS} are needed to say which segments differ."
+    if reason.startswith("fewer_than_"):
+        needed = reason.split("_")[2]
+        return f"{first} and {second} ran only {k} laps in common; at least {needed} are needed to say which segments differ."
     return f"No noise threshold could be built for this session, so {first} against {second} cannot be compared segment by segment."
 
 
@@ -207,6 +221,12 @@ def track_map(doc: Optional[dict], *drivers: str) -> dict:
         if code not in by:
             raise ComparisonRefused("driver_did_not_run", code)
 
+    # A circuit whose validation bins support NO floor is offered no map, at any lap count, for any pair. That is a
+    # property of the session rather than of a pair, so it is refused here with the same vocabulary as a session with no
+    # profile at all - not reported pair by pair as if more laps would have fixed it. Hungary 2026 is such a session.
+    if floor_for(doc["calibration"]) is None:
+        return _unavailable(NO_FLOOR, session, codes)
+
     kind = "pair" if len(codes) == 2 else "triple"
     pairs = [_pair_line(doc, by, a, b) for a, b in combinations(codes, 2)]
     common = sorted(set.intersection(*(set(by[c]) for c in codes)))
@@ -244,8 +264,9 @@ def track_map(doc: Optional[dict], *drivers: str) -> dict:
     cal_tri = doc["calibration"]["triple"]
     thr3 = threshold_for_k(cal_tri, k)
     if thr3 is None:
-        reason = "fewer_than_10_common_laps" if k < MIN_COMMON_LAPS else "calibration_not_feasible"
-        sentence = f"The three drivers ran {k} laps in common; " + ("at least 10 are needed." if reason == "fewer_than_10_common_laps" else "no noise threshold could be built for three drivers in this session.")
+        floor3 = floor_for(cal_tri)
+        reason = f"fewer_than_{floor3}_common_laps" if floor3 is not None and k < floor3 else "calibration_not_feasible"
+        sentence = f"The three drivers ran {k} laps in common; " + (f"at least {floor3} are needed." if reason.startswith("fewer_than_") else "no noise threshold could be built for three drivers in this session.")
         head = {"statistic": "fastest against second of three", "distinguishable_segments": None, "of_segments": SEGMENTS, "common_laps": k, "computable": False,
                 "not_computable_reason": reason, "threshold_s": None, "sentence": sentence}
         return {**base, "common_laps": common_block, "headline": head, "segments": [], "full_throttle": None,

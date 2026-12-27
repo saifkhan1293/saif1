@@ -294,3 +294,91 @@ def test_the_store_module_needs_no_numpy_fastf1_or_pandas():
         src = (Path(__file__).resolve().parents[1] / "src" / "saif1" / name).read_text(encoding="utf-8")
         for banned in ("import numpy", "from numpy", "import fastf1", "from fastf1", "import pandas", "from pandas"):
             assert banned not in src, (name, banned)
+
+
+# --- the per-circuit floor, as the MAP reads it -----------------------------------------------------------------
+# The solver writes a floor into every profile; until this existed, track_map ignored it and used the project constant,
+# so a circuit that earns NO floor (calibration.min_common_laps is null) was still served a full map. Hungary 2026 is
+# such a circuit and it was on disk, pushed, with nothing downstream reading the field that refuses it.
+
+def _with_floor(doc, floor, *, kinds=True, top=True):
+    """Set the declared floor, or remove the key entirely with floor='absent' (a profile derived before floors existed)."""
+    cal = doc["calibration"]
+    for target, on in ((cal, top), (cal["pair"], kinds), (cal["triple"], kinds)):
+        if not on:
+            continue
+        if floor == "absent":
+            target.pop("min_common_laps", None)
+        else:
+            target["min_common_laps"] = floor
+    return doc
+
+
+def test_a_circuit_that_earns_no_floor_is_offered_no_map_at_all():
+    """Not "not computable for this pair" - unavailable for the session. More laps would not fix it: no lap count works."""
+    doc = _with_floor(make_doc(race(["AAA", "BBB"], 40)), None)
+    out = tm.track_map(doc, "AAA", "BBB")
+    assert out["available"] is False
+    assert out["unavailable_reason"] == tm.NO_FLOOR == "calibration_supports_no_floor"
+    assert out["segments"] == [] and out["pairs"] == [] and out["headline"] is None
+    assert out["session"]["event_name"] == "Test Grand Prix"            # the session is still named: it IS persisted
+    # and the same for three drivers, which has its own code path
+    out3 = tm.track_map(_with_floor(make_doc(race(["AAA", "BBB", "CCC"], 40)), None), "AAA", "BBB", "CCC")
+    assert out3["available"] is False and out3["unavailable_reason"] == tm.NO_FLOOR
+
+
+def test_a_floor_above_the_project_constant_is_honoured_and_named_in_the_reason():
+    """A circuit whose own bins support only 20 must refuse 19 - and say 20, not the hardcoded 10 it used to say."""
+    served = tm.track_map(_with_floor(make_doc(race(["AAA", "BBB"], 20)), 20), "AAA", "BBB")
+    assert served["available"] is True and served["pairs"][0]["computable"] is True
+    refused = tm.track_map(_with_floor(make_doc(race(["AAA", "BBB"], 19)), 20), "AAA", "BBB")
+    line = refused["pairs"][0]
+    assert line["computable"] is False
+    assert line["not_computable_reason"] == "fewer_than_20_common_laps", line
+    assert "at least 20 are needed" in line["sentence"] and "10" not in line["sentence"].split("at least")[1]
+
+
+def test_a_profile_derived_before_floors_existed_still_reads_as_the_project_floor():
+    """A MISSING key means the old project-wide floor; a key set to None means no floor at all. Collapsing the two would
+    serve a map for exactly the circuit that must not have one."""
+    doc = _with_floor(make_doc(race(["AAA", "BBB"], 30)), "absent")
+    assert "min_common_laps" not in doc["calibration"]["pair"]
+    out = tm.track_map(doc, "AAA", "BBB")
+    assert out["available"] is True and out["pairs"][0]["computable"] is True
+    assert tm.floor_for(doc["calibration"]["pair"]) == tm.MIN_COMMON_LAPS == 10
+
+
+def test_every_persisted_profile_is_served_exactly_as_its_own_floor_declares():
+    """The code and the data must agree about which circuits have a map. Reads the real files: a circuit with a null
+    floor must come back unavailable, and one with a floor must come back available."""
+    import glob
+    from pathlib import Path
+
+    files = sorted(glob.glob(str(Path(__file__).resolve().parents[1] / "data" / "profiles" / "*.minisectors.json")))
+    if not files:
+        pytest.skip("no persisted profile files")
+    served, refused, drawn = 0, 0, 0
+    for path in files:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        # The two drivers with the most laps, so the pair usually HAS enough common laps. Picking alphabetically does
+        # not: ALB and ALO shared 9 laps at Canada 2026 and 1 at Mexico City, which is a correct refusal of the pair
+        # and says nothing about whether the session is offered a map.
+        counts = {}
+        for lap in doc["laps"]:
+            counts[lap["driver"]] = counts.get(lap["driver"], 0) + 1
+        drivers = [d for d, _n in sorted(counts.items(), key=lambda kv: -kv[1])[:2]]
+        out = tm.track_map(doc, *drivers)
+        if doc["calibration"]["min_common_laps"] is None:
+            assert out["available"] is False and out["unavailable_reason"] == tm.NO_FLOOR, path
+            assert out["segments"] == [] and out["pairs"] == [] and out["headline"] is None, path
+            refused += 1
+        else:
+            assert out["available"] is True and out["unavailable_reason"] is None, path
+            assert out["pairs"] and out["pairs"][0]["common_laps"] is not None, path
+            if out["pairs"][0]["computable"]:
+                assert len(out["segments"]) == tm.SEGMENTS, path      # a served, computable pair draws the whole track
+                drawn += 1
+            served += 1
+    assert served >= 20, served
+    assert drawn >= 20, f"only {drawn} of {served} served circuits drew a map for their two busiest drivers"
+    assert refused == 1, f"expected Hungary 2026 alone to be refused, got {refused}"
