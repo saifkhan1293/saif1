@@ -273,3 +273,23 @@ def test_the_per_session_worker_does_not_sign_in():
     assert "token_manager" not in worker and "F1AuthError" not in worker
     for step in ("scan_for_secret", "verify_staged.py", "plan_promotion"):
         assert step in worker, f"{step} must run per session, not once for the batch"
+
+
+def test_mains_finally_does_not_reach_for_per_session_state():
+    """Regression: main's finally still referred to keep_run / run_dir after that cleanup moved into
+    _one_session, so a real batch ended in NameError once the summary had printed. The token directory was
+    already gone by then, but the token-file report was lost. Order matters as much as absence."""
+    src = (ROOT / "scripts" / "fetch_session.py").read_text(encoding="utf-8")
+    main_src = src[src.index("def main("):]
+    tail = main_src[main_src.rindex("    finally:"):]
+    assert "keep_run" not in tail, "main's finally refers to per-session state again"
+    assert "run_dir" not in tail, "main's finally refers to per-session state again"
+    # the credential cleanup must come before anything that could raise
+    assert tail.index("rmtree(token_dir") < tail.index("default_token.exists()")
+
+
+def test_every_session_of_a_batch_is_cleaned_up_by_its_own_worker():
+    src = (ROOT / "scripts" / "fetch_session.py").read_text(encoding="utf-8")
+    worker = src[src.index("def _one_session("):src.index("def main(")]
+    tail = worker[worker.rindex("    finally:"):]
+    assert "keep_run" in tail and "run_dir" in tail, "the per-session staging run is no longer cleaned up"

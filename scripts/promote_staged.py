@@ -62,9 +62,17 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir", help="a staging run directory, e.g. data/staging/2026_R18_R_20261101T022535Z")
     ap.add_argument("--promote-telemetry", action="store_true", help="also copy raw telemetry into the real cache (default: not promoted)")
+    ap.add_argument("--telemetry-only", action="store_true",
+                    help="promote ONLY the raw telemetry and leave every other staged file alone. For a race whose "
+                         "timing F1 has revised since the original ingest: the differing file is left as it is rather "
+                         "than aborting the promotion. Needs --promote-telemetry. The telemetry itself is still never "
+                         "overwritten if it differs.")
     ap.add_argument("--dry-run", action="store_true", help="verify and print the plan; write nothing")
     ap.add_argument("--cache-dir", default=None, help="the real FastF1 cache (default: SAIF1_CACHE_DIR, else data/cache here, else in the main checkout)")
     args = ap.parse_args(argv)
+    if args.telemetry_only and not args.promote_telemetry:
+        print("\nABORTED: --telemetry-only needs --promote-telemetry (it narrows what is promoted, it does not promote more)")
+        return 2
 
     run_dir = Path(args.run_dir)
     staged_cache, report_path = run_dir / "cache", run_dir / "fetch_report.json"
@@ -109,7 +117,8 @@ def main(argv=None) -> int:
     print("identical to the fetch report: the pinned FastF1 reads what was staged.")
 
     print("\n--- 2. Promote ---")
-    plan = cp.plan_promotion(staged_cache, cache_dir, include_telemetry=args.promote_telemetry)
+    plan = cp.plan_promotion(staged_cache, cache_dir, include_telemetry=args.promote_telemetry,
+                             telemetry_only=args.telemetry_only)
     print(f"plan: {len(plan.to_copy)} new, {len(plan.identical)} already identical, {len(plan.excluded)} not promoted, {len(plan.conflicts)} conflicts")
     for rel in plan.to_copy:
         print(f"  new: {rel}")

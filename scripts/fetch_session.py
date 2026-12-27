@@ -477,12 +477,13 @@ def main(argv=None) -> int:
             print("\nBack up data/cache now - it is irreplaceable and still lives only on this machine.")
         return 1 if failed else 0
     finally:
+        # Batch-wide cleanup ONLY. Each staging run is cleaned up by _one_session's own finally, which is the
+        # only place that knows whether that session's run must be kept (telemetry fetched but not promoted,
+        # or a failure worth inspecting). Referring to a per-session name here raised NameError after the
+        # summary on the first real batch run - harmless, because the token directory below had already been
+        # removed, but it hid the token-file report. The test suite now pins both facts.
         _release_fastf1_cache(fastf1)      # Windows cannot delete the sqlite HTTP cache while FastF1 holds it open
         shutil.rmtree(token_dir, ignore_errors=True)
-        if not keep_run and run_dir.exists():
-            shutil.rmtree(run_dir, ignore_errors=True)
-            if run_dir.exists():
-                print(f"!! could not delete the staging run {run_dir}; delete it by hand")
         print(f"\nfastf1's default token file exists: {default_token.exists()}  ({default_token})")
         if default_token.exists() and not default_existed:
             print("!! this run created it - delete it: python -m fastf1 auth f1tv --clear")

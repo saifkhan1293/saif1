@@ -139,3 +139,87 @@ def test_inventory_counts_files_bytes_and_the_telemetry_share(dirs):
     put(stage, f"{SESSION}/timing_data.ff1pkl", b"a" * 5)
     put(stage, f"{SESSION}/car_data.ff1pkl", b"b" * 95)
     assert cp.inventory(stage) == {"files": 2, "bytes": 100, "telemetry_files": 1, "telemetry_bytes": 95}
+
+
+# ---- telemetry_only (2026-12-25) ----
+#
+# F1 revises a session's timing after the fact, so re-fetching a race for its telemetry brings back an
+# _extended_timing_data.ff1pkl that differs from the one the persisted analysis was computed from. Promoting
+# that would put the cache and data/results/ out of step; aborting loses the telemetry we actually came for.
+# telemetry_only takes the telemetry and leaves the rest alone - by NARROWING the plan, never by relaxing a
+# rule about the files it does promote.
+
+
+def _staged(tmp_path, files: dict) -> tuple:
+    staging = tmp_path / "staging" / "cache"
+    cache = tmp_path / "cache"
+    for rel, body in files.items():
+        p = staging / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(body)
+    cache.mkdir(parents=True, exist_ok=True)
+    return staging, cache
+
+
+SESS = "2026/2026-03-08_Australian_Grand_Prix/2026-03-08_Race"
+
+
+def test_telemetry_only_takes_the_telemetry_and_leaves_a_differing_timing_file_alone(tmp_path):
+    staging, cache = _staged(tmp_path, {
+        f"{SESS}/car_data.ff1pkl": b"CAR",
+        f"{SESS}/position_data.ff1pkl": b"POS",
+        f"{SESS}/_extended_timing_data.ff1pkl": b"NEW TIMING",
+    })
+    dest = cache / SESS / "_extended_timing_data.ff1pkl"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(b"OLD TIMING")      # the revision the analysis was computed from
+
+    plan = cp.plan_promotion(staging, cache, include_telemetry=True, telemetry_only=True)
+    assert plan.ok, "the differing timing file must not block a telemetry-only promotion"
+    assert sorted(r.rsplit("/", 1)[-1] for r in plan.to_copy) == ["car_data.ff1pkl", "position_data.ff1pkl"]
+    assert any("_extended_timing_data" in rel for rel, _ in plan.excluded)
+
+    cp.apply_plan(plan, staging, cache)
+    assert dest.read_bytes() == b"OLD TIMING", "the existing timing file was modified"
+    assert (cache / SESS / "car_data.ff1pkl").read_bytes() == b"CAR"
+
+
+def test_telemetry_only_still_refuses_to_overwrite_telemetry_that_differs(tmp_path):
+    """The narrowing must not become a licence to overwrite the files it DOES promote."""
+    staging, cache = _staged(tmp_path, {f"{SESS}/car_data.ff1pkl": b"NEW CAR"})
+    dest = cache / SESS / "car_data.ff1pkl"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(b"OLD CAR")
+    plan = cp.plan_promotion(staging, cache, include_telemetry=True, telemetry_only=True)
+    assert not plan.ok
+    with pytest.raises(PromotionRefused):
+        cp.apply_plan(plan, staging, cache)
+    assert dest.read_bytes() == b"OLD CAR"
+
+
+def test_telemetry_only_still_refuses_a_protected_directory(tmp_path):
+    """The 2024 Chinese GP telemetry is protected; narrowing the plan must not reach it."""
+    rel = "2024/2024-04-21_Chinese_Grand_Prix/2024-04-21_Race/car_data.ff1pkl"
+    staging, cache = _staged(tmp_path, {rel: b"CAR"})
+    plan = cp.plan_promotion(staging, cache, include_telemetry=True, telemetry_only=True)
+    assert not plan.ok
+    assert any("protected" in why for _, why in plan.conflicts)
+
+
+def test_telemetry_only_needs_include_telemetry():
+    """It narrows what is promoted; on its own it would mean "promote nothing", which is a mistake, not a mode."""
+    with pytest.raises(ValueError, match="needs include_telemetry"):
+        cp.plan_promotion(Path("."), Path("."), telemetry_only=True)
+
+
+def test_an_ordinary_promotion_is_unchanged_by_the_new_flag(tmp_path):
+    """The default path must behave exactly as before: a differing timing file still aborts everything."""
+    staging, cache = _staged(tmp_path, {
+        f"{SESS}/car_data.ff1pkl": b"CAR",
+        f"{SESS}/_extended_timing_data.ff1pkl": b"NEW TIMING",
+    })
+    dest = cache / SESS / "_extended_timing_data.ff1pkl"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(b"OLD TIMING")
+    plan = cp.plan_promotion(staging, cache, include_telemetry=True)
+    assert not plan.ok, "a differing file must still abort an ordinary promotion"

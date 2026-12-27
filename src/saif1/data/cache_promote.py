@@ -68,14 +68,33 @@ class Plan:
         return not self.conflicts
 
 
-def plan_promotion(staging: Path, cache: Path, *, include_telemetry: bool = False, protected: tuple = PROTECTED_DIRS) -> Plan:
-    """What promoting `staging` into `cache` would do. Reads only; writes nothing."""
+def plan_promotion(staging: Path, cache: Path, *, include_telemetry: bool = False, telemetry_only: bool = False,
+                   protected: tuple = PROTECTED_DIRS) -> Plan:
+    """What promoting `staging` into `cache` would do. Reads only; writes nothing.
+
+    `telemetry_only` narrows the plan to the raw telemetry files and EXCLUDES every other staged file, rather
+    than weakening any rule about the files it does promote: those are still refused if the cache holds
+    different bytes, still refused under a protected directory, and still all-or-nothing.
+
+    Why it exists (2026-12-25): F1's archive revises a session's timing after the fact. Re-fetching a race for
+    its telemetry therefore arrives with `_extended_timing_data.ff1pkl` that differs from the copy the
+    persisted analysis in data/results/ was computed from - measured on Australia 2026: 4 rows of 1004 with
+    sector times up to 159 ms apart, and one extra LapTime. Promoting that would silently put the cache and
+    the analysis out of step, so the planner is right to refuse it. But the telemetry beside it is exactly
+    what a track map needs and usually does not exist in the cache at all. This flag takes that and leaves
+    the timing alone, instead of forcing a choice between an aborted promotion and an unintended rewrite.
+    """
+    if telemetry_only and not include_telemetry:
+        raise ValueError("telemetry_only needs include_telemetry: it narrows what is promoted, it does not promote more")
     staging, cache = Path(staging), Path(cache)
     plan = Plan()
     for rel in staged_files(staging):
         name = rel.rsplit("/", 1)[-1]
         if name in TELEMETRY_FILES and not include_telemetry:
             plan.excluded.append((rel, "raw telemetry (promote with include_telemetry=True)"))
+            continue
+        if telemetry_only and name not in TELEMETRY_FILES:
+            plan.excluded.append((rel, "telemetry_only: left as it is in the cache"))
             continue
         dest = cache / rel
         if dest.exists():
