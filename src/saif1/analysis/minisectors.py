@@ -67,6 +67,15 @@ OUTLINE_WINDOW = 0.10                      # projection searches +/-10% of the o
 BOOTSTRAP_DRAWS = 2000
 BOOTSTRAP_SEED = 20261104
 VALIDATION_BINS = ((10, 19), (20, 39), (40, 10_000))
+TARGET_FALSE_POSITIVE_RATE = 0.05    # what a threshold is solved to achieve in its known-truth world
+VALIDATION_TOLERANCE = 0.015         # how far over target the bootstrap instrument may read before a bin is not offered
+MIN_JUDGED_BIN = 15                  # a bin thinner than this carries no verdict either way
+
+# Every bound the suite applies to a persisted bin, applied here too: a floor the solver returns must be a floor the
+# tests accept, or the two disagree about what the map may offer. BOTH instruments have to be satisfied - they measure
+# the same realised rate by different means, and one of them reading high is the circuit telling you the thresholds do
+# not transfer to its real pairs, whatever the other says.
+INSTRUMENT_BOUNDS = {"bootstrap_estimate": TARGET_FALSE_POSITIVE_RATE + VALIDATION_TOLERANCE, "lap_difference_estimate": 0.06}
 
 POLICY_ALL = "all_usable_laps"
 POLICY_REPRESENTATIVE = "representative_race_pace"
@@ -307,11 +316,49 @@ def _table_threshold(table_block: dict, k: int) -> Optional[float]:
     return table[kmax] if ext is None else min(table[kmax], float(np.sqrt(ext["a"] / k + ext["c"])))
 
 
+def solve_min_common_laps(kinds: dict) -> Optional[int]:
+    """The fewest common laps THIS circuit's own measurements support, or None if none of them do.
+
+    MIN_COMMON_LAPS is the project-wide floor below which a null cannot be built at all. It is not a promise that the
+    map WORKS at that many laps: whether it does is a property of the circuit, and it has to be read off the circuit's
+    own validation bins rather than assumed. Measured over 24 persisted profiles, 23 support the project floor of 10;
+    Hungary 2026 does not - its 10-19 bin reads 12.1% (pair) and 9.7% (triple) against a 6.5% bound, while its 20-39
+    and 40+ bins read 5.2% and 4.9%. Raising ITS floor to 20 keeps 193 of its 231 pairs and loosens nothing; the
+    alternative, a single constant that is right for 23 circuits and wrong for one, is the drift this avoids.
+
+    Returns the smallest VALIDATION_BINS lower bound at which every bin at or above it, of either kind, that carries a
+    verdict (at least MIN_JUDGED_BIN pairs or triples) is within EVERY bound in INSTRUMENT_BOUNDS. None means no floor
+    qualifies: the circuit has no honest map, and the caller must not offer one.
+
+    Hungary is in fact such a circuit, which is why both outcomes are real. Its thin bin fails the bootstrap bound, and
+    its PAIR bins fail the lap-difference bound at every size - 10.4% on 193 pairs who shared 40+ laps. No floor rescues
+    that, and the right answer is no map rather than a map whose own instruments disagree about it by a factor of two.
+    """
+    judged = []
+    for kb, _noun in kinds.values():
+        for b in (kb.get("validation") or {}).get("bins", []):
+            n = b.get("pairs") or b.get("triples") or 0
+            if n < MIN_JUDGED_BIN:
+                continue
+            readings = {k: b.get(k) for k in INSTRUMENT_BOUNDS}
+            if any(v is None for v in readings.values()):
+                continue
+            judged.append((int(b["common_laps_from"]), {k: float(v) for k, v in readings.items()}))
+    if not judged:
+        return None
+    for start in sorted({lo for lo, _hi in VALIDATION_BINS}):
+        kept = [r for frm, r in judged if frm >= start]
+        if kept and all(r[k] <= bound for r in kept for k, bound in INSTRUMENT_BOUNDS.items()):
+            return start
+    return None
+
+
 def table_threshold_for_k(kind_block: dict, solver: str, k: int) -> Optional[float]:
     """The threshold at k common laps from ONE named table of a kind's calibration (block_bootstrap, iid, run_bootstrap or window_null), or None
     below the floor / when that table could not be built."""
     table_block = (kind_block.get("tables") or {}).get(solver)
-    if not table_block or not table_block.get("feasible") or k < MIN_COMMON_LAPS:
+    floor = kind_block["min_common_laps"] if "min_common_laps" in kind_block else MIN_COMMON_LAPS
+    if not table_block or not table_block.get("feasible") or floor is None or k < floor:
         return None
     return _table_threshold(table_block, k)
 
@@ -454,7 +501,12 @@ def calibrate(profiles: list[dict]) -> dict:
             else:
                 cross[solver] = {"bins": mv.triple_rates(per_driver, of(kb, solver), VALIDATION_BINS)["bins"]}
         kb["cross_check_validation"] = cross
-    return {"segments": SEGMENTS, "min_common_laps": MIN_COMMON_LAPS, "policy": MAP_POLICY, "target_false_positive_rate": 0.05,
+    floor = solve_min_common_laps(kinds)
+    for kb, _noun in kinds.values():
+        kb["min_common_laps"] = floor
+    return {"segments": SEGMENTS, "min_common_laps": floor, "project_min_common_laps": MIN_COMMON_LAPS,
+            "min_common_laps_source": "solved from this session's validation bins (see solve_min_common_laps)",
+            "policy": MAP_POLICY, "target_false_positive_rate": TARGET_FALSE_POSITIVE_RATE,
             "threshold_method": "run_bootstrap", "pair": kinds["pair"][0], "triple": kinds["triple"][0]}
 
 

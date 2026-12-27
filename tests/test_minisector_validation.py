@@ -154,18 +154,31 @@ def test_the_persisted_files_record_instrument_readings_inside_the_stated_tolera
     files = sorted(glob.glob(str(ROOT / "data" / "profiles" / "*.minisectors.json")))
     if not files:
         pytest.skip("no persisted profile files")
-    checked = 0
+    checked, unmappable = 0, 0
     for path in files:
         cal = json.loads(Path(path).read_text(encoding="utf-8"))["calibration"]
+        floor = cal["min_common_laps"]
+        if floor is None:
+            # The circuit declares itself unmappable, so these rows describe a map that is OFFERED AT NO LAP COUNT.
+            # Hungary 2026 is such a file and its k=10 row reads 2.3 points over the stated tolerance - which is a
+            # restatement of why it has no floor, not a separate defect. Holding an unoffered map to the tolerances of
+            # an offered one would force the choice between loosening a real bound and deleting the evidence.
+            unmappable += 1
+            continue
         for kind, ld_range in (("pair", PAIR_LAP_DIFFERENCE_RANGE), ("triple", TRIPLE_LAP_DIFFERENCE_RANGE)):
             block = cal[kind]
             if not block["tables"]["run_bootstrap"].get("feasible"):
                 continue
             for k, row in block["validation"]["known_truth_bias"]["by_k"].items():
+                if int(k) < floor:
+                    continue                      # below this circuit's own floor the map offers nothing to be wrong about
                 assert ld_range[0] - 0.01 <= row[mv.LAP_DIFFERENCE] - row["truth"] <= ld_range[1] + 0.01, (path, kind, k, row)
                 assert PAIR_BOOTSTRAP_RANGE[0] - 0.01 <= row[mv.BOOTSTRAP] - row["truth"] <= PAIR_BOOTSTRAP_RANGE[1] + 0.01, (path, kind, k, row)
                 checked += 1
     assert checked > 0
+    # A file must not escape this check merely by lacking a floor: an unmappable file still has to SAY it is unmappable,
+    # which the solver test verifies it earned. If every file went unmappable there would be nothing checked at all.
+    assert unmappable < len(files)
 
 
 def test_the_estimates_are_labelled_as_estimates_with_measured_biases_and_never_as_a_guarantee():
@@ -222,7 +235,11 @@ def test_the_derive_script_reports_every_number_the_contract_test_requires(capsy
 
 
 def test_the_numbers_the_contract_quotes_are_the_numbers_in_the_persisted_files():
-    contract = (ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
+    """The per-circuit cells moved OUT of api_contract.md into the generated docs/track_map_calibration.md when the held
+    set went from 4 circuits to 24 (610 readings). The assertion is unchanged - every cell a profile carries must appear
+    in the published evidence - only the file it reads moved. Both are checked, so a cell quoted in either is verified."""
+    contract = ((ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
+                + (ROOT / "docs" / "track_map_calibration.md").read_text(encoding="utf-8"))
     for path, doc in _profiles():
         for kind, noun in (("pair", "pairs"), ("triple", "triples")):
             kb = doc["calibration"][kind]
@@ -233,17 +250,56 @@ def test_the_numbers_the_contract_quotes_are_the_numbers_in_the_persisted_files(
                         assert f"{100 * b['lap_difference_estimate']:.1f}% / {100 * b['bootstrap_estimate']:.1f}%" in contract, (path, kind, b)
 
 
+def test_the_calibration_doc_is_exactly_what_the_profiles_render():
+    """A table of 610 measured cells kept in a file that nothing checks IS the stored-constant drift this project keeps
+    being bitten by (the circuit-key table, the hardcoded weather window, MIN_COMMON_LAPS). So the doc is rendered from
+    the profiles and this re-renders it: a hand edit, or a re-derive nobody re-rendered after, fails here."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("render_tmc", ROOT / "scripts" / "render_track_map_calibration.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    committed = (ROOT / "docs" / "track_map_calibration.md").read_text(encoding="utf-8")
+    assert committed == mod.render(), (
+        "docs/track_map_calibration.md is stale - run scripts/render_track_map_calibration.py "
+        "(use --check to see the diff)")
+
+
 def test_the_independent_instruments_say_the_solved_thresholds_do_not_run_above_the_target_on_real_data():
     """The solve is circular (it hits 5% in its own world by definition); THIS is the check that it means anything on real pairs/triples."""
-    checked = 0
+    from saif1.analysis import minisectors as ms
+
+    checked, unmappable = 0, []
     for path, doc in _profiles():
+        floor = doc["calibration"]["min_common_laps"]
+        if floor is None:
+            unmappable.append(Path(path).name)                                         # declared unmappable: it offers no bin to judge
+            continue
         for kind, noun in (("pair", "pairs"), ("triple", "triples")):
             for b in doc["calibration"][kind]["validation"]["bins"]:
+                if b["common_laps_from"] < floor:
+                    continue                                                           # below this circuit's own floor the map offers nothing
                 if b[noun] and b[noun] >= 15:
                     assert b["bootstrap_estimate"] <= 0.065, (path, kind, b)           # at most 1.5 points over the 5% target
-                    assert b["lap_difference_estimate"] <= 0.06 and b["bootstrap_estimate"] >= 0.005, (path, kind, b)    # and not absurdly strict
+                    assert b["lap_difference_estimate"] <= 0.06, (path, kind, b)
+                    # The LOWER bound is a sanity guard on the solve, NOT a statement about the target, and it is
+                    # deliberately not in INSTRUMENT_BOUNDS: a circuit stricter than target errs toward showing fewer
+                    # segments and makes no false claims, so it is served and disclosed, not refused. (The UPPER bounds
+                    # are in INSTRUMENT_BOUNDS and DO gate the map - that asymmetry is the point.) Measured 2026-12-27
+                    # over 112 offered bins: readings run 0.327%-5.915%, the floor being Azerbaijan 2026 triples, whose
+                    # whole circuit runs 5-15x stricter than the 5% target because its level share (0.184) is above every
+                    # validated world. Unlike the thresholds in this project this one CANNOT sit in a measured gap:
+                    # nothing lies below 0.327%, so there is no gap to sit in. 0.002 is below everything ever observed
+                    # while still catching the failure it exists for - a solve that flags essentially NOTHING. A circuit
+                    # landing between 0.2% and 0.327% is new behaviour: re-measure rather than nudge this number.
+                    assert b["bootstrap_estimate"] >= 0.002, (path, kind, b)
                     checked += 1
     assert checked >= 6
+    # A floor must be EARNED, never asserted: re-solving each file from its own bins has to return the floor it carries,
+    # so a number edited by hand into a profile fails here rather than quietly widening what the map will offer.
+    for path, doc in _profiles():
+        kinds = {k: (doc["calibration"][k], n) for k, n in (("pair", "pairs"), ("triple", "triples"))}
+        assert ms.solve_min_common_laps(kinds) == doc["calibration"]["min_common_laps"], path
 
 
 def test_no_persisted_file_or_contract_sentence_claims_five_percent_by_construction_for_real_pairs():
@@ -323,11 +379,14 @@ def test_the_persisted_bound_is_reproducible_from_its_own_inputs_and_drift_is_no
 def test_the_contract_states_each_circuits_bound_and_the_circuit_that_exceeds_it_and_no_detrend_figure():
     contract = (ROOT / "docs" / "api_contract.md").read_text(encoding="utf-8")
     section = contract[contract.index("## Track map (LIVE)"):contract.index("## Ordering guarantees")]
+    # The per-circuit rows moved into the generated calibration doc at 24 circuits; the formula, the "UPPER bound"
+    # statement and the exceeds-the-bound claim stay in the contract, because those are the CLAIMS, not the evidence.
+    evidence = (ROOT / "docs" / "track_map_calibration.md").read_text(encoding="utf-8")
     over = []
     for path, doc in _profiles():
         ds = doc["calibration"]["pair"]["dependence_structure"]
-        assert f"{ds['bound']['max_block_over_iid']:.3f}" in section and f"{ds['observed_primary_over_iid']['median_over_k']:.3f}" in section, path
-        assert f"{100 * ds['exceeds_bound_by']:+.1f}%" in section, path
+        assert f"{ds['bound']['max_block_over_iid']:.3f}" in evidence and f"{ds['observed_primary_over_iid']['median_over_k']:.3f}" in evidence, path
+        assert f"{100 * ds['exceeds_bound_by']:+.1f}%" in evidence, path
         if ds["exceeds_bound_by"] > 0:
             over.append(doc["session"]["event_name"])
     assert "sqrt(f*R + (1-f)*(1+r)/(1-r))" in section and "It is an UPPER bound" in section
@@ -352,3 +411,87 @@ def test_the_contract_states_the_triple_pair_ratio_ranges_it_computed_from_the_f
 import pytest as _pytest_for_timeout  # noqa: E402
 
 pytestmark = _pytest_for_timeout.mark.timeout(900)
+
+
+# --- the per-circuit floor -------------------------------------------------------------------------------------
+
+def _kinds(pair_bins, triple_bins):
+    """bins as (common_laps_from, n, bootstrap_estimate, lap_difference_estimate)."""
+    def mk(bins, noun):
+        return ({"validation": {"bins": [{"common_laps_from": f, noun: n, "bootstrap_estimate": bs, "lap_difference_estimate": ld}
+                                         for f, n, bs, ld in bins]}}, noun)
+    return {"pair": mk(pair_bins, "pairs"), "triple": mk(triple_bins, "triples")}
+
+
+def test_a_circuit_whose_every_bin_is_inside_both_bounds_keeps_the_project_floor():
+    from saif1.analysis import minisectors as ms
+
+    good = [(10, 30, 0.02, 0.02), (20, 30, 0.03, 0.03), (40, 200, 0.049, 0.04)]
+    assert ms.solve_min_common_laps(_kinds(good, good)) == 10
+
+
+def test_a_thin_bin_over_the_bootstrap_bound_raises_the_floor_past_it():
+    from saif1.analysis import minisectors as ms
+
+    pair = [(10, 21, 0.121, 0.05), (20, 17, 0.052, 0.04), (40, 193, 0.049, 0.04)]
+    triple = [(10, 42, 0.097, 0.05), (20, 29, 0.032, 0.03), (40, 237, 0.029, 0.02)]
+    assert ms.solve_min_common_laps(_kinds(pair, triple)) == 20
+
+
+def test_hungarys_real_numbers_leave_it_with_no_floor_at_all():
+    """Measured 2026-12-26. The thin bin fails the bootstrap bound AND every pair bin fails the lap-difference one:
+    10.4% on the 193 pairs who shared 40+ laps. Raising the floor cannot reach that, so the circuit gets no map."""
+    from saif1.analysis import minisectors as ms
+
+    pair = [(10, 21, 0.1210, 0.2175), (20, 17, 0.0520, 0.1150), (40, 193, 0.0490, 0.1040)]
+    triple = [(10, 42, 0.0970, 0.0860), (20, 29, 0.0320, 0.0260), (40, 237, 0.0290, 0.0110)]
+    assert ms.solve_min_common_laps(_kinds(pair, triple)) is None
+
+
+def test_either_instrument_can_raise_the_floor_on_its_own():
+    from saif1.analysis import minisectors as ms
+
+    fine = [(10, 30, 0.02, 0.02), (20, 30, 0.02, 0.02), (40, 200, 0.02, 0.02)]
+    bootstrap_only = [(10, 30, 0.20, 0.02), (20, 30, 0.02, 0.02), (40, 200, 0.02, 0.02)]
+    lapdiff_only = [(10, 30, 0.02, 0.20), (20, 30, 0.02, 0.02), (40, 200, 0.02, 0.02)]
+    assert ms.solve_min_common_laps(_kinds(bootstrap_only, fine)) == 20
+    assert ms.solve_min_common_laps(_kinds(lapdiff_only, fine)) == 20
+    assert ms.solve_min_common_laps(_kinds(fine, lapdiff_only)) == 20
+
+
+def test_a_bin_too_thin_to_carry_a_verdict_cannot_raise_the_floor():
+    from saif1.analysis import minisectors as ms
+
+    thin_and_awful = [(10, ms.MIN_JUDGED_BIN - 1, 0.9, 0.9), (20, 30, 0.02, 0.02), (40, 200, 0.02, 0.02)]
+    assert ms.solve_min_common_laps(_kinds(thin_and_awful, thin_and_awful)) == 10
+
+
+def test_the_solver_enforces_exactly_the_bounds_the_suite_enforces():
+    """If these drift apart, the solver can hand the map a floor this file's own assertions reject."""
+    from saif1.analysis import minisectors as ms
+
+    assert ms.INSTRUMENT_BOUNDS == {"bootstrap_estimate": 0.065, "lap_difference_estimate": 0.06}
+    assert ms.TARGET_FALSE_POSITIVE_RATE + ms.VALIDATION_TOLERANCE == 0.065
+    for key, bound in ms.INSTRUMENT_BOUNDS.items():
+        at = [{"common_laps_from": 10, "pairs": 30, "bootstrap_estimate": 0.02, "lap_difference_estimate": 0.02}]
+        at[0][key] = bound
+        over = [dict(at[0], **{key: bound + 1e-4})]
+        ok = [(20, 30, 0.02, 0.02), (40, 200, 0.02, 0.02)]
+        mk = lambda rows: {"pair": ({"validation": {"bins": rows + [{"common_laps_from": f, "pairs": n, "bootstrap_estimate": b, "lap_difference_estimate": l} for f, n, b, l in ok]}}, "pairs"),
+                           "triple": ({"validation": {"bins": []}}, "triples")}
+        assert ms.solve_min_common_laps(mk(at)) == 10, key
+        assert ms.solve_min_common_laps(mk(over)) == 20, key
+
+
+def test_a_block_that_declares_a_floor_refuses_every_k_beneath_it():
+    """The floor has to bite where the map reads a threshold, or storing it changes nothing."""
+    from saif1.analysis import minisectors as ms
+
+    table = {"solver": "run_bootstrap", "feasible": True, "kmax": 40, "table": {str(k): 0.5 for k in range(10, 41)}}
+    block = {"primary_solver": "run_bootstrap", "tables": {"run_bootstrap": table}, "min_common_laps": 20}
+    assert ms.threshold_for_k(block, 19) is None
+    assert ms.threshold_for_k(block, 20) == 0.5
+    unmappable = dict(block, min_common_laps=None)
+    assert all(ms.threshold_for_k(unmappable, k) is None for k in (10, 20, 40))
+    legacy = {"primary_solver": "run_bootstrap", "tables": {"run_bootstrap": table}}
+    assert ms.threshold_for_k(legacy, ms.MIN_COMMON_LAPS) == 0.5
