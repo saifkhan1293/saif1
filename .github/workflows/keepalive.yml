@@ -1,0 +1,101 @@
+# Keep the hosted read API awake during the hours people actually click.
+#
+# WHY THIS EXISTS
+# Render's free web services spin down after 15 idle minutes and take roughly
+# 30-60 seconds to wake. A visitor arriving from a link therefore sees the
+# frontend's loading spinner for most of a minute and reasonably concludes the
+# site is broken. This workflow pings /health often enough that the service
+# never goes idle long enough to sleep.
+#
+# ============================================================================
+# THE HOUR BUDGET - READ THIS BEFORE WIDENING THE WINDOW
+# ============================================================================
+# A Render workspace gets 750 free instance hours per CALENDAR MONTH, shared
+# across every free web service in the workspace. Time spent spun down costs
+# nothing; time spent awake is what draws down the allowance. A 31-day month
+# is 744 hours, so pinging around the clock would consume ~744 of 750 - about
+# six hours of margin for the whole workspace.
+#
+# Going over does NOT degrade gracefully. Render suspends EVERY free web
+# service in the workspace until the 1st of the next month. A suspended API is
+# far worse than a cold start, so this window is deliberately conservative.
+#
+# The arithmetic, which must stay in step with the cron below:
+#   cron hours 1-16 UTC at */10  ->  last ping 16:50, awake until ~17:05
+#   awake      = 01:00 -> 17:05 UTC  ~= 16.1 h/day
+#   per month  = 16.1 x 31           ~= 499 h   (vs the 750 cap)
+#   headroom   ~= 250 h              for real visitors outside the window
+#
+# In Karachi (UTC+5) that is roughly 06:00 to 22:05 local.
+#
+# IF YOU CHANGE THE HOUR RANGE, REDO THE MULTIPLICATION. Widening to 0-23
+# is the one edit that looks harmless and is not: it is the suspension case
+# above. There is no alert that warns you first.
+#
+# The 750 figure is the hard constraint and the window is the safety margin,
+# not the other way round. Re-check it at https://render.com/docs/free rather
+# than trusting this comment, which was written on 2026-12-29.
+# ============================================================================
+#
+# KNOWN SOFT FAILURE: GitHub's scheduled runs are best-effort and can be
+# delayed, sometimes past 15 minutes. When that happens the service sleeps and
+# the next visitor pays one cold start. That is the accepted failure mode; the
+# fix is not a tighter cron (which costs hours, see above) but moving off the
+# free tier.
+#
+# KNOWN HARD FAILURE: GitHub disables a *scheduled* workflow after 60 days with
+# no repository activity. See the same warning in ingest.yml - F1's winter
+# break is about three months long, so this WILL eventually trip if the daily
+# local ingest stops committing. Symptom: the site is slow again and this
+# workflow shows no recent runs. Fix: re-enable it in the Actions tab, or push
+# any commit.
+#
+# No secrets. The URL below is the same public read API the shipped frontend
+# bundle hands every visitor; it is not a credential. If a future change here
+# appears to need one, that is a reason to stop and report, not to add a
+# secrets: block.
+
+name: keepalive
+
+on:
+  schedule:
+    - cron: "*/10 1-16 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HEALTH_URL: https://saif1-api.onrender.com/health
+    steps:
+      - name: Wake the API and confirm it answers
+        run: |
+          # Deliberately no `curl -w`: this loop is verified by running it by hand, and
+          # the -w form cannot be run on a Windows dev machine (libcurl exits 43). A step
+          # that cannot be rehearsed locally is a step whose failure you meet in production.
+          #
+          # The payload is checked, not just the status code. A 200 carrying a broken body
+          # would satisfy a status-code check while telling us nothing about the API's health,
+          # and "is it actually serving?" is the only question worth asking here.
+          for attempt in 1 2 3; do
+            body=$(curl -sS -f --max-time 120 "$HEALTH_URL") || body=""
+            case "$body" in
+              *'"status":"ok"'*)
+                echo "awake on attempt $attempt: $body"
+                exit 0
+                ;;
+            esac
+            echo "attempt $attempt got no healthy response"
+            [ "$attempt" = 3 ] && break
+            sleep 20
+          done
+          echo "::error::$HEALTH_URL returned no healthy payload after 3 attempts over ~4 minutes"
+          exit 1
