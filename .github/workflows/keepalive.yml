@@ -21,12 +21,34 @@
 # far worse than a cold start, so this window is deliberately conservative.
 #
 # The arithmetic, which must stay in step with the cron below:
-#   cron hours 1-16 UTC at */10  ->  last ping 16:50, awake until ~17:05
-#   awake      = 01:00 -> 17:05 UTC  ~= 16.1 h/day
-#   per month  = 16.1 x 31           ~= 499 h   (vs the 750 cap)
-#   headroom   ~= 250 h              for real visitors outside the window
+#   cron hours 4-22 UTC at */10  ->  last ping 22:50, awake until ~23:05
+#   awake      = 04:00 -> 23:05 UTC  ~= 19.1 h/day
+#   per month  = 19.1 x 31           ~= 592 h   (vs the 750 cap)
+#   headroom   ~= 158 h              for real visitors outside the window
 #
-# In Karachi (UTC+5) that is roughly 06:00 to 22:05 local.
+# WHY THIS WINDOW AND NOT ANOTHER
+# The audience is Karachi plus Europe plus the US, so the window is placed to
+# cover all three rather than to be convenient locally:
+#   Karachi (UTC+5)      09:00 -> 04:05
+#   Berlin  (UTC+1)      05:00 -> 00:05
+#   London  (UTC+0)      04:00 -> 23:05
+#   New York (UTC-5)     23:00 -> 18:05
+#   Los Angeles (UTC-8)  20:00 -> 15:05
+#
+# There is no window that covers everyone, because the world is round: every
+# hour is business hours somewhere, and 24/7 is arithmetically impossible here
+# (see the 744-vs-750 problem above). The ~4.9 h gap is therefore placed at
+# 23:05-04:00 UTC, the only stretch where BOTH Karachi and Europe are asleep.
+# It lands on the American evening. That is the cost, and it is a deliberate
+# choice, not an oversight - shifting the window to cover the US evening would
+# cut into Karachi's morning instead.
+#
+# NOTE ON THE SHRUNKEN HEADROOM: at 19 h/day the slack under the cap is ~158 h,
+# not the ~250 h a 16 h window left. Visitors who arrive during the gap wake
+# the service for up to 15 minutes each and draw on the same allowance. The gap
+# is low-traffic by construction, but sustained traffic inside it is now the
+# thing that could reach the cap. If that starts happening, the answer is a
+# paid instance, not a wider window.
 #
 # IF YOU CHANGE THE HOUR RANGE, REDO THE MULTIPLICATION. Widening to 0-23
 # is the one edit that looks harmless and is not: it is the suspension case
@@ -59,7 +81,7 @@ name: keepalive
 
 on:
   schedule:
-    - cron: "*/10 1-16 * * *"
+    - cron: "*/10 4-22 * * *"
   workflow_dispatch: {}
 
 permissions:
